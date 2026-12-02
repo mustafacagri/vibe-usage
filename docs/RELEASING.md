@@ -11,7 +11,7 @@ no longer holds; fix the app before releasing.
 ## 1. Publish the packages
 
 1. Raise `version` in `package.json` and commit.
-2. Tag the commit `v<version>` and push the tag. The **Build desktop** workflow builds and tests the Windows and macOS
+2. Tag the commit `v<version>` and push the tag. The **Build desktop** workflow builds and tests the Windows, macOS and Linux (AppImage, deb)
    packages with update metadata (signed when requested, see section 4). It uploads them to a draft GitHub release,
    checks every asset's name, size and server-reported SHA-256 against the local build, and only then makes the release
    public. In parallel, a separate job publishes the CLI tarball to npm and verifies the registry's exact version,
@@ -88,7 +88,7 @@ only those.
 ## 4. Code signing (needs certificates)
 
 Unsigned builds are the default and work, but Windows SmartScreen and macOS Gatekeeper warn on first start, and macOS
-copies cannot update themselves. `npm run build:win` and `npm run build:mac` run `scripts/package.ts`, which builds
+copies cannot update themselves. `npm run build:win`, `npm run build:mac` and `npm run build:linux` (never signed) run `scripts/package.ts`, which builds
 unsigned unless a signed build is asked for (`--signed` or `VIBE_SIGNED_RELEASE=true`). A signed build checks its
 credentials first and **fails without building** when one is missing, so a release meant to be signed is never
 published unsigned.

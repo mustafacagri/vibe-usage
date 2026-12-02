@@ -24,7 +24,7 @@ jobs:
       # Each platform reports its own result even when the other fails.
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -43,7 +43,9 @@ jobs:
       - run: npm run build
       # Fails when line, branch or function coverage drops below the thresholds.
       - run: npm run test:coverage
+      # Screenshots need a display; the Windows and macOS runners already cover the renderer.
       - run: npm run ui-check
+        if: runner.os != 'Linux'
       # A signed build is asked for explicitly: by a manual run, or for version tags when the
       # repository variable SIGNED_RELEASE is 'true'. It then fails without its credentials instead
       # of publishing unsigned packages. Pull requests never receive the signing secrets.
@@ -67,6 +69,9 @@ jobs:
         env:
           WIN_CSC_LINK: ${{ env.VIBE_SIGNED_RELEASE == 'true' && secrets.WIN_CSC_LINK || '' }}
           WIN_CSC_KEY_PASSWORD: ${{ env.VIBE_SIGNED_RELEASE == 'true' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+      # Linux packages are unsigned: there is no signing step for AppImage or deb.
+      - run: npm run build:linux
+        if: runner.os == 'Linux'
       - run: npm run build:mac
         if: runner.os == 'macOS'
         env:
@@ -87,6 +92,8 @@ jobs:
             release/*.zip
             release/*.dmg
             release/*.exe
+            release/*.AppImage
+            release/*.deb
             release/*.blockmap
             release/latest*.yml
 

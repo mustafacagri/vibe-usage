@@ -3,7 +3,7 @@
 // build is asked for explicitly and fails before building when a credential is missing, so a
 // release that should be signed is never published unsigned.
 
-export type PackagePlatform = 'win' | 'mac';
+export type PackagePlatform = 'win' | 'mac' | 'linux';
 
 // electron-builder reads these from the environment; nothing here reads their values.
 const WINDOWS_SIGNING = ['WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD'];
@@ -27,6 +27,7 @@ const present = (env: NodeJS.ProcessEnv, name: string): boolean => Boolean(env[n
 
 // The credentials a signed build of `platform` lacks; [] when it has them all.
 export function missingSigningCredentials(platform: PackagePlatform, env: NodeJS.ProcessEnv): string[] {
+  if (platform === 'linux') return [];
   if (platform === 'win') return WINDOWS_SIGNING.filter(name => !present(env, name));
   const notarization = MAC_NOTARIZATION.find(set => set.every(name => present(env, name)));
   return [

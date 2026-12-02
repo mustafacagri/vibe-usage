@@ -1,6 +1,6 @@
 {
   "name": "vibe-usage-cli",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Track the quota left on Claude Code, Codex, Cursor, Antigravity and GitHub Copilot from the Windows tray, the macOS menu bar or the terminal",
   "author": "Mustafa Çağrı Güven",
   "license": "MIT",
@@ -55,7 +55,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "build:linux": "npm run build && node scripts/package.ts --linux"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -150,9 +151,30 @@
       "enableNodeCliInspectArguments": false,
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Development",
+      "icon": "assets/linux",
+      "maintainer": "Mustafa Çağrı Güven <dev4@trup.org>",
+      "syncDesktopName": true
     }
   },
   "dependencies": {
     "electron-updater": "6.8.10"
-  }
+  },
+  "desktopName": "vibe-usage.desktop"
 }
