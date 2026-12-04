@@ -9,17 +9,19 @@ const { contextBridge, ipcRenderer } = require('electron') as typeof import('ele
 const IPC_PREFIX: typeof Ipc.IPC_PREFIX = 'vibe:';
 const SNAPSHOT_EVENT: typeof Ipc.SNAPSHOT_EVENT = 'vibe:update';
 
-// Resolves with the handler's value or throws an error carrying its code and params.
-async function call<K extends Ipc.Channel>(channel: K, ...args: Parameters<Ipc.VibeMethods[K]>): Promise<ReturnType<Ipc.VibeMethods[K]>> {
+// Invokes the main process and returns its structured envelope verbatim; unwrapping in the
+// renderer keeps error codes and params intact across Electron's contextBridge.
+function call<K extends Ipc.Channel>(
+  channel: K,
+  ...args: Parameters<Ipc.VibeMethods[K]>
+): Promise<Ipc.Envelope<ReturnType<Ipc.VibeMethods[K]>>> {
   // The main process is the other half of the shared contract: its answer is typed by that
   // contract, as nothing in a sandboxed preload can check it against the channel's type.
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- see above
-  const result = (await ipcRenderer.invoke(`${IPC_PREFIX}${channel}`, ...args)) as Ipc.Envelope<ReturnType<Ipc.VibeMethods[K]>>;
-  if (result.ok) return result.value;
-  throw Object.assign(new Error(result.error.code), result.error);
+  return ipcRenderer.invoke(`${IPC_PREFIX}${channel}`, ...args) as Promise<Ipc.Envelope<ReturnType<Ipc.VibeMethods[K]>>>;
 }
 
-const api: Ipc.VibeApi = {
+const api: Ipc.VibeBridge = {
   platform: process.platform,
   snapshot: () => call('snapshot'),
   refresh: providerId => call('refresh', providerId),

@@ -11,12 +11,16 @@ import {
   createAntigravityProvider,
   discoverAntigravityServers,
   DISCOVERY_OUTCOMES,
+  inspectLinuxProcess,
   parseAntigravitySummary,
   parseAntigravityUserStatus,
+  parseLinuxListeningPorts,
+  parseLinuxProcessList,
   parseListeningPorts,
   parseMacProcessList,
   requestLocalJson,
   type LanguageServer,
+  type LinuxProcessInfo,
   type LocalRequestOptions
 } from '../src/providers/antigravity.ts';
 import { readClaudeKeychain, resolveClaudeKeychainService } from '../src/providers/claude-keychain.ts';
@@ -383,6 +387,141 @@ test('macOS process parser fails closed for a missing or foreign UID even with a
   assert.deepEqual(parseMacProcessList(`22 501 ${command}`, undefined), []);
   assert.equal(parseMacProcessList(`22 501 ${command}`, 501).length, 1);
 });
+
+test('Linux process and socket parsers enforce UID, executable shape, loopback address and PID ownership', () => {
+  const psOutput = [
+    '11 1001 /home/me/.gemini/bin/agy --hub --hub-port=40263',
+    '12 1000 /home/me/.gemini/bin/agy --hub --hub-port=40263 --app_data_dir=antigravity',
+    '13 1000 /home/me/.gemini/bin/agy chat --model=gemini',
+    '14 1000 /home/me/.local/opt/antigravity-ide/bin/language_server_linux --csrf_token=ls-token',
+    '15 1000 /opt/other/bin/language_server --csrf_token=unrelated',
+    '16 1000 /home/me/.gemini/bin/agy --hub --csrf_token="bad token with space"'
+  ].join('\n');
+  assert.deepEqual(parseLinuxProcessList(psOutput, 1000), [
+    { pid: 12, kind: 'agy' },
+    { pid: 14, kind: 'language_server', csrfToken: 'ls-token' }
+  ]);
+  assert.deepEqual(parseLinuxProcessList(psOutput, undefined), []);
+
+  const ssOutput = [
+    'LISTEN 0 4096 127.0.0.1:40301 0.0.0.0:* users:(("agy",pid=12,fd=11))',
+    'LISTEN 0 4096 0.0.0.0:40263 0.0.0.0:* users:(("other",pid=99,fd=4),("agy",pid=12,fd=13))',
+    'LISTEN 0 4096 *:40500 0.0.0.0:* users:(("agy",pid=12,fd=14))',
+    'LISTEN 0 4096 192.168.1.10:40600 0.0.0.0:* users:(("agy",pid=12,fd=15))',
+    'LISTEN 0 4096 127.0.0.2:40700 0.0.0.0:* users:(("agy",pid=12,fd=16))',
+    'LISTEN 0 4096 [::1]:40800 [::]:* users:(("agy",pid=12,fd=17))',
+    'LISTEN 0 4096 127.0.0.1:40900 0.0.0.0:* users:(("agy",pid=120,fd=18))'
+  ].join('\n');
+  assert.deepEqual(parseLinuxListeningPorts(ssOutput, 12), [40263, 40301, 40500]);
+  assert.deepEqual(parseLinuxListeningPorts(ssOutput, undefined), []);
+});
+
+test(
+  'Linux discovery verifies /proc exe and startTime, binds ss ports and reads PID/port-matching hub descriptors',
+  { skip: process.platform === 'win32' && 'POSIX paths and symlinks' },
+  async t => {
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'vibe-linux-hub-'));
+    t.after(() => fs.rm(home, { recursive: true, force: true }));
+    const uid = process.geteuid?.() ?? 1000;
+    const daemon = path.join(home, '.gemini', 'antigravity', 'daemon');
+    await fs.mkdir(daemon, { recursive: true });
+    const write = (name: string, body: unknown) => fs.writeFile(path.join(daemon, name), JSON.stringify(body));
+    await write('hub_40263.json', { pid: 101, httpPort: 40263, httpsPort: 40301, csrfToken: 'hub-descriptor-token' });
+    await write('hub_foreign_pid.json', { pid: 999, httpPort: 40263, httpsPort: 40301, csrfToken: 'wrong-pid' });
+    await write('hub_foreign_port.json', { pid: 102, httpPort: 59999, httpsPort: 59998, csrfToken: 'wrong-port' });
+    await fs.writeFile(path.join(daemon, 'hub_broken.json'), '{not-json');
+    const outside = path.join(home, 'outside.json');
+    await fs.writeFile(outside, JSON.stringify({ pid: 102, httpPort: 40400, httpsPort: 40401, csrfToken: 'symlink-secret' }));
+    await fs.symlink(outside, path.join(daemon, 'hub_symlink.json'));
+
+    const agyExe = path.posix.join(home, '.gemini/bin/agy');
+    const lsExe = path.posix.join(home, '.local/opt/antigravity-ide/bin/language_server_linux');
+    let recycledCalls = 0;
+    const infoByPid: Record<number, () => LinuxProcessInfo | null> = {
+      101: () => ({ uid, exe: `${agyExe} (deleted)`, startTime: '11111' }),
+      // Valid agy hub, but no matching non-symlink descriptor for its ports.
+      102: () => ({ uid, exe: agyExe, startTime: '22222' }),
+      // Spoofed executable paths (outside trusted dirs, or subdirectory masquerading as an `.old` suffix).
+      103: () => ({ uid, exe: '/tmp/evil/agy', startTime: '33333' }),
+      106: () => ({ uid, exe: `${agyExe}.evil/runner`, startTime: '66666' }),
+      // Recycled PID: startTime changes between pre- and post-socket inspection.
+      104: () => ({ uid, exe: lsExe, startTime: ++recycledCalls === 1 ? '44444' : '99999' }),
+      // Valid language server with command-line CSRF token.
+      105: () => ({ uid, exe: lsExe, startTime: '55555' })
+    };
+
+    const servers = await discoverAntigravityServers({
+      platform: 'linux',
+      home,
+      currentUid: uid,
+      inspectLinuxProcess: pid => Promise.resolve(infoByPid[pid]?.() ?? null),
+      runProcess: (binary, args) => {
+        if (binary === '/bin/ps') {
+          assert.equal(args.includes('pid=,uid=,args='), true);
+          return Promise.resolve(
+            [
+              `101 ${uid} ${agyExe} --hub --hub-port=40263 --app_data_dir=antigravity`,
+              `102 ${uid} ${agyExe} --hub --hub-port=40400`,
+              `103 ${uid} /tmp/evil/agy --hub --csrf_token=spoofed`,
+              `106 ${uid} ${agyExe} --hub --csrf_token=subdir-spoof`,
+              `104 ${uid} ${lsExe} --csrf_token=recycled-token`,
+              `105 ${uid} ${lsExe} --csrf_token=ls-valid-token`
+            ].join('\n')
+          );
+        }
+        if (binary === '/usr/bin/ss') return Promise.reject(new ProviderError('binary_missing'));
+        if (binary === '/bin/ss') {
+          return Promise.resolve(
+            [
+              'LISTEN 0 4096 127.0.0.1:40263 0.0.0.0:* users:(("agy",pid=101,fd=13))',
+              'LISTEN 0 4096 127.0.0.1:40301 0.0.0.0:* users:(("agy",pid=101,fd=11))',
+              'LISTEN 0 4096 127.0.0.1:40400 0.0.0.0:* users:(("agy",pid=102,fd=11))',
+              'LISTEN 0 4096 127.0.0.1:40500 0.0.0.0:* users:(("language_server",pid=104,fd=9))',
+              'LISTEN 0 4096 127.0.0.1:40600 0.0.0.0:* users:(("language_server",pid=105,fd=9))',
+              'LISTEN 0 4096 127.0.0.1:40700 0.0.0.0:* users:(("agy",pid=106,fd=9))'
+            ].join('\n')
+          );
+        }
+        return Promise.reject(new Error(`unexpected ${binary}`));
+      }
+    });
+    assert.deepEqual(servers, [
+      { pid: 101, csrfToken: 'hub-descriptor-token', ports: [40301, 40263] },
+      { pid: 105, csrfToken: 'ls-valid-token', ports: [40600] }
+    ]);
+
+    await assert.rejects(
+      discoverAntigravityServers({
+        platform: 'linux',
+        home,
+        currentUid: uid,
+        runProcess: () => Promise.resolve(`10 ${uid} /usr/bin/node index.js`)
+      }),
+      /app_closed/
+    );
+    await assert.rejects(
+      discoverAntigravityServers({
+        platform: 'freebsd',
+        currentUid: uid,
+        runProcess: () => Promise.resolve('')
+      }),
+      /unsupported_platform/
+    );
+  }
+);
+
+test(
+  'real Linux /proc inspection reads current process identity and returns null for absent PID',
+  { skip: process.platform !== 'linux' },
+  async () => {
+    const self = await inspectLinuxProcess(process.pid);
+    assert.ok(self);
+    assert.equal(self.uid, process.geteuid?.());
+    assert.ok(self.exe.startsWith('/'));
+    assert.match(self.startTime, /^\d+$/);
+    assert.equal(await inspectLinuxProcess(999_999_999), null);
+  }
+);
 
 test('a closed app is unavailable without any quota requests', async () => {
   const provider = createAntigravityProvider({

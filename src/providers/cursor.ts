@@ -191,6 +191,14 @@ function tokenReaders({ home, platform, env, runProcess }: TokenSource, context?
       async () => (await readCredentialFile(path.join(home, '.cursor/auth.json'), context)).accessToken
     ];
   }
+  if (platform === 'linux') {
+    const config = env.XDG_CONFIG_HOME && path.isAbsolute(env.XDG_CONFIG_HOME) ? env.XDG_CONFIG_HOME : path.join(home, '.config');
+    return [
+      () => readAppStoreToken(path.join(config, 'Cursor', APP_STORE), context),
+      async () => (await readCredentialFile(path.join(config, 'cursor/auth.json'), context)).accessToken,
+      async () => (await readCredentialFile(path.join(home, '.cursor/auth.json'), context)).accessToken
+    ];
+  }
   throw new ProviderError('unsupported_platform');
 }
 

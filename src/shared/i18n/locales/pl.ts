@@ -27,6 +27,7 @@ export const pl: Messages = {
   safeLocalNote: 'Dane są bezpiecznie odczytywane z sesji lokalnych.',
   menuBar: 'macOS · pasek menu',
   systemTray: 'Windows · zasobnik systemowy',
+  linuxTray: 'Linux · zasobnik systemowy',
   autoRefresh: 'Auto-odświeżanie · {time}',
   live: '● Na żywo',
   reading: 'Odczyt…',

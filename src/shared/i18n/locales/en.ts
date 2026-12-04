@@ -26,6 +26,7 @@ export const en = {
   safeLocalNote: 'Data is read securely from local sessions on this device.',
   menuBar: 'macOS · menu bar',
   systemTray: 'Windows · system tray',
+  linuxTray: 'Linux · system tray',
   autoRefresh: 'Auto refresh · {time}',
   live: '● Live',
   reading: 'Reading…',

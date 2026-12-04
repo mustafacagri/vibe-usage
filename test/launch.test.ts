@@ -208,9 +208,149 @@ test('desktop apps open the project; a missing Windows install is reported', asy
     /app_not_found/
   );
   await assert.rejects(
-    openDesktopApp({ providerId: 'cursor', cwd, platform: 'linux', spawnProcess: fakeSpawn(calls) }),
+    openDesktopApp({ providerId: 'cursor', cwd, platform: 'freebsd', spawnProcess: fakeSpawn(calls) }),
     /unsupported_platform/
   );
+});
+
+test('macOS desktop launch picks Grok Build.app and falls back to legacy Cursor.app', async t => {
+  const cwd = await tempDir(t, 'vibe-mac-cwd-');
+  const calls: string[][] = [];
+  const macHome = await tempDir(t, 'vibe-mac-grok-');
+  await fs.mkdir(path.join(macHome, 'Applications', 'Grok Build.app'), { recursive: true });
+  await openDesktopApp({ providerId: 'cursor', cwd, platform: 'darwin', home: macHome, spawnProcess: fakeSpawn(calls) });
+  assert.deepEqual(calls.at(-1), ['/usr/bin/open', '-a', 'Grok Build', cwd]);
+
+  const legacyMacHome = await tempDir(t, 'vibe-mac-cursor-');
+  await fs.mkdir(path.join(legacyMacHome, 'Applications', 'Cursor.app'), { recursive: true });
+  await openDesktopApp({ providerId: 'cursor', cwd, platform: 'darwin', home: legacyMacHome, spawnProcess: fakeSpawn(calls) });
+  assert.deepEqual(calls.at(-1), ['/usr/bin/open', '-a', 'Cursor', cwd]);
+});
+
+test(
+  'Linux desktop apps resolve from PATH and per-user install folders',
+  { skip: process.platform === 'win32' && 'POSIX paths' },
+  async t => {
+    const home = await tempDir(t, 'vibe-linux-home-');
+    const bin = await tempDir(t, 'vibe-linux-bin-');
+    const cwd = await tempDir(t, 'vibe-linux-cwd-');
+    const calls: string[][] = [];
+    await assert.rejects(
+      openDesktopApp({ providerId: 'antigravity', cwd, platform: 'linux', env: { PATH: '' }, home, spawnProcess: fakeSpawn(calls) }),
+      /app_not_found/
+    );
+    const agyDesktop = path.join(home, '.local', 'opt', 'antigravity-ide', 'antigravity-ide');
+    await fs.mkdir(path.dirname(agyDesktop), { recursive: true });
+    await fs.writeFile(agyDesktop, '');
+    await openDesktopApp({ providerId: 'antigravity', cwd, platform: 'linux', env: { PATH: '' }, home, spawnProcess: fakeSpawn(calls) });
+    assert.deepEqual(calls, [[agyDesktop, cwd]]);
+
+    const cursorBin = path.join(bin, 'cursor');
+    await fs.writeFile(cursorBin, '');
+    await openDesktopApp({ providerId: 'cursor', cwd, platform: 'linux', env: { PATH: bin }, home, spawnProcess: fakeSpawn(calls) });
+    assert.deepEqual(calls.at(-1), [cursorBin, cwd]);
+
+    const grokDir = await tempDir(t, 'vibe-linux-grok-');
+    const grokBin = path.join(grokDir, 'grok-build');
+    await fs.writeFile(grokBin, '');
+    await openDesktopApp({ providerId: 'cursor', cwd, platform: 'linux', env: { PATH: grokDir }, home, spawnProcess: fakeSpawn(calls) });
+    assert.deepEqual(calls.at(-1), [grokBin, cwd]);
+  }
+);
+
+test(
+  'Linux terminal launch adapts to the resolved terminal emulator and unsets credential overrides',
+  { skip: process.platform === 'win32' && 'POSIX paths and symlinks' },
+  async t => {
+    const cwd = path.join(await tempDir(t, 'vibe-linux-cwd-'), HOSTILE_DIR_NAME);
+    const dataDir = await tempDir(t, 'vibe-linux-data-');
+    const bin = await tempDir(t, 'vibe-linux-term-');
+    await fs.mkdir(cwd);
+
+    // Missing terminal fails cleanly without writing a launcher script.
+    await assert.rejects(
+      openInTerminal({
+        cwd,
+        binary: '/usr/bin/codex',
+        args: ['login'],
+        env: {},
+        dataDir,
+        platform: 'linux',
+        hostEnv: { PATH: '' },
+        home: dataDir,
+        spawnProcess: fakeSpawn([])
+      }),
+      /launch_failed/
+    );
+
+    // When x-terminal-emulator symlinks to ptyxis, use ptyxis's `--new-window --` flag instead of `-e`.
+    const ptyxis = path.join(bin, 'ptyxis');
+    const xTerm = path.join(bin, 'x-terminal-emulator');
+    await fs.writeFile(ptyxis, '');
+    await fs.symlink(ptyxis, xTerm);
+    const calls: string[][] = [];
+    await openInTerminal({
+      cwd,
+      binary: '/usr/local/bin/codex',
+      args: ['login'],
+      env: { set: { CODEX_HOME: '/home/me/.codex' } },
+      title: 'Vibe',
+      dataDir,
+      platform: 'linux',
+      hostEnv: { PATH: bin },
+      home: dataDir,
+      spawnProcess: fakeSpawn(calls)
+    });
+    const [command, flag1, flag2, script = ''] = calls[0] ?? [];
+    assert.deepEqual([command, flag1, flag2], [xTerm, '--new-window', '--']);
+    const content = await fs.readFile(script, 'utf8');
+    assert.ok(content.startsWith('#!/bin/sh\n'));
+    assert.ok(content.includes(`cd -- ${shellQuote(cwd)} || exit 1`));
+    assert.ok(content.includes(`unset ${CREDENTIAL_ENV_KEYS.filter(k => k !== 'CODEX_HOME').join(' ')}`));
+    assert.ok(content.includes("export CODEX_HOME='/home/me/.codex'"));
+    assert.ok(content.endsWith("exec '/usr/local/bin/codex' 'login'\n"));
+    if (process.platform !== 'win32') assert.equal((await fs.stat(script)).mode & 0o777, 0o700);
+
+    // Without x-terminal-emulator, fall back to a known terminal on PATH.
+    const bin2 = await tempDir(t, 'vibe-linux-term2-');
+    const gnome = path.join(bin2, 'gnome-terminal');
+    await fs.writeFile(gnome, '');
+    const calls2: string[][] = [];
+    await openInTerminal({
+      cwd,
+      binary: '/usr/bin/true',
+      args: [],
+      env: {},
+      dataDir,
+      platform: 'linux',
+      hostEnv: { PATH: bin2 },
+      home: dataDir,
+      spawnProcess: fakeSpawn(calls2)
+    });
+    assert.deepEqual(calls2[0]?.slice(0, 2), [gnome, '--']);
+  }
+);
+
+test('a Linux launcher script removes itself when it runs', { skip: process.platform !== 'linux' && 'needs Linux /bin/sh' }, async t => {
+  const cwd = await tempDir(t, 'vibe-linux-run-cwd-');
+  const dataDir = await tempDir(t, 'vibe-linux-run-data-');
+  const bin = await tempDir(t, 'vibe-linux-run-term-');
+  await fs.writeFile(path.join(bin, 'xterm'), '');
+  const calls: string[][] = [];
+  await openInTerminal({
+    cwd,
+    binary: '/usr/bin/true',
+    args: [],
+    env: {},
+    dataDir,
+    platform: 'linux',
+    hostEnv: { PATH: bin },
+    home: dataDir,
+    spawnProcess: fakeSpawn(calls)
+  });
+  const script = calls[0]?.at(-1) ?? '';
+  execFileSync('/bin/sh', [script]);
+  assert.deepEqual(await fs.readdir(path.dirname(script)), []);
 });
 
 test('Claude signs in with `claude auth login`, which works even over expired credentials', async t => {
@@ -367,11 +507,11 @@ test('on macOS and Windows, Cursor signs in through the Agent CLI when installed
     return calls[0] ?? [];
   };
 
-  // Without the Agent CLI, Windows requires Cursor.exe and macOS opens Cursor.app.
+  // Without the Agent CLI, Windows requires Cursor.exe and macOS opens Grok Build.app (or Cursor.app).
   process.env.VIBE_CURSOR_AGENT_BINARY = path.join(binDir, 'missing-cursor-agent');
   process.env.VIBE_AGENT_BINARY = path.join(binDir, 'missing-agent');
   await assert.rejects(signIn('win32'), /app_not_found/, 'neither the app nor the CLI is installed on Windows');
-  assert.deepEqual(await signIn('darwin'), ['/usr/bin/open', '-a', 'Cursor'], 'macOS opens the app when the CLI is missing');
+  assert.deepEqual(await signIn('darwin'), ['/usr/bin/open', '-a', 'Grok Build'], 'macOS opens the app when the CLI is missing');
 
   const app = path.join(local, 'Programs', 'cursor', 'Cursor.exe');
   await fs.mkdir(path.dirname(app), { recursive: true });

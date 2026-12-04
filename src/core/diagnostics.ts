@@ -3,7 +3,7 @@
 // Accounts appear only as ordinals; nothing here carries a label, address, path or token.
 import os from 'node:os';
 import path from 'node:path';
-import { findCommand, TOOL_INSTALLS, windowsAppPath, type DesktopApp } from '../providers/common.ts';
+import { findCommand, findLinuxApp, macAppBundles, TOOL_INSTALLS, windowsAppPath, type DesktopApp } from '../providers/common.ts';
 import { APP_NAME, DURATION_MS, PROVIDER_IDS, providerById, type ProviderId } from '../shared/catalog.ts';
 import type {
   AccountDiagnostics,
@@ -200,9 +200,11 @@ export function createToolProbe({
   async function hasApp(app: DesktopApp): Promise<boolean | null> {
     if (platform === 'win32') return isFile(windowsAppPath(app, env, homeDir));
     if (platform === 'darwin') {
-      const bundles = ['/Applications', path.join(homeDir, 'Applications')].map(dir => path.join(dir, `${app.mac}.app`));
+      const roots = ['/Applications', path.join(homeDir, 'Applications')];
+      const bundles = macAppBundles(app).flatMap(name => roots.map(dir => path.join(dir, `${name}.app`)));
       return (await Promise.all(bundles.map(isDirectory))).some(Boolean);
     }
+    if (platform === 'linux') return (await findLinuxApp(app, env, homeDir)) !== null;
     return null;
   }
   async function hasBinary(name: string): Promise<boolean> {

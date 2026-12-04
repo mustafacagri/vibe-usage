@@ -356,8 +356,20 @@ test('the real probe finds CLIs the way launches do and desktop apps in their in
   const mac = createToolProbe({ homeDir: home, platform: 'darwin', env: { PATH: '' } });
   await fs.mkdir(path.join(home, 'Applications', 'Antigravity.app'), { recursive: true });
   assert.equal(await mac.installed('antigravity'), true, '~/Applications counts as well as /Applications');
+  await fs.mkdir(path.join(home, 'Applications', 'Grok Build.app'), { recursive: true });
+  assert.equal(await mac.installed('cursor'), true, 'Grok Build.app bundle is recognized on macOS');
+  const legacyMacHome = await tempDir(t, 'vibe-diag-legacy-mac-');
+  await fs.mkdir(path.join(legacyMacHome, 'Applications', 'Cursor.app'), { recursive: true });
+  const legacyMac = createToolProbe({ homeDir: legacyMacHome, platform: 'darwin', env: { PATH: '' } });
+  assert.equal(await legacyMac.installed('cursor'), true, 'legacy Cursor.app bundle remains recognized on macOS');
 
   const linux = createToolProbe({ homeDir: home, platform: 'linux', env: { PATH: '' } });
-  assert.equal(await linux.installed('antigravity'), null, 'no known app location: unknown');
+  assert.equal(await linux.installed('antigravity'), false);
+  await fs.mkdir(path.join(home, '.local', 'opt', 'antigravity-ide'), { recursive: true });
+  await fs.writeFile(path.join(home, '.local', 'opt', 'antigravity-ide', 'antigravity-ide'), '');
+  assert.equal(await linux.installed('antigravity'), true, 'per-user Linux Antigravity install counts');
+
+  const other = createToolProbe({ homeDir: home, platform: 'freebsd', env: { PATH: '' } });
+  assert.equal(await other.installed('antigravity'), null, 'no known app location: unknown');
   assert.ok([true, false, null].includes(await createToolProbe().installed('antigravity')), 'defaults to this device');
 });
