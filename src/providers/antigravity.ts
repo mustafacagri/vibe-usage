@@ -1,3 +1,4 @@
+import { constants } from 'node:fs';
 import fsp from 'node:fs/promises';
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import https from 'node:https';
@@ -315,23 +316,241 @@ async function discoverMacServers(run: RunProcess, currentUid: number | undefine
   return listed.filter(Boolean);
 }
 
+const AGY_EXECUTABLE = /(?:^|\/)agy(?:\.[^/\s]*)?$/;
+const AGY_HUB_FLAG = /(?:^|\s)--hub(?:\s|$)/;
+const MAX_HUB_DESCRIPTORS = 64;
+const MAX_DESCRIPTOR_BYTES = 4096;
+const MAX_LINUX_CANDIDATES = 32;
+const LINUX_START_TIME_INDEX = 19;
+const SS_LISTENER = /^LISTEN\s+\d+\s+\d+\s+(?:127\.0\.0\.1|0\.0\.0\.0|\*):(\d+)\s+\S+\s+(users:\(.+\))\s*$/;
+const SS_PID = /\bpid=(\d+)\b/g;
+
+export interface LinuxProcessEntry {
+  pid: number;
+  kind: 'agy' | 'language_server';
+  csrfToken?: string;
+}
+
+export interface LinuxProcessInfo {
+  uid: number;
+  exe: string;
+  startTime: string;
+}
+
+export type InspectLinuxProcess = (pid: number) => Promise<LinuxProcessInfo | null>;
+
+function commandExecutable(command: string): string {
+  const trimmed = command.trimStart();
+  if (trimmed.startsWith('"')) return trimmed.slice(1, trimmed.indexOf('"', 1));
+  return trimmed.split(/\s+/, 1)[0] ?? '';
+}
+
+export function parseLinuxProcessList(output: string, currentUid: unknown): LinuxProcessEntry[] {
+  if (typeof currentUid !== 'number' || !Number.isInteger(currentUid) || currentUid < 0) return [];
+  const servers: LinuxProcessEntry[] = [];
+  for (const line of output.split(/\r?\n/)) {
+    const [, pid, uid, command = ''] = PS_LINE.exec(line) ?? [];
+    if (Number(uid) !== currentUid) continue;
+    const executable = commandExecutable(command);
+    const csrf = CSRF_FLAG.exec(command);
+    const csrfToken = csrf?.[1] ?? csrf?.[2];
+    if (AGY_EXECUTABLE.test(executable) && AGY_HUB_FLAG.test(command)) {
+      if (csrfToken !== undefined && !isSafeToken(csrfToken)) continue;
+      servers.push({ pid: Number(pid), kind: 'agy', ...(csrfToken ? { csrfToken } : {}) });
+    } else {
+      const lower = command.toLowerCase();
+      const ownedByAntigravity =
+        lower.includes('/antigravity/') ||
+        lower.includes('/antigravity-ide/') ||
+        (APP_DATA_DIR_FLAG.test(lower) && lower.includes('antigravity'));
+      if (!LANGUAGE_SERVER.test(lower) || !ownedByAntigravity || !isSafeToken(csrfToken)) continue;
+      servers.push({ pid: Number(pid), kind: 'language_server', csrfToken });
+    }
+    if (servers.length >= MAX_LINUX_CANDIDATES) break;
+  }
+  return servers;
+}
+
+export function parseLinuxListeningPorts(output: string, expectedPid: unknown): number[] {
+  if (!isPid(expectedPid)) return [];
+  const ports = new Set<number>();
+  for (const line of output.split(/\r?\n/)) {
+    const match = SS_LISTENER.exec(line.trim());
+    if (!match) continue;
+    const port = Number(match[1]);
+    const users = match[2] ?? '';
+    if (!isPort(port)) continue;
+    for (const pidMatch of users.matchAll(SS_PID)) {
+      if (Number(pidMatch[1]) === expectedPid) {
+        ports.add(port);
+        break;
+      }
+    }
+  }
+  return [...ports].sort((a, b) => a - b);
+}
+
+// Removes the kernel's in-place update suffix before matching trusted install paths.
+const stripDeletedSuffix = (exe: string): string => (exe.endsWith(' (deleted)') ? exe.slice(0, -' (deleted)'.length) : exe);
+
+function isTrustedLinuxExecutable(exe: string, kind: LinuxProcessEntry['kind'], home: string): boolean {
+  const clean = stripDeletedSuffix(exe);
+  if (!clean.startsWith('/')) return false;
+  if (kind === 'agy') {
+    const allowed = [path.posix.join(home, '.gemini/bin/agy'), path.posix.join(home, '.local/bin/agy')];
+    return allowed.some(target => clean === target || (clean.startsWith(`${target}.`) && !clean.slice(target.length).includes('/')));
+  }
+  const lower = clean.toLowerCase();
+  return LANGUAGE_SERVER.test(lower) && (lower.includes('/antigravity/') || lower.includes('/antigravity-ide/'));
+}
+
+export async function inspectLinuxProcess(pid: number): Promise<LinuxProcessInfo | null> {
+  if (!isPid(pid)) return null;
+  const procDir = `/proc/${pid}`;
+  try {
+    const [stat, exe, rawStat] = await Promise.all([
+      fsp.stat(procDir),
+      fsp.readlink(`${procDir}/exe`),
+      fsp.readFile(`${procDir}/stat`, 'utf8')
+    ]);
+    const commEnd = rawStat.lastIndexOf(')');
+    if (commEnd < 0) return null;
+    const startTime = rawStat
+      .slice(commEnd + 1)
+      .trim()
+      .split(/\s+/)[LINUX_START_TIME_INDEX];
+    if (!startTime || !/^\d+$/.test(startTime)) return null;
+    return { uid: stat.uid, exe, startTime };
+  } catch {
+    return null;
+  }
+}
+
+interface HubDescriptor {
+  csrfToken: string;
+  httpsPort?: number;
+}
+
+async function readHubDescriptor(
+  daemonDir: string,
+  pid: number,
+  ports: readonly number[],
+  currentUid: number
+): Promise<HubDescriptor | null> {
+  const entries = (await fsp.readdir(daemonDir).catch(() => []))
+    .filter(name => name.startsWith('hub_') && name.endsWith('.json'))
+    .slice(0, MAX_HUB_DESCRIPTORS);
+  for (const name of entries) {
+    const file = path.join(daemonDir, name);
+    let parsed: unknown;
+    let handle: fsp.FileHandle | undefined;
+    try {
+      // O_NOFOLLOW + fstat on the open descriptor prevents symlink swaps and oversized reads.
+      handle = await fsp.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.size > MAX_DESCRIPTOR_BYTES || (process.platform === 'linux' && stat.uid !== currentUid)) continue;
+      parsed = parseJson(await handle.readFile('utf8'));
+    } catch {
+      continue;
+    } finally {
+      await handle?.close().catch(() => undefined);
+    }
+    if (!isObject(parsed) || parsed.pid !== pid) continue;
+    const httpPort = isPort(parsed.httpPort) ? parsed.httpPort : undefined;
+    const httpsPort = isPort(parsed.httpsPort) ? parsed.httpsPort : undefined;
+    const matchesPort = (httpPort !== undefined && ports.includes(httpPort)) || (httpsPort !== undefined && ports.includes(httpsPort));
+    if (!matchesPort || !isSafeToken(parsed.csrfToken)) continue;
+    return {
+      csrfToken: parsed.csrfToken,
+      ...(httpsPort !== undefined && ports.includes(httpsPort) ? { httpsPort } : {})
+    };
+  }
+  return null;
+}
+
+async function runLinuxSockets(run: RunProcess, context: Partial<RefreshContext>): Promise<string> {
+  const args = ['-H', '-4', '-t', '-l', '-n', '-p'];
+  const options = { timeoutMs: MAC_PROCESS_TIMEOUT_MS, maxBytes: MAX_PS_BYTES, ...context };
+  try {
+    return await run('/usr/bin/ss', args, options);
+  } catch (error) {
+    if (error instanceof ProviderError && error.code === 'binary_missing') return run('/bin/ss', args, options);
+    throw error;
+  }
+}
+
+async function discoverLinuxServers(
+  run: RunProcess,
+  currentUid: number | undefined,
+  home: string,
+  inspect: InspectLinuxProcess,
+  context: Partial<RefreshContext>
+): Promise<unknown> {
+  if (currentUid === undefined) throw new ProviderError('local_service_unavailable');
+  const processes = await run('/bin/ps', ['-eww', '-o', 'pid=,uid=,args='], {
+    timeoutMs: MAC_PROCESS_TIMEOUT_MS,
+    maxBytes: MAX_PS_BYTES,
+    ...context
+  });
+  const candidates = parseLinuxProcessList(processes, currentUid);
+  if (!candidates.length) throw new ProviderError('app_closed');
+  const verifiedBefore = await Promise.all(
+    candidates.map(async entry => {
+      const before = await inspect(entry.pid);
+      if (before?.uid !== currentUid || !isTrustedLinuxExecutable(before.exe, entry.kind, home)) return null;
+      return { entry, before };
+    })
+  );
+  const trusted = verifiedBefore.filter((item): item is NonNullable<typeof item> => item !== null);
+  if (!trusted.length) throw new ProviderError('app_closed');
+  const sockets = await runLinuxSockets(run, context);
+  const daemonDir = path.join(home, '.gemini', 'antigravity', 'daemon');
+  const servers = await Promise.all(
+    trusted.map(async ({ entry, before }) => {
+      const ports = parseLinuxListeningPorts(sockets, entry.pid);
+      if (!ports.length) return null;
+      let csrfToken = entry.csrfToken;
+      let orderedPorts = ports;
+      if (!csrfToken) {
+        // Only a descriptor naming this exact PID and one of the ports this PID listens on is trusted.
+        const descriptor = await readHubDescriptor(daemonDir, entry.pid, ports, currentUid);
+        if (!descriptor) return null;
+        csrfToken = descriptor.csrfToken;
+        if (descriptor.httpsPort !== undefined) {
+          orderedPorts = [descriptor.httpsPort, ...ports.filter(port => port !== descriptor.httpsPort)];
+        }
+      }
+      // Recheck identity after querying sockets so a recycled PID cannot inherit this server's capability.
+      const after = await inspect(entry.pid);
+      if (after?.uid !== currentUid || after.exe !== before.exe || after.startTime !== before.startTime) return null;
+      return { pid: entry.pid, csrfToken, ports: orderedPorts };
+    })
+  );
+  return servers.filter(Boolean);
+}
+
 export interface DiscoveryOptions extends Partial<RefreshContext> {
   runProcess?: RunProcess;
   platform?: NodeJS.Platform;
   env?: Environment;
+  home?: string;
   currentUid?: number;
+  inspectLinuxProcess?: InspectLinuxProcess;
 }
 
 export async function discoverAntigravityServers({
   runProcess = defaultRunProcess,
   platform = process.platform,
   env = process.env,
+  home = os.homedir(),
   currentUid = process.geteuid?.(),
+  inspectLinuxProcess: inspect = inspectLinuxProcess,
   ...context
 }: DiscoveryOptions = {}): Promise<LanguageServer[]> {
   let raw: unknown;
   if (platform === 'win32') raw = await discoverWindowsServers(runProcess, env, context);
   else if (platform === 'darwin') raw = await discoverMacServers(runProcess, currentUid, context);
+  else if (platform === 'linux') raw = await discoverLinuxServers(runProcess, currentUid, home, inspect, context);
   else throw new ProviderError('unsupported_platform');
   const servers = validateServers(raw);
   if (!servers.length) throw new ProviderError('local_service_unavailable');

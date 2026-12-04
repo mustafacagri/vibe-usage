@@ -44,13 +44,13 @@ test('the tooltip gives each tool with accounts its best tightest limit, in the 
     ),
     context
   );
-  assert.equal(tooltip, 'Vibe Usage\nCodex 58%\nClaude 80% · 1h 48m\nCursor —');
+  assert.equal(tooltip, 'Vibe Usage\nCodex 58%\nClaude 80% · 1h 48m\nGrok Build —');
 });
 
 test('the tooltip follows the home order when the user set one, not the fallback order', () => {
   const state = snapshot([reading('claude:work', 'claude', 80), reading('cursor:default', 'cursor', 90)], ['claude', 'cursor']);
   state.settings.homeOrder = ['cursor'];
-  assert.match(trayTooltip(state, context), /^Vibe Usage\nCursor .*\nClaude /);
+  assert.match(trayTooltip(state, context), /^Vibe Usage\nGrok Build .*\nClaude /);
 });
 
 test('the tooltip is only the app name before any account is known', () => {
@@ -144,7 +144,7 @@ test('a hidden tool is left out of the tray icon, the tooltip and the alerts', (
   assert.equal(trayTool(state)?.providerId, 'cursor');
   state.settings.hiddenProviders = ['cursor'];
   assert.equal(trayTool(state)?.providerId, 'claude');
-  assert.doesNotMatch(trayTooltip(state, context), /Cursor/);
+  assert.doesNotMatch(trayTooltip(state, context), /Grok Build/);
   const watch = createQuotaWatch();
   const at = (cursor: number) =>
     watch({ ...state, providers: snapshot([reading('claude:work', 'claude', 80), reading('cursor:default', 'cursor', cursor)]).providers });

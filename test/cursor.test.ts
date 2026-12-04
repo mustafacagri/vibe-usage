@@ -73,8 +73,50 @@ test('Windows reads the token from the Cursor app data; other platforms and prof
     getJson: () => Promise.resolve(summary)
   });
   assert.equal((await windows.fetch(cursorAccount)).plan, 'pro');
-  await assert.rejects(createCursorProvider({ platform: 'linux' }).fetch(cursorAccount), /unsupported_platform/);
+  await assert.rejects(createCursorProvider({ platform: 'freebsd' }).fetch(cursorAccount), /unsupported_platform/);
   await assert.rejects(macProvider(valid).fetch(account({ id: 'cursor:x', providerId: 'cursor', configDir: '/x' })), /unsupported_profile/);
+});
+
+test('Linux reads Cursor tokens from XDG state.vscdb and falls back to CLI auth.json', async t => {
+  const home = await tempDir(t, 'vibe-cursor-linux-home-');
+  const xdg = await tempDir(t, 'vibe-cursor-linux-xdg-');
+  const missing = createCursorProvider({
+    home,
+    platform: 'linux',
+    env: { XDG_CONFIG_HOME: xdg },
+    clock: () => NOW,
+    getJson: () => Promise.resolve(summary)
+  });
+  await assert.rejects(missing.fetch(cursorAccount), /auth_missing/);
+
+  // Fallback to ~/.cursor/auth.json when XDG config has no token yet.
+  await fs.mkdir(path.join(home, '.cursor'), { recursive: true });
+  await fs.writeFile(path.join(home, '.cursor', 'auth.json'), JSON.stringify({ accessToken: valid }));
+  assert.equal((await missing.fetch(cursorAccount)).plan, 'pro');
+
+  // XDG cursor/auth.json takes precedence over ~/.cursor/auth.json.
+  await fs.mkdir(path.join(xdg, 'cursor'), { recursive: true });
+  await fs.writeFile(path.join(xdg, 'cursor', 'auth.json'), JSON.stringify({ accessToken: valid }));
+  assert.equal((await missing.fetch(cursorAccount)).plan, 'pro');
+
+  // XDG Cursor Desktop SQLite database is read natively on Linux.
+  const dbFile = path.join(xdg, 'Cursor', 'User', 'globalStorage', 'state.vscdb');
+  await fs.mkdir(path.dirname(dbFile), { recursive: true });
+  const db = new DatabaseSync(dbFile);
+  try {
+    db.exec('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT);');
+    db.prepare('INSERT INTO ItemTable VALUES (?, ?)').run('cursorAuth/accessToken', valid);
+  } finally {
+    db.close();
+  }
+  const fromDb = createCursorProvider({
+    home: await tempDir(t, 'vibe-cursor-linux-empty-'),
+    platform: 'linux',
+    env: { XDG_CONFIG_HOME: xdg },
+    clock: () => NOW,
+    getJson: () => Promise.resolve(summary)
+  });
+  assert.equal((await fromDb.fetch(cursorAccount)).plan, 'pro');
 });
 
 test('the macOS read-only URI sees a new token committed only to the live SQLite WAL', async t => {

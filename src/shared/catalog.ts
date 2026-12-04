@@ -25,7 +25,8 @@ export interface Provider {
 const PROVIDER_DETAILS: Readonly<Record<ProviderId, Omit<Provider, 'id'>>> = {
   claude: { name: 'Claude', glyph: '◈', acceptsModel: true, runsWork: true },
   codex: { name: 'Codex', glyph: '✺', acceptsModel: true, runsWork: true },
-  cursor: { name: 'Cursor', glyph: '✦', acceptsModel: true, runsWork: true },
+  // Rebranded from Cursor to Grok Build on 2026-11-30; internal id stays `cursor` for stored settings/history compatibility.
+  cursor: { name: 'Grok Build', glyph: '✦', acceptsModel: true, runsWork: true },
   antigravity: { name: 'Antigravity', glyph: '▲', acceptsModel: false, runsWork: true },
   // Only its quota is read: it lives inside the editors, so the app starts nothing.
   copilot: { name: 'GitHub Copilot', glyph: '◐', acceptsModel: false, runsWork: false }

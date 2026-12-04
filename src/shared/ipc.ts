@@ -165,10 +165,17 @@ export type Channel = keyof VibeMethods;
 export type Envelope<T> = { ok: true; value: T } | { ok: false; error: ErrorPayload };
 
 type AsyncMethods = { [K in Channel]: (...args: Parameters<VibeMethods[K]>) => Promise<ReturnType<VibeMethods[K]>> };
+// Envelopes cross Electron's contextBridge as plain data so error codes and params are never stripped.
+type BridgeMethods = { [K in Channel]: (...args: Parameters<VibeMethods[K]>) => Promise<Envelope<ReturnType<VibeMethods[K]>>> };
 
 // The systems Node reports as `process.platform`. Shared code has no Node types; the preload
 // assigns process.platform to it, which checks the two lists agree.
 export type Platform = 'aix' | 'android' | 'cygwin' | 'darwin' | 'freebsd' | 'haiku' | 'linux' | 'netbsd' | 'openbsd' | 'sunos' | 'win32';
+
+export interface VibeBridge extends BridgeMethods {
+  readonly platform: Platform;
+  onSnapshot(callback: (snapshot: Snapshot) => void): () => void;
+}
 
 export interface VibeApi extends AsyncMethods {
   readonly platform: Platform;

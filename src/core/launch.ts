@@ -6,7 +6,18 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { ANTIGRAVITY_ISOLATION_ENV } from '../providers/antigravity.ts';
-import { findCommand, TOOL_INSTALLS, unpackedPath, windowsAppPath, windowsPowerShell, type ToolCommand } from '../providers/common.ts';
+import {
+  findBinary,
+  findCommand,
+  findLinuxApp,
+  macAppBundles,
+  TOOL_INSTALLS,
+  unpackedPath,
+  windowsAppPath,
+  windowsPowerShell,
+  type DesktopApp,
+  type ToolCommand
+} from '../providers/common.ts';
 import { CLAUDE_FILES, DEFAULT_ACCOUNT_ID as CLAUDE_DEFAULT_ACCOUNT_ID } from '../providers/claude.ts';
 import { findCursorAgent } from '../providers/cursor.ts';
 import {
@@ -79,20 +90,22 @@ function startProcess(spawnProcess: SpawnProcess, command: string, args: readonl
   });
 }
 
-interface MacLauncher {
+interface PosixLauncher {
   cwd: string;
   command: readonly [string, ...string[]];
   changes: EnvironmentChanges;
   title: string | undefined;
   dataDir: string;
+  shell: string;
+  extension: string;
 }
 
-// A one-off script Terminal runs; it removes itself once started, so none accumulate.
-async function writeMacLauncher({ cwd, command, changes, title, dataDir }: MacLauncher): Promise<string> {
+// A one-off script a POSIX terminal runs; it removes itself once started, so none accumulate.
+async function writePosixLauncher({ cwd, command, changes, title, dataDir, shell, extension }: PosixLauncher): Promise<string> {
   const dir = path.join(dataDir, LAUNCHER_DIR);
-  const script = path.join(dir, `${path.basename(command[0])}-${randomBytes(6).toString('hex')}.command`);
+  const script = path.join(dir, `${path.basename(command[0])}-${randomBytes(6).toString('hex')}.${extension}`);
   const lines = [
-    '#!/bin/zsh',
+    `#!${shell}`,
     `rm -f -- ${shellQuote(script)}`,
     `cd -- ${shellQuote(cwd)} || exit 1`,
     changes.unset.length ? `unset ${changes.unset.join(' ')}` : '',
@@ -103,6 +116,45 @@ async function writeMacLauncher({ cwd, command, changes, title, dataDir }: MacLa
   await fsp.mkdir(dir, { recursive: true });
   await fsp.writeFile(script, `${lines.join('\n')}\n`, { mode: 0o700 });
   return script;
+}
+
+interface LinuxTerminalSpec {
+  readonly name: string;
+  readonly args: (script: string) => readonly string[];
+}
+
+// Known Linux terminal emulators and the exact argv each expects to execute a script directly.
+const LINUX_TERMINALS: readonly LinuxTerminalSpec[] = [
+  { name: 'ptyxis', args: script => ['--new-window', '--', script] },
+  { name: 'gnome-terminal', args: script => ['--', script] },
+  { name: 'konsole', args: script => ['-e', script] },
+  { name: 'xfce4-terminal', args: script => ['-x', script] },
+  { name: 'kitty', args: script => ['--', script] },
+  { name: 'alacritty', args: script => ['-e', script] },
+  { name: 'wezterm', args: script => ['start', '--', script] },
+  { name: 'foot', args: script => ['--', script] },
+  { name: 'xterm', args: script => ['-e', script] }
+];
+
+const LINUX_TERMINAL_ARGS = new Map<string, (script: string) => readonly string[]>(LINUX_TERMINALS.map(spec => [spec.name, spec.args]));
+
+export async function findLinuxTerminal(
+  env: Environment = process.env,
+  home = os.homedir()
+): Promise<{ binary: string; args: (script: string) => readonly string[] } | null> {
+  // Prefer the system's configured `x-terminal-emulator` (Debian/Ubuntu alternatives), resolving its
+  // symlink so terminals like `ptyxis` get their native flag instead of `-e`.
+  const preferred = await findBinary('x-terminal-emulator', { env, home, platform: 'linux' }).catch(() => null);
+  if (preferred) {
+    const resolved = await fsp.realpath(preferred).catch(() => preferred);
+    const known = LINUX_TERMINAL_ARGS.get(path.basename(resolved));
+    return { binary: preferred, args: known ?? (script => ['-e', script]) };
+  }
+  for (const spec of LINUX_TERMINALS) {
+    const binary = await findBinary(spec.name, { env, home, platform: 'linux' }).catch(() => null);
+    if (binary) return { binary, args: spec.args };
+  }
+  return null;
 }
 
 export interface TerminalCommand {
@@ -118,6 +170,8 @@ export interface TerminalLaunch extends TerminalCommand {
   handoff?: string | undefined;
   dataDir: string;
   platform?: NodeJS.Platform | undefined;
+  hostEnv?: Environment | undefined;
+  home?: string | undefined;
   spawnProcess?: SpawnProcess | undefined;
 }
 
@@ -134,13 +188,37 @@ export async function openInTerminal({
   handoff,
   dataDir,
   platform = process.platform,
+  hostEnv = process.env,
+  home = os.homedir(),
   spawnProcess = spawn
 }: TerminalLaunch): Promise<void> {
   if (args.some(arg => arg.includes('\0'))) throw new AppError('invalid_argument');
   const changes = environmentChanges(env);
   if (platform === 'darwin') {
-    const script = await writeMacLauncher({ cwd, command: [binary, ...args], changes, title, dataDir });
+    const script = await writePosixLauncher({
+      cwd,
+      command: [binary, ...args],
+      changes,
+      title,
+      dataDir,
+      shell: '/bin/zsh',
+      extension: 'command'
+    });
     return startProcess(spawnProcess, MAC_OPEN, ['-a', 'Terminal', script], DETACHED);
+  }
+  if (platform === 'linux') {
+    const terminal = await findLinuxTerminal(hostEnv, home);
+    if (!terminal) throw new AppError('launch_failed');
+    const script = await writePosixLauncher({
+      cwd,
+      command: [binary, ...args],
+      changes,
+      title,
+      dataDir,
+      shell: '/bin/sh',
+      extension: 'sh'
+    });
+    return startProcess(spawnProcess, terminal.binary, terminal.args(script), DETACHED);
   }
   if (platform === 'win32') {
     // A detached process gets no console, and PowerShell exits without one; the hidden
@@ -183,6 +261,17 @@ export interface AppLaunch {
   spawnProcess?: SpawnProcess | undefined;
 }
 
+// Resolves which macOS bundle name is installed when an app has aliases (e.g. Cursor / Grok Build).
+async function resolveMacAppName(app: DesktopApp, home: string): Promise<string> {
+  const names = macAppBundles(app);
+  if (names.length <= 1) return app.mac;
+  const roots = ['/Applications', path.join(home, 'Applications')];
+  for (const name of names) {
+    if ((await Promise.all(roots.map(dir => isDirectory(path.join(dir, `${name}.app`))))).some(Boolean)) return name;
+  }
+  return app.mac;
+}
+
 // Opens the tool's desktop app, on the project folder when there is one.
 export async function openDesktopApp({
   providerId,
@@ -195,10 +284,15 @@ export async function openDesktopApp({
   const { app } = TOOL_INSTALLS[providerId];
   if (!app) throw new AppError('unsupported_platform');
   const project = cwd ? [cwd] : [];
-  if (platform === 'darwin') return startProcess(spawnProcess, MAC_OPEN, ['-a', app.mac, ...project], DETACHED);
+  if (platform === 'darwin') return startProcess(spawnProcess, MAC_OPEN, ['-a', await resolveMacAppName(app, home), ...project], DETACHED);
   if (platform === 'win32') {
     const executable = windowsAppPath(app, env, home);
     if (!(await isFile(executable))) throw new AppError('app_not_found', { app: app.mac });
+    return startProcess(spawnProcess, executable, project, DETACHED);
+  }
+  if (platform === 'linux') {
+    const executable = await findLinuxApp(app, env, home);
+    if (!executable) throw new AppError('app_not_found', { app: app.mac });
     return startProcess(spawnProcess, executable, project, DETACHED);
   }
   throw new AppError('unsupported_platform');

@@ -330,11 +330,18 @@ export interface BinaryLocation {
 }
 
 export interface DesktopApp {
-  // The macOS bundle name.
+  // The primary macOS bundle name (also used as the display name in error messages).
   mac: string;
+  // Additional macOS bundle names accepted when an app rebrands (e.g. Cursor -> Grok Build).
+  macAliases?: readonly string[];
   // The path of the per-user Windows install, under the local app data's Programs folder.
   windows: readonly string[];
+  // Linux command names (on PATH) and per-user install paths relative to the home directory.
+  linux?: { binaries: readonly string[]; userPaths?: readonly string[] };
 }
+
+// All macOS `.app` bundle names to check for a desktop app.
+export const macAppBundles = (app: DesktopApp): readonly string[] => (app.macAliases ? [app.mac, ...app.macAliases] : [app.mac]);
 
 // The GitHub CLI, which holds the sign-in Copilot's quota is read with.
 export const GITHUB_CLI = 'gh';
@@ -345,8 +352,27 @@ export const TOOL_INSTALLS: Readonly<Record<ProviderId, { binaries: readonly str
   claude: { binaries: ['claude'] },
   codex: { binaries: ['codex'] },
   // The Cursor Agent CLI; older installs only have the `agent` name.
-  cursor: { binaries: ['cursor-agent', 'agent'], app: { mac: 'Cursor', windows: ['cursor', 'Cursor.exe'] } },
-  antigravity: { binaries: ['agy'], app: { mac: 'Antigravity', windows: ['Antigravity', 'Antigravity.exe'] } },
+  // Cursor 3.32+ rebranded to Grok Build (`Grok Build.app` on macOS, `grok-build` alongside `cursor` on Linux, `Cursor.exe` on Windows).
+  cursor: {
+    binaries: ['cursor-agent', 'agent'],
+    app: {
+      mac: 'Grok Build',
+      macAliases: ['Cursor'],
+      windows: ['cursor', 'Cursor.exe'],
+      linux: { binaries: ['grok-build', 'cursor'], userPaths: ['.local/bin/grok-build', '.local/bin/cursor'] }
+    }
+  },
+  antigravity: {
+    binaries: ['agy'],
+    app: {
+      mac: 'Antigravity',
+      windows: ['Antigravity', 'Antigravity.exe'],
+      linux: {
+        binaries: ['antigravity-ide', 'antigravity'],
+        userPaths: ['.local/opt/antigravity-ide/antigravity-ide', '.local/opt/antigravity/antigravity']
+      }
+    }
+  },
   // Copilot has no program of its own here: the GitHub CLI holds the sign-in its quota is read with.
   copilot: { binaries: [GITHUB_CLI] }
 };
@@ -356,6 +382,20 @@ const localAppData = (env: Environment, home: string): string => env.LOCALAPPDAT
 // Where a desktop app's per-user Windows installer puts its executable.
 export const windowsAppPath = (app: DesktopApp, env: Environment, home: string): string =>
   path.join(localAppData(env, home), 'Programs', ...app.windows);
+
+// Resolves a desktop app's Linux executable from PATH or known per-user install locations.
+export async function findLinuxApp(app: DesktopApp, env: Environment = process.env, home = os.homedir()): Promise<string | null> {
+  if (!app.linux) return null;
+  for (const name of app.linux.binaries) {
+    const found = await findBinary(name, { env, home, platform: 'linux' }).catch(() => null);
+    if (found) return found;
+  }
+  for (const relative of app.linux.userPaths ?? []) {
+    const candidate = path.join(home, relative);
+    if (await isFile(candidate)) return candidate;
+  }
+  return null;
+}
 
 // Per-user install locations that GUI-launched apps miss: Finder/Explorer do not load the
 // shell profile that would put them on PATH.

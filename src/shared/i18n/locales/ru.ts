@@ -27,6 +27,7 @@ export const ru: Messages = {
   safeLocalNote: 'Данные безопасно считываются из локальных сессий.',
   menuBar: 'macOS · строка меню',
   systemTray: 'Windows · системный трей',
+  linuxTray: 'Linux · системный трей',
   autoRefresh: 'Автообновление · {time}',
   live: '● Активно',
   reading: 'Чтение…',

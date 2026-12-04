@@ -25,6 +25,7 @@ export const it: Messages = {
   safeLocalNote: 'I dati vengono letti in modo sicuro dalle sessioni locali.',
   menuBar: 'macOS · barra dei menu',
   systemTray: 'Windows · area di notifica',
+  linuxTray: 'Linux · area di notifica',
   autoRefresh: 'Aggiornamento auto · {time}',
   live: '● Attivo',
   reading: 'Lettura in corso…',

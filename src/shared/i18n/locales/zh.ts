@@ -24,6 +24,7 @@ export const zh: Messages = {
   safeLocalNote: '数据安全读取自此设备上的本地会话。',
   menuBar: 'macOS · 菜单栏',
   systemTray: 'Windows · 系统托盘',
+  linuxTray: 'Linux · 系统托盘',
   autoRefresh: '自动刷新 · {time}',
   live: '● 正常',
   reading: '正在读取…',

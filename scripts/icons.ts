@@ -13,13 +13,17 @@ const ICONS = [
   // macOS: the whole grid, margin included; its .icns needs 512 px at 2x.
   { file: 'icon.png', size: 1024, viewBox: FULL_VIEW_BOX },
   // Windows shows icons edge to edge, so the rounded square fills it.
-  { file: 'icon-windows.png', size: 512, viewBox: 'viewBox="96 96 832 832"' }
+  { file: 'icon-windows.png', size: 512, viewBox: 'viewBox="96 96 832 832"' },
+  // Linux: one file per size, named NxN.png, which electron-builder installs into the icon theme.
+  // GNOME ignores sizes above 512 px, so the 1024 px macOS icon alone shows no dock icon.
+  ...[16, 32, 48, 64, 128, 256, 512].map(size => ({ file: `linux/${size}x${size}.png`, size, viewBox: FULL_VIEW_BOX }))
 ];
 const PNG_DATA_URL = 'data:image/png;base64,';
 
 const isPngDataUrl = (value: unknown): value is string => typeof value === 'string' && value.startsWith(PNG_DATA_URL);
 
 async function main(): Promise<void> {
+  fs.mkdirSync(path.join(ROOT, 'assets', 'linux'), { recursive: true });
   const source = fs.readFileSync(SOURCE, 'utf8');
   if (!source.includes(FULL_VIEW_BOX)) throw new Error(`${SOURCE} must keep ${FULL_VIEW_BOX}`);
   const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } });

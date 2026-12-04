@@ -24,6 +24,7 @@ export const ja: Messages = {
   safeLocalNote: '端末内のローカルセッションから安全に読み取られます。',
   menuBar: 'macOS · メニューバー',
   systemTray: 'Windows · システムトレイ',
+  linuxTray: 'Linux · システムトレイ',
   autoRefresh: '自動更新 · {time}',
   live: '● 正常',
   reading: '読み込み中…',

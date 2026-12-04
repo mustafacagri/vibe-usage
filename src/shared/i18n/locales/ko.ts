@@ -24,6 +24,7 @@ export const ko: Messages = {
   safeLocalNote: '기기의 로컬 세션에서 안전하게 읽어옵니다.',
   menuBar: 'macOS · 메뉴 막대',
   systemTray: 'Windows · 시스템 트레이',
+  linuxTray: 'Linux · 시스템 트레이',
   autoRefresh: '자동 새로 고침 · {time}',
   live: '● 정상',
   reading: '조회 중…',

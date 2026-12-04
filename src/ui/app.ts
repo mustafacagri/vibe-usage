@@ -63,13 +63,15 @@ import {
 import { createPreviewState } from '../shared/preview-state.ts';
 import type {
   ContinueOutcome,
+  Envelope,
   HandoverPreview,
   HandoverRequest,
   ModelCatalog,
   SessionSummary,
   SettingsPatch,
   SmartLaunchPreview,
-  VibeApi
+  VibeApi,
+  VibeBridge
 } from '../shared/ipc.ts';
 import type {
   Account,
@@ -97,7 +99,7 @@ import type {
 
 declare global {
   interface Window {
-    readonly vibe: VibeApi;
+    readonly vibe: VibeBridge;
   }
 }
 
@@ -168,7 +170,68 @@ const TRANSITION_STATUS: Readonly<Record<TransitionRecord['status'], MessageKey>
   dismissed: 'transitionDismissed'
 };
 
-const { vibe } = window;
+// Envelopes are unwrapped in the renderer's own realm so error codes and params are never
+// dropped by Electron's contextBridge when cloning rejected Errors.
+async function unwrap<T>(pending: Promise<Envelope<T>>): Promise<T> {
+  const result = await pending;
+  if (result.ok) return result.value;
+  throw Object.assign(new Error(result.error.code), result.error);
+}
+
+const bridgeMethod =
+  <Args extends unknown[], Result>(fn: (...args: Args) => Promise<Envelope<Result>>) =>
+  (...args: Args): Promise<Result> =>
+    unwrap(fn(...args));
+
+function createVibeClient(bridge: VibeBridge): VibeApi {
+  return {
+    platform: bridge.platform,
+    onSnapshot: callback => bridge.onSnapshot(callback),
+    snapshot: bridgeMethod(bridge.snapshot),
+    refresh: bridgeMethod(bridge.refresh),
+    resetCodexQuota: bridgeMethod(bridge.resetCodexQuota),
+    openClaudeUsage: bridgeMethod(bridge.openClaudeUsage),
+    saveSettings: bridgeMethod(bridge.saveSettings),
+    pin: bridgeMethod(bridge.pin),
+    loginItem: bridgeMethod(bridge.loginItem),
+    setLoginItem: bridgeMethod(bridge.setLoginItem),
+    hide: bridgeMethod(bridge.hide),
+    dismissAccount: bridgeMethod(bridge.dismissAccount),
+    exportSettings: bridgeMethod(bridge.exportSettings),
+    importSettings: bridgeMethod(bridge.importSettings),
+    resetSettings: bridgeMethod(bridge.resetSettings),
+    dismissSettingsNotice: bridgeMethod(bridge.dismissSettingsNotice),
+    diagnostics: bridgeMethod(bridge.diagnostics),
+    copyDiagnostics: bridgeMethod(bridge.copyDiagnostics),
+    exportDiagnostics: bridgeMethod(bridge.exportDiagnostics),
+    restoreDismissedAccounts: bridgeMethod(bridge.restoreDismissedAccounts),
+    signIn: bridgeMethod(bridge.signIn),
+    addAccount: bridgeMethod(bridge.addAccount),
+    switchAntigravityAccount: bridgeMethod(bridge.switchAntigravityAccount),
+    restoreAntigravityAccount: bridgeMethod(bridge.restoreAntigravityAccount),
+    launchClaude: bridgeMethod(bridge.launchClaude),
+    getModels: bridgeMethod(bridge.getModels),
+    previewSmartLaunch: bridgeMethod(bridge.previewSmartLaunch),
+    smartLaunch: bridgeMethod(bridge.smartLaunch),
+    listSessions: bridgeMethod(bridge.listSessions),
+    selectDirectory: bridgeMethod(bridge.selectDirectory),
+    defaultProjectDir: bridgeMethod(bridge.defaultProjectDir),
+    previewHandover: bridgeMethod(bridge.previewHandover),
+    executeHandover: bridgeMethod(bridge.executeHandover),
+    continueWork: bridgeMethod(bridge.continueWork),
+    dismissSuggestion: bridgeMethod(bridge.dismissSuggestion),
+    history: bridgeMethod(bridge.history),
+    tokenUsage: bridgeMethod(bridge.tokenUsage),
+    transitions: bridgeMethod(bridge.transitions),
+    retryTransition: bridgeMethod(bridge.retryTransition),
+    openUpdate: bridgeMethod(bridge.openUpdate),
+    downloadUpdate: bridgeMethod(bridge.downloadUpdate),
+    installUpdate: bridgeMethod(bridge.installUpdate),
+    fitHeight: bridgeMethod(bridge.fitHeight)
+  };
+}
+
+const vibe = createVibeClient(window.vibe);
 
 // The element for `selector`; a missing or differently typed element is a bug in index.html.
 function $<T extends Element>(selector: string, type: abstract new () => T): T {
@@ -1339,7 +1402,7 @@ function render(snapshot: Snapshot, focused: Element | null = document.activeEle
   ui.compactButton.setAttribute('aria-label', ui.compactButton.title);
   fitCompactWindow(compact);
   ui.refreshLabel.textContent = t('autoRefresh', { time: formatInterval(snapshot.settings.intervalSeconds, 'narrow') });
-  ui.platformLabel.textContent = t(vibe.platform === 'darwin' ? 'menuBar' : 'systemTray');
+  ui.platformLabel.textContent = t(vibe.platform === 'darwin' ? 'menuBar' : vibe.platform === 'linux' ? 'linuxTray' : 'systemTray');
 }
 
 // ------------------------------------------------------------------- settings

@@ -1,6 +1,7 @@
 // Exercise the real renderer and preload with delayed IPC replies. No provider is launched.
 import assert from 'node:assert/strict';
 import { ipcMain } from 'electron';
+import { AppError } from '../../src/core/errors.ts';
 import { envelope } from '../../src/main/ipc-policy.ts';
 import { IPC_PREFIX, type HandoverPreview, type HandoverRequest } from '../../src/shared/ipc.ts';
 import { openFixtureWindow, quiet, run } from '../fixture-app.ts';
@@ -118,6 +119,18 @@ export async function checkHandoverOrdering(): Promise<void> {
     await quiet(win);
     assert.equal(executed.length, 2);
     assert.equal(executed[1]?.sessionSource, null, 'an empty preview cannot silently select a later session');
+
+    // Coded AppErrors with params must cross Electron's contextBridge intact and render their translated message.
+    await click('#handover-btn');
+    await quiet(win);
+    const codedError = await requestPreview();
+    codedError.reject(new AppError('app_not_found', { app: 'Antigravity' }));
+    await quiet(win);
+    assert.equal(
+      await run(win, "document.querySelector('#toast').textContent"),
+      'Antigravity is not installed in its default location.',
+      'IPC error codes and params survive contextBridge'
+    );
   } finally {
     win.destroy();
   }

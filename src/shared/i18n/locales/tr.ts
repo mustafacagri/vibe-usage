@@ -24,6 +24,7 @@ export const tr: Messages = {
   safeLocalNote: 'Veriler bu cihazdaki yerel oturumlardan güvenle okunur.',
   menuBar: 'macOS · menü çubuğu',
   systemTray: 'Windows · sistem tepsisi',
+  linuxTray: 'Linux · sistem tepsisi',
   autoRefresh: 'Otomatik yenileme · {time}',
   live: '● Canlı',
   reading: 'Okunuyor…',

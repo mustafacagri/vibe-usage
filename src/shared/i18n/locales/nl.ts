@@ -25,6 +25,7 @@ export const nl: Messages = {
   safeLocalNote: 'Gegevens worden veilig uit lokale sessies gelezen.',
   menuBar: 'macOS · menubalk',
   systemTray: 'Windows · systeemvak',
+  linuxTray: 'Linux · systeemvak',
   autoRefresh: 'Auto vernieuwen · {time}',
   live: '● Live',
   reading: 'Lezen…',

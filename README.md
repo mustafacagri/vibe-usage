@@ -11,9 +11,9 @@
 See how much quota Claude Code, Codex, Cursor, Antigravity and GitHub Copilot have left, and keep working when a limit runs out:
 your session continues on another account or tool, without re-explaining the task.
 
-Windows tray · macOS menu bar · 13 languages · no passwords, no tokens stored
+Windows tray · macOS menu bar · Linux tray · 13 languages · no passwords, no tokens stored
 
-**[Download for Windows and macOS](https://github.com/mustafacagri/vibe-usage/releases/latest)** · Terminal: [`npm install -g vibe-usage-cli`](https://www.npmjs.com/package/vibe-usage-cli)
+**[Download for Windows, macOS and Linux](https://github.com/mustafacagri/vibe-usage/releases/latest)** · Terminal: [`npm install -g vibe-usage-cli`](https://www.npmjs.com/package/vibe-usage-cli)
 
 <img src="docs/media/demo.gif" width="400" alt="Vibe Usage walkthrough: switching accounts, every account side by side, the compact view, Smart Launch and Handover" />
 
@@ -282,6 +282,17 @@ On an Intel Mac the folder is `release/mac`. An app you build yourself is not qu
 
 macOS lets only a signed app replace itself, so until releases are signed a new version is installed the same way:
 when one is out, the app's **Download** button fetches the disk image for your Mac.
+
+### Linux
+
+Download `Vibe-Usage-<version>-linux-amd64.deb` from the [latest release](https://github.com/mustafacagri/vibe-usage/releases/latest)
+and install it with `sudo apt install ./Vibe-Usage-<version>-linux-amd64.deb`, or take the
+`Vibe-Usage-<version>-linux-x86_64.AppImage`, make it executable and run it. The app lives in the system tray and can be
+pinned to the dock. Settings are kept in `~/.config/Vibe Usage/settings.json`.
+
+GNOME shows tray icons only with the AppIndicator extension (Ubuntu ships it enabled). Linux packages are x64 only and
+not updated by the app itself: download the new package when the app links to the release page. Cursor's quota is not
+read on Linux yet.
 
 ## Command line
 
