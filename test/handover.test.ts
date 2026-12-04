@@ -189,7 +189,7 @@ test('the brief is a fixed English template for the receiving tool', () => {
   assert.match(brief, /## 5\. Git state\n- Branch: `main`\n- Last commit \(HEAD\): `abc fix`\n- Uncommitted changes: none/);
   assert.match(brief, /## 6\. Relevant files\n- `a b\.js`/);
   const empty = renderBrief(context(), { from: null, to: 'cursor', model: null, tier: 'balanced' });
-  assert.match(empty, /Unknown tool → Cursor[\s\S]*Not recorded/);
+  assert.match(empty, /Unknown tool → Grok Build[\s\S]*Not recorded/);
   assert.match(empty, /## 4\. Recent conversation\nNot recorded\.\n\n## 5\. Git state\nNot available/);
 });
 
@@ -352,7 +352,7 @@ test('handover writes the brief and starts the target', async t => {
   assert.deepEqual(result, { from: 'cursor', to: 'antigravity', model: null, mode: 'app' }, 'apps take no model');
   assert.deepEqual(calls, [['/usr/bin/open', '-a', 'Antigravity', project]]);
   const brief = await fs.readFile(path.join(project, HANDOVER_FILE), 'utf8');
-  assert.match(brief, /Cursor → Antigravity/);
+  assert.match(brief, /Grok Build → Antigravity/);
   assert.match(brief, /CURSOR TASK/);
   await assert.rejects(
     executeHandover({ projectDir: 'relative', fromProvider: 'auto', toProvider: 'codex', sessionId: 'auto' }, state(), { dataDir }),
