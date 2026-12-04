@@ -6,7 +6,9 @@ import {
   defaultShownAccount,
   isSignedOut,
   needsSignIn,
-  toolNotFound
+  orderWindowsByCadence,
+  toolNotFound,
+  visibleAccountWindows
 } from '../src/shared/account-state.ts';
 import type { AccountStatus, MeasuredAccount, ProviderState, QuotaWindow } from '../src/shared/types.ts';
 import { measuredAccount, quotaWindow } from './helpers/fixtures.ts';
@@ -109,6 +111,71 @@ test('a limit on part of the account is not its headline; without a whole-accoun
   const unknownLength = lineOf([limit('monthly', 10), limit('daily', 80, { durationMinutes: 24 * HOUR })]);
   assert.equal(unknownLength.window?.id, 'daily', 'a window without a length counts as the longest');
   assert.equal(unknownLength.tighter?.id, 'monthly');
+});
+
+test('windows order shorter cadences (5h) before longer ones (Weekly) and hidden Antigravity groups stay out of view', () => {
+  const weekly = limit('gemini-week', 57, { scope: 'Gemini Models', durationMinutes: 7 * 24 * HOUR });
+  const session = limit('gemini-5h', 36, { scope: 'Gemini Models', durationMinutes: 5 * HOUR });
+  const claudeWeek = limit('claude-week', 8, { scope: 'Claude and GPT models', durationMinutes: 7 * 24 * HOUR });
+  const claudeSession = limit('claude-5h', 100, { scope: 'Claude and GPT models', durationMinutes: 5 * HOUR });
+  const unknown = limit('model-x', 90, { scope: 'Gemini Models' });
+  assert.deepEqual(
+    orderWindowsByCadence([weekly, unknown, session]).map(w => w.id),
+    ['gemini-5h', 'gemini-week', 'model-x']
+  );
+
+  const legacyWeekly = limit('legacy-week', 76, { scope: 'Gemini Models', labelKey: 'labelWeekly' });
+  const legacyFiveHour = limit('legacy-5h', 60, { scope: 'Gemini Models', labelKey: 'labelNHours', labelParams: { n: 5 } });
+  const legacyDays = limit('legacy-2d', 50, { labelKey: 'labelNDays', labelParams: { n: 2 } });
+  const legacyMins = limit('legacy-30m', 40, { labelKey: 'labelNMins', labelParams: { n: 30 } });
+  assert.deepEqual(
+    orderWindowsByCadence([legacyWeekly, unknown, legacyDays, legacyFiveHour, legacyMins]).map(w => w.id),
+    ['legacy-30m', 'legacy-5h', 'legacy-2d', 'legacy-week', 'model-x'],
+    'older persisted readings without durationMinutes still order shortest cadence first'
+  );
+
+  const agyAccount = reading({
+    id: 'antigravity:a',
+    providerId: 'antigravity',
+    windows: [weekly, session, claudeWeek, claudeSession]
+  });
+  assert.deepEqual(
+    visibleAccountWindows(agyAccount, ['claude and gpt models']).map(w => w.id),
+    ['gemini-week', 'gemini-5h'],
+    'matching is case-insensitive'
+  );
+  const hiddenOnlyAccount = reading({
+    id: 'antigravity:hidden-only',
+    providerId: 'antigravity',
+    windows: [claudeWeek, claudeSession]
+  });
+  assert.deepEqual(
+    visibleAccountWindows(hiddenOnlyAccount, ['Claude and GPT models']),
+    [],
+    'an account with only hidden-group windows never resurrects the hidden group in compare or compact views'
+  );
+
+  const agyState: ProviderState = { id: 'antigravity', status: 'ok', accounts: [agyAccount] };
+  const fullLine = only(compactLines(agyState, 20));
+  assert.equal(fullLine.other?.id, 'claude-week', 'without hiding, the 8% Claude/GPT weekly window is tightest');
+  const filteredLine = only(compactLines(agyState, 20, Date.now(), ['Claude and GPT models']));
+  assert.deepEqual(
+    [filteredLine.window?.id, filteredLine.other?.id, filteredLine.tighter],
+    ['gemini-5h', 'gemini-week', null],
+    'hiding Claude and GPT models keeps compact mode focused on Gemini Models'
+  );
+
+  const staleHiddenOnly = reading({
+    id: 'antigravity:stale-hidden',
+    providerId: 'antigravity',
+    status: 'stale',
+    windows: [claudeWeek, claudeSession]
+  });
+  assert.equal(
+    only(compactLines({ id: 'antigravity', status: 'stale', accounts: [staleHiddenOnly] }, 20, Date.now(), ['Claude and GPT models'])).note,
+    'noData',
+    'hiding the only model group on a stale account shows No data rather than Sign in'
+  );
 });
 
 test('a line without a number says why: reading, waiting, signing in, the app, or no limits', () => {

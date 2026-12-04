@@ -174,3 +174,19 @@ test('the order the window shows holds every tool, the fallback order only those
   assert.deepEqual(validateSettings({ ...base, homeOrder: home }).homeOrder, home);
   assert.throws(() => validateSettings({ ...base, homeOrder: ['nope'] }), /invalid_provider_order/);
 });
+
+test('hidden Antigravity groups are trimmed, deduplicated case-insensitively and validated', () => {
+  assert.deepEqual(validateSettings(base).hiddenAntigravityGroups, []);
+  assert.deepEqual(
+    validateSettings({ ...base, hiddenAntigravityGroups: [' Claude and GPT models ', 'claude and gpt models', 'Other'] })
+      .hiddenAntigravityGroups,
+    ['Claude and GPT models', 'Other']
+  );
+  for (const hiddenAntigravityGroups of ['Claude', [''], ['bad\nname'], [42], Array.from({ length: 21 }, (_, i) => `g${i}`)]) {
+    assert.throws(
+      () => validateSettings({ ...base, hiddenAntigravityGroups }),
+      /invalid_hidden_groups/,
+      JSON.stringify(hiddenAntigravityGroups)
+    );
+  }
+});

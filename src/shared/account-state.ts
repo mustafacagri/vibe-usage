@@ -1,5 +1,6 @@
 // What an account's state means for what the window shows: when signing in is the next step,
 // and the one line per account the compact view gives.
+import { MINUTES } from './catalog.ts';
 import type { AccountStatus, MeasuredAccount, ProviderState, ProviderStatus, QuotaWindow } from './types.ts';
 
 // States of an account read just now with a working sign-in: quota, or none to report.
@@ -99,15 +100,24 @@ const isKnown = (window: QuotaWindow): window is KnownWindow =>
 const tightest = (windows: readonly KnownWindow[]): KnownWindow | null =>
   [...windows].sort((p, q) => p.remainingPercent - q.remainingPercent)[0] ?? null;
 
-// A window without a reported length counts as the longest.
-const length = (window: KnownWindow): number => window.durationMinutes ?? Number.POSITIVE_INFINITY;
+// Window length in minutes, falling back to semantic period labels for older persisted readings.
+function cadenceMinutes(window: QuotaWindow): number {
+  if (typeof window.durationMinutes === 'number' && Number.isFinite(window.durationMinutes) && window.durationMinutes > 0)
+    return window.durationMinutes;
+  const n = typeof window.labelParams?.n === 'number' ? window.labelParams.n : NaN;
+  if (window.labelKey === 'labelNMins' && Number.isFinite(n) && n > 0) return n;
+  if (window.labelKey === 'labelNHours' && Number.isFinite(n) && n > 0) return n * MINUTES.HOUR;
+  if (window.labelKey === 'labelNDays' && Number.isFinite(n) && n > 0) return n * MINUTES.DAY;
+  if (window.labelKey === 'labelWeekly') return MINUTES.WEEK;
+  return Number.POSITIVE_INFINITY;
+}
 
 function limits(account: MeasuredAccount): Pick<CompactLine, 'window' | 'other' | 'tighter'> {
   const known = account.windows.filter(isKnown);
   const whole = known.filter(w => !w.scope && !w.partial);
   const pool = whole.length ? whole : known;
-  const shortest = Math.min(...pool.map(length));
-  const window = tightest(pool.filter(w => length(w) === shortest));
+  const shortest = Math.min(...pool.map(cadenceMinutes));
+  const window = tightest(pool.filter(w => cadenceMinutes(w) === shortest));
   // The other limit may be one model's or part of the account's: spent, it stops that work, so
   // it is shown. Only a limit on the whole account runs the account out first, though.
   const other = window ? tightest(known.filter(w => w !== window)) : null;
@@ -126,11 +136,29 @@ function noteFor(account: MeasuredAccount): CompactNote {
   return needsSignIn(account) ? 'signIn' : 'noData';
 }
 
+// Shorter cadences (e.g. 5 hours) come before longer ones (e.g. Weekly); ties keep source order.
+export function orderWindowsByCadence<T extends QuotaWindow>(windows: readonly T[]): T[] {
+  return [...windows].sort((a, b) => cadenceMinutes(a) - cadenceMinutes(b));
+}
+
+// Excludes Antigravity model groups the user explicitly hid in Settings.
+export function visibleAccountWindows(account: MeasuredAccount, hiddenAntigravityGroups: readonly string[] = []): QuotaWindow[] {
+  if (account.providerId !== 'antigravity' || !hiddenAntigravityGroups.length) return account.windows;
+  const hidden = new Set(hiddenAntigravityGroups.map(name => name.trim().toLowerCase()));
+  return account.windows.filter(w => !w.scope || !hidden.has(w.scope.trim().toLowerCase()));
+}
+
 // One line per account of the tool, its main account first.
-export function compactLines(state: ProviderState, lowQuotaPercent: number, now = Date.now()): CompactLine[] {
+export function compactLines(
+  state: ProviderState,
+  lowQuotaPercent: number,
+  now = Date.now(),
+  hiddenAntigravityGroups: readonly string[] = []
+): CompactLine[] {
   return [...state.accounts]
     .sort((a, b) => Number(b.primary) - Number(a.primary))
-    .map(account => {
+    .map(raw => {
+      const account = { ...raw, windows: visibleAccountWindows(raw, hiddenAntigravityGroups) };
       const expired = account.windows.some(w => w.resetsAt && Date.parse(w.resetsAt) <= now && w.section !== 'details');
       const measured = account.status === 'ok' || (account.status === 'stale' && Boolean(account.fetchedAt) && !expired);
       const { window, other, tighter } = measured ? limits(account) : { window: null, other: null, tighter: null };
@@ -143,7 +171,9 @@ export function compactLines(state: ProviderState, lowQuotaPercent: number, now 
         stale: account.status === 'stale',
         low: isLow(window),
         tighterLow: isLow(tighter),
-        note: window ? null : noteFor(account)
+        // Decide the note from the unfiltered account so hiding a model group on a stale account
+        // reports "No data" rather than asking the user to sign in again.
+        note: window ? null : noteFor(raw)
       };
     });
 }

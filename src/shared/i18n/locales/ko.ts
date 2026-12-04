@@ -400,6 +400,7 @@ export const ko: Messages = {
   antigravitySwitched:
     '활성 Antigravity 로그인을 {name} 계정으로 전환하고 agy --hub를 다시 시작했습니다. 적용하려면 Antigravity IDE를 다시 시작하세요(실행 중인 세션은 이전 로그인을 메모리에 유지합니다).',
   restoreAntigravityBtn: '이전 로그인 복원',
+  antigravityGroupsTitle: '표시할 모델 그룹',
   restoreAntigravityConfirm:
     '이 기기에 백업된 Antigravity 로그인을 복원할까요? 로컬 agy --hub 서비스가 다시 시작되며, 적용하려면 Antigravity IDE를 다시 시작해야 합니다.',
   antigravityRestored: '이전 Antigravity 로그인을 복원하고 agy --hub를 다시 시작했습니다. 적용하려면 Antigravity IDE를 다시 시작하세요.',

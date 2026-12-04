@@ -405,6 +405,7 @@ export const ja: Messages = {
   antigravitySwitched:
     'アクティブな Antigravity サインインを {name} に切り替え、agy --hub を再起動しました。反映するには Antigravity IDE を再起動してください（実行中のセッションは前のサインインをメモリに保持します）。',
   restoreAntigravityBtn: '以前のサインインを復元',
+  antigravityGroupsTitle: '表示するモデルグループ',
   restoreAntigravityConfirm:
     'このデバイスにバックアップされた Antigravity サインインを復元しますか？ ローカルの agy --hub が再起動します。反映するには Antigravity IDE を再起動してください。',
   antigravityRestored:

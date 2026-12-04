@@ -23,6 +23,7 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { CLAUDE_FILES, claudeStateFile } from '../providers/claude.ts';
 import { defaultProfileDir } from '../providers/profiles.ts';
+import { visibleAccountWindows } from '../shared/account-state.ts';
 import {
   APP_NAME,
   CLAUDE_EFFORT_LEVELS,
@@ -885,8 +886,11 @@ export async function createContinuity({
   };
   const accountOf = (snapshot: Snapshot, id: string | null): Account | null =>
     snapshot.settings.accounts.find(a => a.id === id && a.enabled) ?? null;
-  const measuredOf = (snapshot: Snapshot, id: string): MeasuredAccount | null =>
-    snapshot.providers.flatMap(p => p.accounts).find(a => a.id === id) ?? null;
+  const measuredOf = (snapshot: Snapshot, id: string): MeasuredAccount | null => {
+    const measured = snapshot.providers.flatMap(p => p.accounts).find(a => a.id === id) ?? null;
+    const hidden = snapshot.settings.hiddenAntigravityGroups;
+    return measured && hidden.length ? { ...measured, windows: visibleAccountWindows(measured, hidden) } : measured;
+  };
   const roomy = (snapshot: Snapshot, id: string, model?: string, minHeadroom = SUCCESSOR_MIN_HEADROOM_PERCENT): boolean =>
     !!accountOf(snapshot, id) &&
     isAccountEligible(measuredOf(snapshot, id), { now: clock(), model }) &&

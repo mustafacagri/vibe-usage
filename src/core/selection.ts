@@ -1,6 +1,7 @@
 // Which account or provider can take new work. One rule for every provider: a fresh,
 // successful measurement whose relevant windows are all known and above the floor. Unknown
 // quota is never treated as available.
+import { visibleAccountWindows } from '../shared/account-state.ts';
 import { DURATION_MS, normalizeProviderOrder, type ProviderId } from '../shared/catalog.ts';
 import type { MessageKey } from '../shared/i18n/index.ts';
 import type { Account, AutoContinue, MeasuredAccount, PassedOver, PassOverReason, QuotaWindow, Snapshot } from '../shared/types.ts';
@@ -14,7 +15,9 @@ export const QUOTA_FLOOR_PERCENT = 5;
 const FRESH_READING_MAX_AGE_MS = 5 * DURATION_MS.MINUTE;
 
 // The parts of a snapshot selection reads.
-export type QuotaState = Pick<Snapshot, 'providers'> & { settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> };
+export type QuotaState = Pick<Snapshot, 'providers'> & {
+  settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> & Partial<Pick<Snapshot['settings'], 'hiddenAntigravityGroups'>>;
+};
 
 interface Options {
   model?: string | undefined;
@@ -104,7 +107,9 @@ function candidates(state: QuotaState, providerId: ProviderId, prefer: Preferenc
 }
 
 function measuredAccount(state: QuotaState, account: Account): MeasuredAccount | null {
-  return state.providers.find(p => p.id === account.providerId)?.accounts.find(a => a.id === account.id) ?? null;
+  const measured = state.providers.find(p => p.id === account.providerId)?.accounts.find(a => a.id === account.id) ?? null;
+  const hidden = state.settings.hiddenAntigravityGroups;
+  return measured && hidden?.length ? { ...measured, windows: visibleAccountWindows(measured, hidden) } : measured;
 }
 
 // Explicit choice wins; otherwise the primary-first eligible account, or null.

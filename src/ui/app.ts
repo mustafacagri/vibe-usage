@@ -25,7 +25,9 @@ import {
   isLowQuota,
   isSignedOut,
   needsSignIn,
+  orderWindowsByCadence,
   toolCannotStart,
+  visibleAccountWindows,
   type CompactLine,
   type CompactNote,
   type KnownWindow
@@ -551,6 +553,8 @@ function groupWindows(windows: readonly QuotaWindow[]): WindowGroups {
     else if (window.scope) groups.scopes.set(window.scope, [...(groups.scopes.get(window.scope) ?? []), window]);
     else groups.general.push(window);
   }
+  groups.general = orderWindowsByCadence(groups.general);
+  for (const [scope, scoped] of groups.scopes) groups.scopes.set(scope, orderWindowsByCadence(scoped));
   return groups;
 }
 
@@ -696,9 +700,13 @@ function resetControls(account: MeasuredAccount, accounts: readonly MeasuredAcco
   return [count, button];
 }
 
+const shownWindows = (account: MeasuredAccount): QuotaWindow[] =>
+  visibleAccountWindows(account, current().settings.hiddenAntigravityGroups);
+
 function accountBody(provider: Provider, shown: MeasuredAccount, accounts: readonly MeasuredAccount[]): HTMLElement[] {
   const nodes: HTMLElement[] = [];
-  const groups = groupWindows(shown.windows);
+  const windows = shownWindows(shown);
+  const groups = groupWindows(windows);
   // Account-wide limits first; per-model scopes follow under their own headings.
   if (groups.general.length) nodes.push(quotaGrid(groups.general, shown));
   for (const [scope, scoped] of groups.scopes) nodes.push(element('div', 'scope-title', scope), quotaGrid(scoped, shown));
@@ -706,7 +714,7 @@ function accountBody(provider: Provider, shown: MeasuredAccount, accounts: reado
   const message =
     provider.id === 'claude' && shown.plan === 'free' && shown.status === 'no_limits_reported'
       ? t('claudeFreePlanDetail')
-      : describeAccountMessage(shown, accounts, t) || (shown.windows.length ? '' : t('noDataYet'));
+      : describeAccountMessage(shown, accounts, t) || (windows.length ? '' : t('noDataYet'));
   if (message) nodes.push(element('div', 'empty', message));
   nodes.push(...resetControls(shown));
   if (canLaunch(provider, shown)) nodes.push(launchButton(provider, shown));
@@ -723,7 +731,7 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
   const columns = element('div', 'compare-columns');
   columns.append(
     ...accounts.map(account => {
-      const window = account.windows.find(w => w.id === sample.id);
+      const window = shownWindows(account).find(w => w.id === sample.id);
       if (window) return quotaCell(window, false, pickerName(account), account);
       const cell = element('div', 'quota missing');
       cell.append(
@@ -769,9 +777,8 @@ function compareActions(provider: Provider, account: MeasuredAccount, accounts: 
 // Every limit any account reports, once. Keep every account in the same column even
 // when it has no quota, so a Free or signed-out account cannot shift the other columns.
 function compareBody(provider: Provider, accounts: readonly MeasuredAccount[]): HTMLElement[] {
-  const measured = accounts.filter(a => a.windows.length);
   const samples = new Map<string, QuotaWindow>();
-  for (const window of measured.flatMap(a => a.windows)) if (!samples.has(window.id)) samples.set(window.id, window);
+  for (const window of accounts.flatMap(shownWindows)) if (!samples.has(window.id)) samples.set(window.id, window);
   const groups = groupWindows([...samples.values()]);
   const rows = (windows: readonly QuotaWindow[]): HTMLElement[] => windows.map(w => compareRow(w, accounts));
   const nodes = rows(groups.general);
@@ -930,7 +937,10 @@ function historyChart(series: readonly ChartSeries[], now: number, span: History
 
 // The account-wide percentage limits, one line each (per-model scopes and spend are left out).
 const chartedWindows = (account: MeasuredAccount): QuotaWindow[] =>
-  account.windows.filter(w => !w.scope && w.section !== DETAILS_SECTION && w.usedPercent !== null).slice(0, SERIES_COLORS.length);
+  orderWindowsByCadence(account.windows.filter(w => !w.scope && w.section !== DETAILS_SECTION && w.usedPercent !== null)).slice(
+    0,
+    SERIES_COLORS.length
+  );
 
 // Draws the charts from the last history read, if any, then from a fresh one.
 async function fillHistory(details: HTMLDetailsElement, accounts: readonly MeasuredAccount[]): Promise<void> {
@@ -1130,7 +1140,9 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
   const many = accounts.length > 1;
   const classes = ['compact-segment', line.low ? 'low' : '', line.stale ? 'stale' : ''].filter(Boolean).join(' ');
   const segment = element('div', classes);
-  if (many) segment.append(element('span', 'compact-account', pickerName(line.account)));
+  const body = element('div', 'compact-body');
+  const primary = element('div', 'compact-primary');
+  if (many) primary.append(element('span', 'compact-account', pickerName(line.account)));
   const { window } = line;
   if (!window) {
     const note = line.note ?? 'noData';
@@ -1145,26 +1157,30 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
         else await openSignIn(provider, line.account);
       });
     }
-    segment.append(cell);
+    primary.append(cell);
+    body.append(primary);
+    segment.append(body);
     return segment;
   }
   const view = describeWindow(window, format());
-  segment.append(
+  primary.append(
     quotaBar(window.remainingPercent, view.label),
     element('span', 'quota-value', formatPercent(window.remainingPercent, language)),
     element('span', 'compact-reset', compactWhen(window))
   );
+  body.append(primary);
   const details = [view.label, view.reset];
   // The account's other limit is named beside the session one: quietly, or marked when it runs
   // out first.
   if (line.other) {
     const other = describeWindow(line.other, format());
     const marks = [line.tighter ? 'tighter' : '', line.tighterLow ? 'low' : ''].filter(Boolean);
-    segment.append(
+    body.append(
       element('span', ['compact-other', ...marks].join(' '), `${other.label} ${formatPercent(line.other.remainingPercent, language)}`)
     );
     details.push(`${other.label}: ${other.value}`, other.reset);
   }
+  segment.append(body);
   const freshness = line.stale ? formatFreshness(line.account.fetchedAt, 'stale', format()) : '';
   segment.title = [many ? accountName(line.account) : '', ...details, freshness].filter(Boolean).join(' · ');
   return segment;
@@ -1173,10 +1189,10 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
 // One row per tool: its bar split into one part per account, main account first.
 function compactRow(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
-  const lines = compactLines(state, current().settings.lowQuotaPercent);
+  const lines = compactLines(state, current().settings.lowQuotaPercent, Date.now(), current().settings.hiddenAntigravityGroups);
   const row = element('section', 'provider compact-row');
   row.dataset.provider = provider.id;
-  const segments = element('div', 'compact-segments');
+  const segments = element('div', lines.length > 1 ? 'compact-segments multi' : 'compact-segments');
   if (lines.length) segments.append(...lines.map(line => compactSegment(provider, line, state.accounts)));
   else segments.append(element('span', 'compact-note noData', statusMessage(state) || t('status_no_accounts')));
   row.append(element('span', 'brand-avatar', provider.glyph), element('span', 'compact-name', provider.name), segments);
@@ -1184,11 +1200,16 @@ function compactRow(state: ProviderState): HTMLElement {
 }
 
 let compactHeight = 0;
-// The compact window is as tall as what it shows.
+// The compact window is as tall as what it shows, including after horizontal resizes wrap cells.
 for (const dialog of $$('dialog', HTMLDialogElement)) {
   dialog.addEventListener('close', () => {
     fitCompactWindow(current().settings.compact);
   });
+}
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(() => {
+    if (state?.settings.compact) fitCompactWindow(true);
+  }).observe(ui.providers);
 }
 
 function fitCompactWindow(compact: boolean): void {
@@ -1196,7 +1217,9 @@ function fitCompactWindow(compact: boolean): void {
     compactHeight = 0;
     return;
   }
+  if (document.querySelector('dialog[open]')) return;
   requestAnimationFrame(() => {
+    if (!state?.settings.compact || document.querySelector('dialog[open]')) return;
     const height = Math.ceil(ui.providers.getBoundingClientRect().bottom + COMPACT_BOTTOM_PADDING);
     if (height === compactHeight) return;
     compactHeight = height;
@@ -1787,6 +1810,50 @@ function addAccountButton(providerId: AddableProviderId): HTMLButtonElement {
   return button;
 }
 
+function antigravityGroupsControl(): HTMLElement | null {
+  const hidden = current().settings.hiddenAntigravityGroups;
+  const seen = new Map<string, string>();
+  const record = (name: string): void => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) seen.set(key, trimmed);
+  };
+  const provider = current().providers.find(p => p.id === 'antigravity');
+  for (const account of provider?.accounts ?? []) {
+    for (const window of account.windows) if (window.scope) record(window.scope);
+  }
+  for (const name of hidden) record(name);
+  const groups = [...seen.values()];
+  if (groups.length < 2 && !hidden.length) return null;
+  const hiddenKeys = new Set(hidden.map(name => name.trim().toLowerCase()));
+  const visibleCount = groups.filter(group => !hiddenKeys.has(group.toLowerCase())).length;
+  const section = element('div', 'antigravity-groups');
+  section.append(element('div', 'antigravity-groups-title', t('antigravityGroupsTitle')));
+  const list = element('div', 'antigravity-groups-list');
+  for (const group of groups) {
+    const key = group.toLowerCase();
+    const isHidden = hiddenKeys.has(key);
+    const label = element('label', 'toggle-row antigravity-group-toggle');
+    const checkbox = element('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = !isHidden;
+    // Keep at least one group visible so the card always has quota to display.
+    checkbox.disabled = !isHidden && visibleCount <= 1;
+    onChange(checkbox, async () => {
+      const next = checkbox.checked
+        ? current().settings.hiddenAntigravityGroups.filter(name => name.trim().toLowerCase() !== key)
+        : [...current().settings.hiddenAntigravityGroups.filter(name => name.trim().toLowerCase() !== key), group];
+      await saveSettings({ hiddenAntigravityGroups: next });
+      renderAccounts();
+    });
+    label.append(checkbox, element('span', '', group));
+    list.append(label);
+  }
+  section.append(list);
+  return section;
+}
+
 function renderAccounts(): void {
   const { accounts, dismissedAccountIds } = current().settings;
   const cards = PROVIDERS.filter(p => canAddAccount(p.id) || accounts.some(a => a.providerId === p.id)).map(provider => {
@@ -1801,7 +1868,11 @@ function renderAccounts(): void {
     rows.append(...owned.map(account => accountRow(provider, account)));
     card.append(header, rows);
     if (canAddAccount(provider.id)) card.append(addAccountButton(provider.id));
-    if (provider.id === 'antigravity' && current().antigravityBackup) card.append(restoreAntigravityButton());
+    if (provider.id === 'antigravity') {
+      const groupsControl = antigravityGroupsControl();
+      if (groupsControl) card.append(groupsControl);
+      if (current().antigravityBackup) card.append(restoreAntigravityButton());
+    }
     return card;
   });
   ui.accountSettings.replaceChildren(...cards);

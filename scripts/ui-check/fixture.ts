@@ -74,6 +74,7 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
       quietHours: { start: '22:30', end: '07:00' },
       providerOrder: ['codex', 'claude', 'cursor', 'antigravity'],
       hiddenProviders: [],
+      hiddenAntigravityGroups: [],
       preferredModels: {},
       dismissedAccountIds: ['claude:old'],
       accounts: ACCOUNTS
