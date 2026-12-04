@@ -109,8 +109,14 @@ let updateTimer: NodeJS.Timeout | undefined;
 let statusTimer: NodeJS.Timeout | undefined;
 // Records a deliberate quit, so sessions closed after it are not taken for ones the system ended.
 let quitContinuity: (() => void) | undefined;
-// Held so that its click handler lives as long as the notification is shown.
-let notification: Notification | undefined;
+// Held so that their handlers live as long as the notifications are shown. On Linux the dock's
+// badge counts the ones still pending, so they are closed once the window has been looked at.
+const notifications = new Set<Notification>();
+
+function dismissNotifications(): void {
+  for (const pending of notifications) pending.close();
+  notifications.clear();
+}
 
 const contains = (area: Rectangle, bounds: WindowBounds): boolean =>
   bounds.x >= area.x &&
@@ -272,14 +278,18 @@ function notify(tray: Tray, win: BrowserWindow, { title, body }: { title: string
     return;
   }
   if (!Notification.isSupported()) return;
-  notification = new Notification({ title, body, actions: action ? [{ type: 'button', text: action.text }] : [] });
-  notification.on('click', () => {
+  const shown = new Notification({ title, body, actions: action ? [{ type: 'button', text: action.text }] : [] });
+  notifications.add(shown);
+  shown.on('click', () => {
     show(win);
   });
-  notification.on('action', () => {
+  shown.on('action', () => {
     action?.run();
   });
-  notification.show();
+  shown.on('close', () => {
+    notifications.delete(shown);
+  });
+  shown.show();
 }
 
 // The ring at each display scale, built from one percentage.
@@ -723,6 +733,7 @@ async function start(): Promise<void> {
     else show(win);
   });
   win.on('focus', () => {
+    dismissNotifications();
     if (Date.now() - lastRefreshAt > FOCUS_REFRESH_MIN_AGE_MS) refreshInBackground();
   });
   tray.on('balloon-click', () => {
