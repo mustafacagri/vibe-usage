@@ -418,6 +418,7 @@ export const de: Messages = {
   antigravitySwitched:
     'Aktive Antigravity-Anmeldung auf {name} umgestellt und agy --hub neu gestartet. Starten Sie Antigravity IDE neu (laufende Sitzungen behalten die vorherige Anmeldung im Speicher).',
   restoreAntigravityBtn: 'Vorherige Anmeldung wiederherstellen',
+  antigravityGroupsTitle: 'Sichtbare Modellgruppen',
   restoreAntigravityConfirm:
     'Die gesicherte Antigravity-Anmeldung auf diesem Gerät wiederherstellen? Der lokale Dienst agy --hub wird neu gestartet; starten Sie Antigravity IDE neu.',
   antigravityRestored: 'Vorherige Antigravity-Anmeldung wiederhergestellt und agy --hub neu gestartet. Starten Sie Antigravity IDE neu.',

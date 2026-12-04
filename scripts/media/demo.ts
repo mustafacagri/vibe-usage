@@ -78,6 +78,7 @@ export function snapshot(
       quietHours: { start: '23:00', end: '08:00' },
       providerOrder: [...PROVIDER_IDS],
       hiddenProviders: [],
+      hiddenAntigravityGroups: [],
       preferredModels: { claude: 'opus', codex: 'gpt-6-luna' },
       dismissedAccountIds: [],
       accounts: ACCOUNTS

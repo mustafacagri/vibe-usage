@@ -1,6 +1,7 @@
 // What the tray tells without the window being opened: each tool's best limit in the tooltip,
 // and a notification when an account's tightest limit runs low or becomes available again.
 import path from 'node:path';
+import { visibleAccountWindows } from '../shared/account-state.ts';
 import { APP_NAME, providerById, visibleProviders, type ProviderId } from '../shared/catalog.ts';
 import type { MessageKey } from '../shared/i18n/index.ts';
 import {
@@ -22,9 +23,10 @@ const isMeasured = (account: MeasuredAccount): boolean => account.status === 'ok
 
 // The most headroom any measured account of the tool has: its tightest limit.
 function bestWindow(snapshot: Snapshot, providerId: ProviderId): KnownWindow | null {
+  const hidden = snapshot.settings.hiddenAntigravityGroups;
   return (snapshot.providers.find(p => p.id === providerId)?.accounts ?? [])
     .filter(isMeasured)
-    .flatMap(account => tightestWindow(account) ?? [])
+    .flatMap(account => tightestWindow({ ...account, windows: visibleAccountWindows(account, hidden) }) ?? [])
     .reduce<KnownWindow | null>((most, window) => (most && most.remainingPercent >= window.remainingPercent ? most : window), null);
 }
 
@@ -62,16 +64,28 @@ export interface QuotaAlert {
 // baseline.
 export function createQuotaWatch(threshold?: number): (snapshot: Snapshot) => QuotaAlert[] {
   const lastHeadroom = new Map<string, number>();
+  let lastHiddenAntigravity: string | null = null;
   return snapshot => {
     const line = threshold ?? snapshot.settings.lowQuotaPercent;
+    const hidden = snapshot.settings.hiddenAntigravityGroups;
+    const hiddenKey = hidden
+      .map(name => name.trim().toLowerCase())
+      .sort()
+      .join('\0');
+    const antigravityGroupsChanged = lastHiddenAntigravity !== null && lastHiddenAntigravity !== hiddenKey;
+    lastHiddenAntigravity = hiddenKey;
     // What a hidden tool did meanwhile is no change to tell about: forget it until it is shown again.
-    for (const provider of snapshot.providers)
-      if (snapshot.settings.hiddenProviders.includes(provider.id)) for (const account of provider.accounts) lastHeadroom.delete(account.id);
+    // Changing hidden Antigravity model groups also resets that provider's baseline so toggling a
+    // checkbox does not trigger a spurious low/available notification.
+    for (const provider of snapshot.providers) {
+      if (snapshot.settings.hiddenProviders.includes(provider.id) || (antigravityGroupsChanged && provider.id === 'antigravity'))
+        for (const account of provider.accounts) lastHeadroom.delete(account.id);
+    }
     return snapshot.providers
       .filter(provider => !snapshot.settings.hiddenProviders.includes(provider.id))
       .flatMap(provider =>
         provider.accounts.filter(isMeasured).flatMap((account): QuotaAlert[] => {
-          const window = tightestWindow(account);
+          const window = tightestWindow({ ...account, windows: visibleAccountWindows(account, hidden) });
           if (!window) return [];
           const before = lastHeadroom.get(account.id);
           lastHeadroom.set(account.id, window.remainingPercent);

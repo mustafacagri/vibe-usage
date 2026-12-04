@@ -418,6 +418,7 @@ export const it: Messages = {
   antigravitySwitched:
     'Accesso Antigravity attivo passato a {name} e agy --hub riavviato. Riavvia Antigravity IDE per applicare (le sessioni in corso mantengono in memoria l’accesso precedente).',
   restoreAntigravityBtn: 'Ripristina accesso precedente',
+  antigravityGroupsTitle: 'Gruppi di modelli visibili',
   restoreAntigravityConfirm:
     'Ripristinare il backup dell’accesso Antigravity su questo dispositivo? Il servizio locale agy --hub verrà riavviato; riavvia Antigravity IDE per applicare.',
   antigravityRestored: 'Accesso Antigravity precedente ripristinato e agy --hub riavviato. Riavvia Antigravity IDE per applicare.',

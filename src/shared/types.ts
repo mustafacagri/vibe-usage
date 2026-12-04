@@ -198,6 +198,8 @@ export interface Settings {
   // Tools the window and the tray leave out: their quota is not read and they raise no alerts.
   // At least one tool stays visible.
   hiddenProviders: ProviderId[];
+  // Antigravity model-family groups (e.g. "Claude and GPT models") hidden from cards, compact view and tray.
+  hiddenAntigravityGroups: string[];
   preferredModels: Partial<Record<ProviderId, string>>;
   language: Language;
   // Notify when an account's tightest limit runs low or becomes available again.

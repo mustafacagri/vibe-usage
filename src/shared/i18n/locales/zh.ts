@@ -387,6 +387,7 @@ export const zh: Messages = {
   antigravitySwitched:
     '已将活动的 Antigravity 登录切换到 {name} 并重启了 agy --hub。请重启 Antigravity IDE 以生效（正在运行的会话会在内存中保留先前的登录）。',
   restoreAntigravityBtn: '恢复先前的登录',
+  antigravityGroupsTitle: '显示的模型组',
   restoreAntigravityConfirm: '恢复此设备上备份的 Antigravity 登录？本地 agy --hub 服务将重启；请重启 Antigravity IDE 以生效。',
   antigravityRestored: '已恢复先前的 Antigravity 登录并重启了 agy --hub。请重启 Antigravity IDE 以生效。',
   continuedAntigravitySwitched:

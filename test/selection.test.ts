@@ -263,3 +263,24 @@ test('choosing a tool with a spent partial pool moves to the model it does not c
   });
   assert.equal(planned.model, 'gpt-5.6-sol', 'a model with quota stays as planned');
 });
+
+test('selection ignores Antigravity model groups hidden in settings', () => {
+  const state = snapshot(
+    [
+      {
+        id: 'antigravity:a',
+        providerId: 'antigravity',
+        primary: true,
+        windows: [
+          quotaWindow({ id: 'gemini-5h', scope: 'Gemini Models', remainingPercent: 60, usedPercent: 40 }),
+          quotaWindow({ id: 'claude-week', scope: 'Claude and GPT models', remainingPercent: 2, usedPercent: 98 })
+        ]
+      }
+    ],
+    ['antigravity']
+  );
+  assert.equal(selectProvider(state, { now: NOW }).verified, false, '2% Claude/GPT blocks selection when visible');
+  const withHidden = { ...state, settings: { ...state.settings, hiddenAntigravityGroups: ['Claude and GPT models'] } };
+  const choice = selectProvider(withHidden, { now: NOW });
+  assert.deepEqual([choice.providerId, choice.verified, choice.headroomPercent], ['antigravity', true, 60]);
+});

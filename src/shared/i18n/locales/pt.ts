@@ -414,6 +414,7 @@ export const pt: Messages = {
   antigravitySwitched:
     'Login ativo do Antigravity trocado para {name} e agy --hub reiniciado. Reinicie o Antigravity IDE para aplicar (sessões em execução mantêm o login anterior na memória).',
   restoreAntigravityBtn: 'Restaurar login anterior',
+  antigravityGroupsTitle: 'Grupos de modelos visíveis',
   restoreAntigravityConfirm:
     'Restaurar o backup de login do Antigravity neste dispositivo? O serviço local agy --hub será reiniciado; reinicie o Antigravity IDE para aplicar.',
   antigravityRestored: 'Login anterior do Antigravity restaurado e agy --hub reiniciado. Reinicie o Antigravity IDE para aplicar.',

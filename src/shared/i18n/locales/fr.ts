@@ -415,6 +415,7 @@ export const fr: Messages = {
   antigravitySwitched:
     'Connexion Antigravity active basculée vers {name} et agy --hub redémarré. Redémarrez Antigravity IDE pour appliquer (les sessions en cours gardent la connexion précédente en mémoire).',
   restoreAntigravityBtn: 'Restaurer la connexion précédente',
+  antigravityGroupsTitle: 'Groupes de modèles visibles',
   restoreAntigravityConfirm:
     'Restaurer la connexion Antigravity sauvegardée sur cet appareil ? Le service local agy --hub va redémarrer ; redémarrez Antigravity IDE pour appliquer.',
   antigravityRestored: 'Connexion Antigravity précédente restaurée et agy --hub redémarré. Redémarrez Antigravity IDE pour appliquer.',

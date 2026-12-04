@@ -416,6 +416,7 @@ export const es: Messages = {
   antigravitySwitched:
     'Sesión activa de Antigravity cambiada a {name} y agy --hub reiniciado. Reinicia Antigravity IDE para aplicar el cambio (las sesiones abiertas conservan la sesión anterior en memoria).',
   restoreAntigravityBtn: 'Restaurar sesión anterior',
+  antigravityGroupsTitle: 'Grupos de modelos visibles',
   restoreAntigravityConfirm:
     '¿Restaurar la sesión respaldada de Antigravity en este dispositivo? El servicio local agy --hub se reiniciará; reinicia Antigravity IDE para aplicarla.',
   antigravityRestored: 'Sesión anterior de Antigravity restaurada y agy --hub reiniciado. Reinicia Antigravity IDE para aplicarla.',

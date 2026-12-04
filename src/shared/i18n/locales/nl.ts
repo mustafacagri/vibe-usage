@@ -416,6 +416,7 @@ export const nl: Messages = {
   antigravitySwitched:
     'Actieve Antigravity-aanmelding gewisseld naar {name} en agy --hub herstart. Herstart Antigravity IDE om dit toe te passen (lopende sessies houden de vorige aanmelding in het geheugen).',
   restoreAntigravityBtn: 'Vorige aanmelding herstellen',
+  antigravityGroupsTitle: 'Zichtbare modelgroepen',
   restoreAntigravityConfirm:
     'De geback-upte Antigravity-aanmelding op dit apparaat herstellen? De lokale service agy --hub wordt herstart; herstart Antigravity IDE om dit toe te passen.',
   antigravityRestored: 'Vorige Antigravity-aanmelding hersteld en agy --hub herstart. Herstart Antigravity IDE om dit toe te passen.',

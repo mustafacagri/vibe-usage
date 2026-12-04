@@ -413,6 +413,7 @@ export const ru: Messages = {
   antigravitySwitched:
     'Активный вход Antigravity переключён на {name}, служба agy --hub перезапущена. Перезапустите Antigravity IDE, чтобы применить изменение (открытые сессии сохраняют прежний вход в памяти).',
   restoreAntigravityBtn: 'Восстановить прежний вход',
+  antigravityGroupsTitle: 'Видимые группы моделей',
   restoreAntigravityConfirm:
     'Восстановить резервную копию входа Antigravity на этом устройстве? Локальная служба agy --hub перезапустится; перезапустите Antigravity IDE, чтобы применить изменение.',
   antigravityRestored:

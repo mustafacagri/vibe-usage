@@ -412,6 +412,7 @@ export const en = {
   antigravitySwitched:
     'Switched active Antigravity sign-in to {name} and restarted agy --hub. Restart Antigravity IDE to apply (running sessions keep the previous sign-in in memory).',
   restoreAntigravityBtn: 'Restore previous sign-in',
+  antigravityGroupsTitle: 'Visible model groups',
   restoreAntigravityConfirm:
     'Restore the backed-up Antigravity sign-in on this device? The local agy --hub service will restart; restart Antigravity IDE to apply.',
   antigravityRestored: 'Restored the previous Antigravity sign-in and restarted agy --hub. Restart Antigravity IDE to apply.',

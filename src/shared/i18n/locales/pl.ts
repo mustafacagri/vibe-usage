@@ -414,6 +414,7 @@ export const pl: Messages = {
   antigravitySwitched:
     'Przełączono aktywne logowanie Antigravity na {name} i ponownie uruchomiono agy --hub. Uruchom ponownie Antigravity IDE, aby zastosować zmianę (działające sesje zachowują poprzednie logowanie w pamięci).',
   restoreAntigravityBtn: 'Przywróć poprzednie logowanie',
+  antigravityGroupsTitle: 'Widoczne grupy modeli',
   restoreAntigravityConfirm:
     'Przywrócić kopię zapasową logowania Antigravity na tym urządzeniu? Lokalna usługa agy --hub zostanie uruchomiona ponownie; uruchom ponownie Antigravity IDE, aby zastosować zmianę.',
   antigravityRestored:

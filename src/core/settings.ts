@@ -52,6 +52,7 @@ const SETTINGS_KEYS = [
   'providerOrder',
   'homeOrder',
   'hiddenProviders',
+  'hiddenAntigravityGroups',
   'preferredModels',
   'language',
   'notifications',
@@ -92,6 +93,7 @@ export function defaultSettings(): Settings {
     dismissedAccountIds: [],
     providerOrder: [...WORK_PROVIDER_IDS],
     hiddenProviders: [],
+    hiddenAntigravityGroups: [],
     preferredModels: {},
     language: DEFAULT_LANGUAGE,
     notifications: false,
@@ -213,6 +215,24 @@ function validateHiddenProviders(value: unknown): ProviderId[] {
     'invalid_hidden_providers'
   );
   return hidden;
+}
+
+const MAX_HIDDEN_GROUPS = 20;
+
+function validateHiddenAntigravityGroups(value: unknown): string[] {
+  check(Array.isArray(value) && value.length <= MAX_HIDDEN_GROUPS, 'invalid_hidden_groups');
+  const seen = new Set<string>();
+  const groups: string[] = [];
+  for (const entry of value) {
+    check(typeof entry === 'string', 'invalid_hidden_groups');
+    const trimmed = entry.trim();
+    check(trimmed.length > 0 && trimmed.length <= MAX_LABEL_LENGTH && !hasControlChars(trimmed), 'invalid_hidden_groups');
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    groups.push(trimmed);
+  }
+  return groups;
 }
 
 function validatePreferredModels(value: unknown): Settings['preferredModels'] {
@@ -368,6 +388,10 @@ export function validateSettings(document: unknown): Settings {
         ? defaults.providerOrder
         : validateToolList(input.providerOrder, WORK_PROVIDER_IDS, 'invalid_provider_order'),
     hiddenProviders: input.hiddenProviders === undefined ? defaults.hiddenProviders : validateHiddenProviders(input.hiddenProviders),
+    hiddenAntigravityGroups:
+      input.hiddenAntigravityGroups === undefined
+        ? defaults.hiddenAntigravityGroups
+        : validateHiddenAntigravityGroups(input.hiddenAntigravityGroups),
     preferredModels: input.preferredModels === undefined ? defaults.preferredModels : validatePreferredModels(input.preferredModels),
     language: language ?? defaults.language,
     notifications: notifications ?? defaults.notifications,

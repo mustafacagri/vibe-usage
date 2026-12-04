@@ -401,6 +401,7 @@ export const tr: Messages = {
   antigravitySwitched:
     'Etkin Antigravity oturumu {name} hesabına geçirildi ve agy --hub yeniden başlatıldı. Uygulamak için Antigravity IDE’yi yeniden başlatın (açık oturumlar önceki girişi bellekte tutar).',
   restoreAntigravityBtn: 'Önceki oturumu geri yükle',
+  antigravityGroupsTitle: 'Görünür model grupları',
   restoreAntigravityConfirm:
     'Bu cihazda yedeklenen Antigravity oturumu geri yüklensin mi? Yerel agy --hub servisi yeniden başlatılır; uygulamak için Antigravity IDE’yi yeniden başlatın.',
   antigravityRestored:

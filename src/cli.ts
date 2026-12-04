@@ -12,6 +12,7 @@ import { launchPlan, launchWarnings, projectDirectory } from './core/launch.ts';
 import { selectAccount } from './core/selection.ts';
 import { createService, type Service } from './core/service.ts';
 import { appDataDir, settingsPath } from './core/settings.ts';
+import { orderWindowsByCadence, visibleAccountWindows } from './shared/account-state.ts';
 import { AUTO, isProviderId, providerById } from './shared/catalog.ts';
 import {
   describeAccountMessage,
@@ -54,7 +55,14 @@ export function renderSnapshot(snapshot: Snapshot, context: FormatContext): stri
       const name = `${account.primary ? '★ ' : ''}${formatAccountName(account, t)}`;
       const freshness = formatFreshness(account.fetchedAt, account.status, context);
       lines.push(`  ${[name, account.plan, freshness].filter(Boolean).join(' · ')}`);
-      for (const window of account.windows) {
+      const visible = visibleAccountWindows(account, snapshot.settings.hiddenAntigravityGroups);
+      // Group windows by scope (preserving scope order) while ordering shorter cadences (5h) before longer ones (Weekly).
+      const byScope = new Map<string, typeof visible>();
+      for (const window of visible) {
+        const key = window.scope ?? '';
+        byScope.set(key, [...(byScope.get(key) ?? []), window]);
+      }
+      for (const window of [...byScope.values()].flatMap(orderWindowsByCadence)) {
         const view = describeWindow(window, context);
         const scope = window.scope ? ` / ${window.scope}` : '';
         lines.push(`    ${view.label}${scope}: ${[view.value, view.reset, view.detail].filter(Boolean).join(' · ')}`);

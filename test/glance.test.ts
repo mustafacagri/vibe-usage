@@ -163,3 +163,25 @@ test('a hidden tool is left out of the tray icon, the tooltip and the alerts', (
   state.settings.hiddenProviders = [];
   assert.deepEqual(at(5), [], 'what happened while hidden is not news');
 });
+
+test('hidden Antigravity model groups do not pull down the tray icon, tooltip or alerts', () => {
+  const agy = measuredAccount({
+    id: 'antigravity:a',
+    providerId: 'antigravity',
+    status: 'ok',
+    windows: [
+      quotaWindow({ id: 'gemini-5h', scope: 'Gemini Models', remainingPercent: 80, usedPercent: 20, durationMinutes: 300 }),
+      quotaWindow({ id: 'claude-week', scope: 'Claude and GPT models', remainingPercent: 5, usedPercent: 95, durationMinutes: 10080 })
+    ]
+  });
+  const state = snapshot([agy], ['antigravity']);
+  assert.equal(trayTool(state)?.percent, 5);
+  const watch = createQuotaWatch(20);
+  assert.deepEqual(watch(state), [], 'first reading only sets baseline at 5%');
+  state.settings.hiddenAntigravityGroups = ['Claude and GPT models'];
+  assert.equal(trayTool(state)?.percent, 80);
+  assert.match(trayTooltip(state, context), /Antigravity 80%/);
+  assert.deepEqual(watch(state), [], 'toggling hidden groups resets baseline without firing a false available alert');
+  state.settings.hiddenAntigravityGroups = ['Claude and GPT models', 'Gemini Models'];
+  assert.deepEqual(watch(state), [], 'hiding all groups clears tracked headroom without firing');
+});
