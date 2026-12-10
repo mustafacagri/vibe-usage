@@ -183,13 +183,18 @@ export function createHandlers(context: MainContext): Handlers {
     const { id } = account;
     await service.signInOpened(id);
     const watchDir = canAddAccount(providerId) ? PROFILES[providerId].watchDir(account.configDir) : account.configDir;
+    // Discovery runs first: a finished sign-in may belong to an account already listed (the same
+    // e-mail), which takes the folder over at once instead of at the next periodic look.
     const stop = context.watchFolder(watchDir, () => {
-      context.refresh(providerId, { fresh: true }).then(
-        snapshot => {
-          if (isSignedIn(snapshot, id)) stop();
-        },
-        () => undefined
-      );
+      service
+        .reconcileDiscovery()
+        .then(() => context.refresh(providerId, { fresh: true }))
+        .then(
+          snapshot => {
+            if (isSignedIn(snapshot, id) || !snapshot.settings.accounts.some(a => a.id === id)) stop();
+          },
+          () => undefined
+        );
     });
     context.setTimeout(() => {
       stop();

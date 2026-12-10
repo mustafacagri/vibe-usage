@@ -5,6 +5,7 @@ import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import type { LaunchWarning } from '../src/core/selection.ts';
 import { createService, SIGN_IN_WINDOW_MS } from '../src/core/service.ts';
+import { antigravityProfileId } from '../src/providers/antigravity.ts';
 import { ProviderError } from '../src/core/errors.ts';
 import { createHandlers, SIGN_IN_REFRESH_DELAY_MS, type MainContext } from '../src/main/handlers.ts';
 import type { DiscoveredAccount, ProviderAdapter } from '../src/providers/types.ts';
@@ -27,6 +28,16 @@ const codex: ProviderAdapter = {
   discover: () => Promise.resolve(codexSignIn.done ? codexSignIn.found : []),
   fetch: () =>
     codexSignIn.done ? Promise.resolve({ windows: [{ id: 'w', remainingPercent: 50 }] }) : Promise.reject(new ProviderError('auth_missing'))
+};
+// Lists the profile folders a test signed in; an account is read only from a folder of its own.
+const agySignIn: { found: DiscoveredAccount[] } = { found: [] };
+const antigravity: ProviderAdapter = {
+  id: 'antigravity',
+  discover: () => Promise.resolve(agySignIn.found),
+  fetch: account =>
+    account.configDir && agySignIn.found.some(a => a.configDir === account.configDir)
+      ? Promise.resolve({ windows: [{ id: 'w', remainingPercent: 40 }] })
+      : Promise.reject(new ProviderError('auth_missing'))
 };
 
 interface Harness {
@@ -69,7 +80,7 @@ async function harness(
   const clock = { now: Date.now() };
   const service = await createService({
     settingsPath: path.join(dataDir, 'settings.json'),
-    providers: [claude, codex],
+    providers: [claude, codex, antigravity],
     clock: () => clock.now
   });
   const log: Harness['log'] = {
@@ -654,7 +665,7 @@ test('signing in an Antigravity account with no folder of its own signs in into 
   t.after(() => {
     delete process.env.VIBE_AGY_BINARY;
   });
-  const { context, log, home } = await harness(t);
+  const { context, log, home, watches } = await harness(t);
   const appRead = account({ id: 'antigravity:0123456789abcdef', providerId: 'antigravity', email: 'second@example.com', primary: true });
   await context.service.updateSettings({ accounts: [appRead] });
   await createHandlers(context).signIn('antigravity', appRead.id);
@@ -679,6 +690,35 @@ test('signing in an Antigravity account with no folder of its own signs in into 
   const again = await fs.readFile(log.spawned[1]?.at(-1) ?? '', 'utf8');
   assert.ok(again.includes(`'--gemini_dir=${folder}'`));
   await assert.rejects(fs.access(path.join(home, '.antigravity-3')));
+
+  // The sign-in finishes with the account's own e-mail: the account takes the folder over as soon
+  // as the folder changes, not at the next periodic look, and its sign-in button goes with it.
+  agySignIn.found = [
+    {
+      id: antigravityProfileId(folder),
+      providerId: 'antigravity',
+      label: 'second@example.com',
+      email: 'second@example.com',
+      configDir: folder,
+      configDirExplicit: true,
+      primary: false,
+      enabled: true
+    }
+  ];
+  t.after(() => {
+    agySignIn.found = [];
+  });
+  const [watch] = watches;
+  assert.ok(watch);
+  watch.onChange();
+  for (let i = 0; i < 50 && !watch.stopped; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(watch.stopped, true);
+  const accounts = context.service.snapshot().settings.accounts.filter(a => a.providerId === 'antigravity');
+  assert.deepEqual(
+    accounts.map(a => [a.id, a.configDir, a.origin]),
+    [[appRead.id, folder, 'user']]
+  );
+  assert.equal(context.service.snapshot().providers.find(p => p.id === 'antigravity')?.accounts[0]?.status, 'ok');
 });
 
 test('switching and restoring the active Antigravity sign-in require explicit confirmation and refresh quota', async t => {

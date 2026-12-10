@@ -584,6 +584,14 @@ async function openSignIn(provider: Provider, account?: Account): Promise<void> 
   toast(t('signInOpened', { tool: provider.name }));
 }
 
+// An Antigravity account without a folder signs in into a new one. While that sign-in is open
+// its button would only open it again, so the card says it is open instead.
+const signInWaiting = (provider: Provider, account: MeasuredAccount): boolean =>
+  provider.id === 'antigravity' &&
+  !account.configDir &&
+  current().settings.accounts.some(a => a.providerId === 'antigravity' && a.origin === 'pending');
+const waitingNote = (provider: Provider): HTMLElement => element('div', 'empty', t('signInOpened', { tool: provider.name }));
+
 function signInButton(
   provider: Provider,
   account?: MeasuredAccount,
@@ -733,7 +741,7 @@ function accountBody(provider: Provider, shown: MeasuredAccount, accounts: reado
   if (canLaunch(provider, shown)) nodes.push(launchButton(provider, shown));
   if (isActiveAntigravity(provider, shown)) nodes.push(element('div', 'empty', t('activeLoginBadge')));
   if (canSwitchAntigravity(provider, shown)) nodes.push(switchAntigravityButton(shown));
-  if (needsSignIn(shown)) nodes.push(signInButton(provider, shown));
+  if (needsSignIn(shown)) nodes.push(signInWaiting(provider, shown) ? waitingNote(provider) : signInButton(provider, shown));
   else if (toolCannotStart(shown)) nodes.push(checkInstallButton());
   return nodes;
 }
@@ -782,7 +790,10 @@ function compareActions(provider: Provider, account: MeasuredAccount, accounts: 
   }
   if (isActiveAntigravity(provider, account)) column.append(element('div', 'empty', t('activeLoginBadge')));
   if (canSwitchAntigravity(provider, account)) column.append(switchAntigravityButton(account));
-  if (needsSignIn(account)) column.append(signInButton(provider, account, t('signInAccountBtn', { name })));
+  if (needsSignIn(account))
+    column.append(
+      signInWaiting(provider, account) ? waitingNote(provider) : signInButton(provider, account, t('signInAccountBtn', { name }))
+    );
   else if (toolCannotStart(account)) column.append(checkInstallButton());
   return column;
 }
