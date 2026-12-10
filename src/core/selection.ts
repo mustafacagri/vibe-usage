@@ -8,6 +8,7 @@ import type { Account, AutoContinue, MeasuredAccount, PassedOver, PassOverReason
 import { AppError } from './errors.ts';
 import { isObject } from './files.ts';
 import { nameMatchesFamily, quotaScopeFamily } from './model-families.ts';
+import { isSpent, READ_SPREAD, resetSince } from './read-schedule.ts';
 
 export const QUOTA_FLOOR_PERCENT = 5;
 // How old a reading may be to count as the quota now (eligibility, moves). Kept readings are a
@@ -43,10 +44,30 @@ function relevantWindows(account: MeasuredAccount | null, model: string | undefi
   };
 }
 
+// A reading counts as the quota now for a few minutes, and, once its limits are spent, until
+// their reset: a spent limit does not come back before then, while room left may be used up
+// elsewhere in the meantime. A reset that came since ends it.
 export function isMeasurementFresh(account: MeasuredAccount | null, now: number): account is MeasuredAccount {
   const fetchedAt = Date.parse(account?.fetchedAt ?? '');
   const age = now - fetchedAt;
-  return account?.status === 'ok' && Number.isFinite(fetchedAt) && age >= 0 && age <= FRESH_READING_MAX_AGE_MS;
+  if (account?.status !== 'ok' || !Number.isFinite(fetchedAt) || age < 0) return false;
+  return age <= FRESH_READING_MAX_AGE_MS || (!resetSince(account, fetchedAt, now) && isSpent(account, now));
+}
+
+// Whether the reading is the latest word on the account: fresh, or within the wait the user chose
+// for it (read-schedule.ts), which varies by up to READ_SPREAD. Such a reading answers whether the
+// account can take work; only a fresh one says it can.
+export function isReadingCurrent(account: MeasuredAccount, now: number): boolean {
+  const { status, readEveryMinutes } = account;
+  const fetchedAt = Date.parse(account.fetchedAt ?? '');
+  const age = now - fetchedAt;
+  if (isMeasurementFresh(account, now)) return true;
+  return (
+    status === 'ok' &&
+    age >= 0 &&
+    !resetSince(account, fetchedAt, now) &&
+    age <= (readEveryMinutes ?? 0) * DURATION_MS.MINUTE * (1 + READ_SPREAD)
+  );
 }
 
 export type KnownWindow = QuotaWindow & { remainingPercent: number };

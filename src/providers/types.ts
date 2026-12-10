@@ -9,10 +9,10 @@ export interface FetchResult {
   completeness?: 'complete' | 'partial';
   removedWindowIds?: readonly string[];
   plan?: string;
+  // The models the account may use, as the tool lists them; a plan offers some only.
+  models?: readonly string[];
   // The e-mail the account is signed in with, as the tool recorded it on this device.
   signedInAs?: string;
-  // Verified: this account's sign-in is the one the tool's local service is running with now.
-  activeLogin?: true;
   // Opaque provider identity verified by the usage read, independent of display labels.
   accountKey?: string;
   resetCredits?: number;
@@ -66,4 +66,7 @@ export interface ProviderAdapter {
   fetch(account: Account, context?: RefreshContext): Promise<FetchResult>;
   // Sources shared by several accounts may read them together once per refresh.
   fetchAll?(accounts: readonly Account[], context: RefreshContext): Promise<Map<string, ProviderReading>>;
+  // The e-mails (normalized) the tool's own app is signed in with now, asked on every refresh,
+  // also one that reads no account: it is local and cheap, and it changes when the user switches.
+  activeSignIns?(): Promise<ReadonlySet<string>>;
 }

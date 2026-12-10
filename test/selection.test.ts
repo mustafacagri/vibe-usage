@@ -8,6 +8,8 @@ import {
   claudeLaunchWarnings,
   headroomPercent,
   isAccountEligible,
+  isMeasurementFresh,
+  isReadingCurrent,
   QUOTA_FLOOR_PERCENT,
   selectAccount,
   selectProvider,
@@ -283,4 +285,26 @@ test('selection ignores Antigravity model groups hidden in settings', () => {
   const withHidden = { ...state, settings: { ...state.settings, hiddenAntigravityGroups: ['Claude and GPT models'] } };
   const choice = selectProvider(withHidden, { now: NOW });
   assert.deepEqual([choice.providerId, choice.verified, choice.headroomPercent], ['antigravity', true, 60]);
+});
+
+test('a spent reading holds until its reset; one within its chosen wait is current but not proof of room', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const minutes = (n: number): string => new Date(now - n * 60_000).toISOString();
+  const roomy = [quotaWindow({ remainingPercent: 60, resetsAt: new Date(now + 3_600_000).toISOString() })];
+  const spent = [quotaWindow({ remainingPercent: 0, resetsAt: new Date(now + 86_400_000).toISOString() })];
+  assert.equal(isMeasurementFresh(measuredAccount({ fetchedAt: minutes(3), windows: roomy }), now), true);
+  assert.equal(isMeasurementFresh(measuredAccount({ fetchedAt: minutes(30), windows: roomy }), now), false);
+  // Room left may be used up elsewhere meanwhile: an old reading is the latest word on the account,
+  // but only a fresh one says it can take work.
+  const chosen = measuredAccount({ fetchedAt: minutes(30), windows: roomy, readEveryMinutes: 60 });
+  assert.equal(isMeasurementFresh(chosen, now), false);
+  assert.equal(isReadingCurrent(chosen, now), true);
+  assert.equal(isReadingCurrent({ ...chosen, fetchedAt: minutes(80) }, now), false, 'past its wait');
+  assert.equal(isMeasurementFresh(measuredAccount({ fetchedAt: minutes(600), windows: spent }), now), true, 'spent until its reset');
+  const passed = [quotaWindow({ remainingPercent: 0, resetsAt: minutes(5) })];
+  assert.equal(
+    isMeasurementFresh(measuredAccount({ fetchedAt: minutes(30), windows: passed, readEveryMinutes: 1440 }), now),
+    false,
+    'its reset came since'
+  );
 });

@@ -8,7 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { loadMeasurements } from '../src/core/measurements.ts';
 import { isAccountEligible } from '../src/core/selection.ts';
 import { createService } from '../src/core/service.ts';
-import { antigravityAccountId, createAntigravityProvider } from '../src/providers/antigravity.ts';
+import { ProviderError } from '../src/core/errors.ts';
+import { antigravityTokenPath, createAntigravityProfileFolder, createAntigravityProvider } from '../src/providers/antigravity.ts';
 import { createClaudeProvider, parseClaudeUsage } from '../src/providers/claude.ts';
 import { createCodexProvider } from '../src/providers/codex.ts';
 import { getJson, QUOTA_ENDPOINTS, runProcess } from '../src/providers/common.ts';
@@ -227,35 +228,53 @@ test('a fresh refresh waits for cancellation cleanup before opening another tran
   assert.equal(service.snapshot().providers[0]?.accounts[0]?.status, 'ok');
 });
 
-test('four Antigravity accounts share one server discovery and eight RPC calls per refresh', async t => {
+test('four Antigravity profiles: one agy run each, one look at the app, nothing reused between refreshes', async t => {
   const dir = await tempDir(t, 'vibe-antigravity-batch-');
+  const home = path.join(dir, 'home');
+  await fs.mkdir(home);
+  const folders: string[] = [];
+  for (let n = 1; n <= 4; n++) {
+    const folder = await createAntigravityProfileFolder(home, () => Promise.resolve(false));
+    await fs.writeFile(
+      antigravityTokenPath(folder),
+      JSON.stringify({ token: { access_token: `a${n}`, expiry: '2099-01-01T00:00:00Z' }, id_token_email: `account${n}@example.com` })
+    );
+    folders.push(folder);
+  }
   let discoveries = 0;
-  let calls = 0;
-  const servers = Array.from({ length: 4 }, (_, i) => ({ pid: i + 1, csrfToken: `synthetic-${i}`, ports: [3001 + i] }));
+  let runs = 0;
   const provider = createAntigravityProvider({
+    home,
+    postJson: () => Promise.reject(new Error('the plan is optional')),
     discoverAntigravityServers: () => {
       discoveries++;
-      return Promise.resolve(servers);
+      return Promise.reject(new ProviderError('app_closed'));
     },
-    requestLocalJson: (server, _port, method) => {
-      calls++;
+    agyCommand: () => Promise.resolve({ binary: '/opt/agy', args: [] }),
+    random: () => 0,
+    runAgy: (_binary, args) => {
+      if (args.includes('usage')) runs++;
+      const n = folders.indexOf(args.find(arg => arg.startsWith('--gemini_dir='))?.slice('--gemini_dir='.length) ?? '') + 1;
       return Promise.resolve(
-        method === 'GetUserStatus'
-          ? { userStatus: { email: `account${server.pid}@example.com` } }
-          : { groups: [{ id: 'g', displayName: 'Models', buckets: [{ id: 'session', window: '5h', remainingFraction: server.pid / 10 }] }] }
+        JSON.stringify({
+          status: 'SUCCESS',
+          command: { data: { groups: [{ name: 'Models', buckets: [{ id: 'session', window: '5h', remaining_fraction: n / 10 }] }] } }
+        })
       );
     }
   });
   const service = await createService({ settingsPath: path.join(dir, 'settings.json'), providers: [provider] });
   discoveries = 0;
-  calls = 0;
+  runs = 0;
   await service.refresh();
-  assert.deepEqual([discoveries, calls], [1, 8]);
-  for (const measured of service.snapshot().providers[0]?.accounts ?? []) {
-    const number = Number(measured.email?.match(/account(\d)/)?.[1]);
-    assert.equal(measured.id, antigravityAccountId(`account${number}@example.com`));
-    assert.equal(measured.windows[0]?.remainingPercent, number * 10);
+  assert.deepEqual([discoveries, runs], [1, 4]);
+  const measured = service.snapshot().providers[0]?.accounts ?? [];
+  assert.equal(measured.length, 4);
+  for (const entry of measured) {
+    const n = Number(entry.email?.match(/account(\d)/)?.[1]);
+    assert.equal(entry.configDir, folders[n - 1]);
+    assert.equal(entry.windows[0]?.remainingPercent, n * 10);
   }
   await service.refresh();
-  assert.deepEqual([discoveries, calls], [2, 16], 'a later refresh does not reuse identity or quota data');
+  assert.deepEqual([discoveries, runs], [2, 8], 'a later refresh reads every profile again');
 });

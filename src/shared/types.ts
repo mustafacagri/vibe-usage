@@ -147,6 +147,8 @@ export interface Account {
   // When a pending account's sign-in closes (ms since the epoch); kept so that it outlasts a restart.
   signInUntil?: number;
   email?: string;
+  // How often the background refresh reads it (one of ACCOUNT_READ_MINUTES); unset: automatic.
+  readEveryMinutes?: number;
   primary: boolean;
   enabled: boolean;
 }
@@ -238,6 +240,8 @@ export interface MeasuredAccount extends Account {
   windows: QuotaWindow[];
   fetchedAt?: string;
   plan?: string;
+  // The model ids the account may use, where the tool lists them (Antigravity).
+  models?: string[];
   // From the latest reading; kept in memory only, never in the settings file.
   signedInAs?: string;
   // Memory only, like signedInAs: set only when the local service verifiably runs with this account.

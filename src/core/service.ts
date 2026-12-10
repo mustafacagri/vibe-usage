@@ -30,9 +30,10 @@ import { AppError, ProviderError, providerErrorCode } from './errors.ts';
 import type { SettingsPatch } from '../shared/ipc.ts';
 import { isObject, pathKey, type JsonObject } from './files.ts';
 import { loadMeasurements, measurementOf, saveMeasurements, type SavedMeasurement } from './measurements.ts';
-import { normalizeWindow } from './model.ts';
+import { normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
+import { isDue, readEveryMs } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
   claude: () => createClaudeProvider(),
@@ -142,6 +143,8 @@ export interface RefreshOptions {
   fresh?: boolean;
   // A refresh of every tool leaves out the ones the user hid.
   skipHidden?: boolean;
+  // The background refresh: only accounts whose reading no longer holds are read (read-schedule.ts).
+  due?: boolean;
 }
 
 export interface Service {
@@ -153,6 +156,8 @@ export interface Service {
   // A read already under way is joined; with `fresh`, one begun after the call is waited for
   // (a sign-in just written must not be answered by a read that started before it).
   refresh(providerId?: ProviderId, options?: RefreshOptions): Promise<Snapshot>;
+  // Asks each tool's own app which account it runs with, reading no quota; true when that changed.
+  checkActiveSignIns(): Promise<boolean>;
   // `patch` is validated together with the current settings.
   updateSettings(patch: SettingsPatch): Promise<Snapshot>;
   // The same for a change from outside the process (the window), whose shape is unknown.
@@ -162,6 +167,8 @@ export interface Service {
   addPendingAccount(account: Omit<DiscoveredAccount, 'primary'>): Promise<Snapshot>;
   // A sign-in opened for the account: a pending one waits another SIGN_IN_WINDOW_MS for it.
   signInOpened(accountId: string): Promise<Snapshot>;
+  // The tool's app was just switched to this account: it is marked so until the app is asked again.
+  markSwitched(accountId: string): Snapshot;
   // Removes a pending account at once, as when its sign-in could not be opened at all.
   withdrawPendingAccount(accountId: string): Promise<Snapshot>;
   // Replaces the settings with the defaults, also when the saved file is unreadable (it is
@@ -204,6 +211,8 @@ export async function createService({
   const renewing = new Set<string>();
   let pendingSave: Promise<unknown> = Promise.resolve();
   const cooldownUntil = new Map<string, number>();
+  // Providers whose running refresh is a background one, which reads only the accounts due.
+  const dueOnly = new Set<ProviderId>();
   const inFlight = new Map<ProviderId, Promise<void>>();
   const consecutiveMisses = new Map<string, number>();
   const providerGenerations = new Map<ProviderId, number>();
@@ -265,7 +274,9 @@ export async function createService({
         .filter(a => a.providerId === provider.id && a.enabled)
         .map((account): MeasuredAccount => {
           const measured = previous.find(b => b.id === account.id);
-          if (measured && sameAccountSource(measured, account)) return { ...measured, ...account };
+          // The settings' own fields come only from the settings: one cleared there (a read
+          // interval set back to automatic) is cleared here too, not kept from before.
+          if (measured && sameAccountSource(measured, account)) return { ...readingOf(measured), ...account };
           // Not read yet in this run: the last good reading, as stale. It shows the quota last
           // known; nothing acts on it, as only a fresh, ok reading counts as quota.
           const last = saved.get(account.id);
@@ -275,7 +286,8 @@ export async function createService({
                 status: 'stale',
                 windows: structuredClone(last.windows),
                 fetchedAt: last.fetchedAt,
-                ...(last.plan ? { plan: last.plan } : {})
+                ...(last.plan ? { plan: last.plan } : {}),
+                ...(last.models ? { models: [...last.models] } : {})
               }
             : { ...account, status: 'pending', windows: [] };
         });
@@ -287,12 +299,33 @@ export async function createService({
     }
   }
 
+  // What an account knows from reading it, without the fields its settings own.
+  function readingOf(measured: MeasuredAccount): Omit<MeasuredAccount, keyof Account> {
+    const {
+      id: _id,
+      providerId: _providerId,
+      label: _label,
+      labelKey: _labelKey,
+      configDir: _configDir,
+      configDirExplicit: _configDirExplicit,
+      origin: _origin,
+      signInUntil: _signInUntil,
+      email: _email,
+      readEveryMinutes: _readEveryMinutes,
+      primary: _primary,
+      enabled: _enabled,
+      ...reading
+    } = measured;
+    return reading;
+  }
+
   // Each account's latest good reading is written after every read, one write at a time.
   function keepMeasurements(): void {
     if (!measurementsPath) return;
     for (const id of saved.keys()) if (!settings.accounts.some(account => account.id === id)) saved.delete(id);
+    const now = clock();
     for (const account of providers.flatMap(p => p.accounts)) {
-      const reading = measurementOf(account);
+      const reading = measurementOf(account, readEveryMs(account, settings.intervalSeconds, now, settings.hiddenAntigravityGroups));
       if (reading) saved.set(account.id, reading);
       else if (
         account.status === 'no_limits_reported' ||
@@ -347,6 +380,26 @@ export async function createService({
     if (successor) successor.primary = true;
   }
 
+  // Antigravity accounts were once read through the Antigravity app, with no folder of their own.
+  // Each is now read from its own profile folder: the folder signed in with the same e-mail
+  // becomes that account's, so it keeps its name, its place and its history, and the folder is
+  // not listed a second time (nor its pending entry, when the sign-in was started from the app).
+  // True when the found account is already taken care of: adopted now, or held by another entry.
+  function adoptFolder(next: Settings, adapter: ProviderAdapter, found: DiscoveredAccount): boolean {
+    if (adapter.id !== 'antigravity' || !found.configDir) return false;
+    const folder = pathKey(found.configDir);
+    if (next.accounts.some(a => a.id !== found.id && a.configDir !== undefined && pathKey(a.configDir) === folder)) return true;
+    const email = found.email ? normalizeEmail(found.email) : undefined;
+    const owner = email
+      ? next.accounts.find(a => a.providerId === 'antigravity' && !a.configDir && a.email && normalizeEmail(a.email) === email)
+      : undefined;
+    if (!owner) return false;
+    owner.configDir = found.configDir;
+    owner.configDirExplicit = true;
+    if (next.accounts.some(a => a.id === found.id)) removeAccount(next, found.id);
+    return true;
+  }
+
   // Merges one adapter's discovery, made from `seenAt`, into `next`; true when anything changed.
   function reconcile(next: Settings, { adapter, found, complete }: NonNullable<DiscoveryResult>, seenAt: number): boolean {
     let modified = false;
@@ -354,6 +407,10 @@ export async function createService({
     const foundIds = new Set(found.map(a => a.id));
     for (const account of found) {
       consecutiveMisses.delete(account.id);
+      if (adoptFolder(next, adapter, account)) {
+        modified = true;
+        continue;
+      }
       const existing = next.accounts.find(a => a.id === account.id);
       // Its sign-in is done: the account the user added is theirs from now on.
       if (existing?.origin === 'pending') {
@@ -440,14 +497,15 @@ export async function createService({
     const windows = result.windows.map(normalizeWindow);
     if (!windows.length && result.status !== 'no_limits_reported') throw new ProviderError('invalid_response');
     if (result.plan) target.plan = result.plan;
+    // A list counts for the reading that brought it: none now is unknown, not the last one.
+    if (result.models) target.models = [...result.models];
+    else delete target.models;
     if (result.resetCredits !== undefined) target.resetCredits = result.resetCredits;
     else delete target.resetCredits;
     if (result.accountKey) target.accountKey = result.accountKey;
     else delete target.accountKey;
     if (result.signedInAs) target.signedInAs = result.signedInAs;
     else delete target.signedInAs;
-    if (result.activeLogin) target.activeLogin = true;
-    else delete target.activeLogin;
     if (result.status === 'no_limits_reported') {
       Object.assign(target, { windows: [], status: 'no_limits_reported', messageCode: 'no_limits_reported', fetchedAt });
       return;
@@ -467,8 +525,6 @@ export async function createService({
   function applyFailure(target: MeasuredAccount, error: unknown, attemptedAt: number): void {
     const code = providerErrorCode(error);
     delete target.resetCredits;
-    // A failed read cannot verify which sign-in is running now.
-    delete target.activeLogin;
     if (target.providerId === 'codex' && (code === 'auth_invalid' || code === 'auth_missing')) {
       delete target.fetchedAt;
       delete target.accountKey;
@@ -491,8 +547,7 @@ export async function createService({
   // accounts are read again and the change announced.
   function renewInBackground(adapter: ProviderAdapter, account: MeasuredAccount, error: unknown): void {
     const renew = renewSignIn?.[account.providerId];
-    const allowed = account.providerId === 'antigravity' ? Boolean(account.configDir) : movesWorkOnItsOwn(settings);
-    if (!renew || !allowed || providerErrorCode(error) !== 'auth_expired' || renewing.has(account.id)) return;
+    if (!renew || !movesWorkOnItsOwn(settings) || providerErrorCode(error) !== 'auth_expired' || renewing.has(account.id)) return;
     if (clock() - (lastRenewal.get(account.id) ?? Number.NEGATIVE_INFINITY) < RENEW_INTERVAL_MS) return;
     lastRenewal.set(account.id, clock());
     renewing.add(account.id);
@@ -584,15 +639,39 @@ export async function createService({
 
   const isHealthy = (account: MeasuredAccount): boolean => HEALTHY_STATUSES.has(account.status);
 
-  async function refreshProvider(adapter: ProviderAdapter): Promise<void> {
+  // Which account the tool's own app runs with: the one whose sign-in it reports now. Asked apart
+  // from the quota, so a switch shows at the next refresh even when no account is read then.
+  async function markActiveSignIns(adapter: ProviderAdapter, provider: ProviderState): Promise<boolean> {
+    if (!adapter.activeSignIns) return false;
+    const active = await adapter.activeSignIns().catch((): ReadonlySet<string> => new Set());
+    let changed = false;
+    for (const account of provider.accounts) {
+      const now = Boolean(account.signedInAs && active.has(normalizeEmail(account.signedInAs)));
+      if (now !== Boolean(account.activeLogin)) changed = true;
+      if (now) account.activeLogin = true;
+      else delete account.activeLogin;
+    }
+    return changed;
+  }
+
+  async function refreshProvider(adapter: ProviderAdapter, due: boolean): Promise<void> {
     const provider = providers.find(p => p.id === adapter.id);
     if (!provider) return;
+    const now = clock();
+    const toRead = due
+      ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenAntigravityGroups))
+      : provider.accounts;
+    // Nothing to read: the tool keeps its readings, and the window counts down from them.
+    if (!toRead.length && provider.accounts.length) {
+      await markActiveSignIns(adapter, provider);
+      return;
+    }
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
     const fetchAll = adapter.fetchAll?.bind(adapter);
     if (fetchAll) {
       const attemptedAt = clock();
-      const accounts = provider.accounts.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
+      const accounts = toRead.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
       if (accounts.length) {
         const readings = await readWithinBudget(adapter, accounts, context => fetchAll(accounts, context)).catch(
           (error: unknown) => new Map(accounts.map(a => [a.id, { kind: 'failed' as const, error }]))
@@ -602,8 +681,9 @@ export async function createService({
           applyReading(adapter, provider, account, generation, reading, attemptedAt);
         }
       }
-    } else await Promise.all(provider.accounts.map(account => refreshAccount(adapter, provider, account, generation)));
+    } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation)));
 
+    await markActiveSignIns(adapter, provider);
     const { accounts } = provider;
     provider.status = aggregateProviderStatus(accounts);
     if (accounts.some(isHealthy)) provider.fetchedAt = stamp();
@@ -611,24 +691,34 @@ export async function createService({
     else provider.messageCode = 'no_accounts';
   }
 
-  function startRefresh(adapter: ProviderAdapter, fresh = false): Promise<void> {
+  function startRefresh(adapter: ProviderAdapter, fresh = false, due = false): Promise<void> {
     const running = inFlight.get(adapter.id);
-    // Callers wanting a fresh read share the one that starts after the running one.
-    if (running && fresh) return running.catch(() => undefined).then(() => startRefresh(adapter));
+    // Callers wanting a fresh read share the one that starts after the running one; so does a
+    // full read while a background one runs, which may leave accounts out.
+    if (running && (fresh || (dueOnly.has(adapter.id) && !due)))
+      return running.catch(() => undefined).then(() => startRefresh(adapter, false, due));
     if (running) return running;
     // Reserve this refresh immediately, before settings I/O, so concurrent callers join it
     // and a requested fresh read still starts after the reserved read finishes.
     const promise = serialized(() => Promise.resolve())
-      .then(() => refreshProvider(adapter))
+      .then(() => refreshProvider(adapter, due))
       .finally(() => {
-        if (inFlight.get(adapter.id) === promise) inFlight.delete(adapter.id);
+        if (inFlight.get(adapter.id) === promise) {
+          inFlight.delete(adapter.id);
+          dueOnly.delete(adapter.id);
+        }
         keepMeasurements();
       });
     inFlight.set(adapter.id, promise);
+    if (due) dueOnly.add(adapter.id);
+    else dueOnly.delete(adapter.id);
     return promise;
   }
 
-  async function refresh(providerId?: ProviderId, { fresh = false, skipHidden = false }: RefreshOptions = {}): Promise<Snapshot> {
+  async function refresh(
+    providerId?: ProviderId,
+    { fresh = false, skipHidden = false, due = false }: RefreshOptions = {}
+  ): Promise<Snapshot> {
     const targets =
       providerId === undefined
         ? adapters.filter(a => !(skipHidden && settings.hiddenProviders.includes(a.id)))
@@ -639,7 +729,7 @@ export async function createService({
       await reconcileDiscovery().catch(() => undefined);
     }
     // Every provider is started and awaited, also those a narrower refresh already started.
-    await Promise.allSettled(targets.map(adapter => startRefresh(adapter, fresh)));
+    await Promise.allSettled(targets.map(adapter => startRefresh(adapter, fresh, due)));
     // A CLI command may have changed settings while the network request was in flight.
     await serialized(() => Promise.resolve());
     // The readings just taken are on disk before the refresh counts as done.
@@ -760,6 +850,22 @@ export async function createService({
     dismissAccount,
     addPendingAccount,
     signInOpened,
+    async checkActiveSignIns(): Promise<boolean> {
+      let changed = false;
+      for (const adapter of adapters) {
+        const provider = providers.find(p => p.id === adapter.id);
+        if (provider && (await markActiveSignIns(adapter, provider))) changed = true;
+      }
+      return changed;
+    },
+    markSwitched(accountId: string): Snapshot {
+      const provider = providers.find(p => p.accounts.some(a => a.id === accountId));
+      for (const account of provider?.accounts ?? []) {
+        if (account.id === accountId) account.activeLogin = true;
+        else delete account.activeLogin;
+      }
+      return snapshot();
+    },
     withdrawPendingAccount,
     resetSettings,
     importSettings,

@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('status', 'switch', 'restore')]
+    [ValidateSet('status', 'switch', 'swap', 'restore')]
     [string]$Action,
 
     [string]$TokenFile = ''
@@ -200,19 +200,22 @@ try {
         exit 0
     }
 
-    if ($Action -eq 'switch') {
+    if ($Action -eq 'switch' -or $Action -eq 'swap') {
         $newBytes = Read-NormalizedTokenBytes -Path $TokenFile
         $readErr = 0
         $previousBytes = [VibeCredManager]::ReadBytes($ACTIVE_TARGET, [ref]$readErr)
         $backedUp = $false
-        if ($null -ne $previousBytes -and $previousBytes.Length -gt 0) {
-            $backupErr = 0
-            if (-not [VibeCredManager]::WriteBytes($BACKUP_TARGET, $BACKUP_USER, $previousBytes, [ref]$backupErr)) {
+        # swap: the sign-in replaced is one the app lists, so the backup keeps what it holds.
+        if ($Action -eq 'switch') {
+            if ($null -ne $previousBytes -and $previousBytes.Length -gt 0) {
+                $backupErr = 0
+                if (-not [VibeCredManager]::WriteBytes($BACKUP_TARGET, $BACKUP_USER, $previousBytes, [ref]$backupErr)) {
+                    throw 'backup_failed'
+                }
+                $backedUp = $true
+            } elseif ($readErr -ne 0 -and $readErr -ne 1168) {
                 throw 'backup_failed'
             }
-            $backedUp = $true
-        } elseif ($readErr -ne 0 -and $readErr -ne 1168) {
-            throw 'backup_failed'
         }
         $writeErr = 0
         if (-not [VibeCredManager]::WriteBytes($ACTIVE_TARGET, $ACTIVE_USER, $newBytes, [ref]$writeErr)) {

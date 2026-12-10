@@ -118,11 +118,15 @@ or a failed Git exclusion stop the handover. Cursor keeps its own project-trust 
 Claude, Codex and Antigravity keep one sign-in per profile folder. **Add account** creates a new folder and opens the
 tool's sign-in there (`~/.claude-*`, `~/.codex-*`, and isolated `~/.antigravity-*` folders via `agy --gemini_dir`);
 folders you made yourself are found automatically. Each account is shown by the e-mail it is signed in with. For
-Antigravity, you can manually switch the active device login to any isolated profile — the previous OS-keyring entry is
-backed up first and can be restored anytime, `agy --hub` restarts automatically, and Antigravity IDE picks up the new
-account after you restart it. Pick the primary account, launch Claude Code with a specific account, and set the fallback
+Antigravity, every account is read from its own folder, never through the Antigravity app, so all of them show at once
+whoever the app is signed in with; the account the app runs with now is framed. You can manually switch the app's login
+to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is backed up first and can be restored anytime,
+and `agy --hub` restarts automatically. Pick the primary account, launch Claude Code with a specific account, and set the fallback
 order and the preferred model per tool.
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
+Each account can be read less often than the refresh interval (Settings, per account: 5 minutes to 24 hours); one whose
+shown limits are all spent is read hourly on its own, and at once when its limit resets. Accounts read together start a
+few seconds apart.
 
 </td>
 <td valign="top">
@@ -185,7 +189,7 @@ A sign-in not finished within ten minutes takes the account off again, and the n
 | Claude Code | The profile's OAuth usage endpoint (Keychain on macOS)                  | `~/.claude/projects`                    | `claude` CLI with the chosen profile   |
 | Codex       | The installed CLI's app-server rate-limit methods                       | `~/.codex/sessions`                     | `codex` CLI                            |
 | Cursor      | The signed-in session's usage summary                                   | Cursor Agent CLI chats (`~/.cursor/chats`) | `cursor-agent`, otherwise the app      |
-| Antigravity | Local `agy --hub` service (process and port ownership verified) and `cloudcode-pa` for isolated `~/.antigravity-*` profiles | `~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide` & isolated profiles | Antigravity app (manual account switch) |
+| Antigravity | `agy usage` for each isolated `~/.antigravity-*` profile; the local `agy --hub` service only says which account the app runs with | `~/.gemini/antigravity`, `antigravity-cli`, `antigravity-ide` & isolated profiles | Antigravity app (manual account switch) |
 | GitHub Copilot | GitHub's Copilot usage endpoint, with the GitHub CLI's sign-in       | none                                    | none: only its quota is shown          |
 
 Codex quota and history are tied to the signed-in account. Duplicate profiles show that they share quota.
@@ -211,16 +215,16 @@ fallback target: the app starts nothing in it.
   stores refresh tokens in its own data, never signs you out silently, and never interrupts busy work. Existing
   credential documents are read in memory; the renewal check inspects whether a refresh token exists. When work may move
   between accounts on its own, an expired Claude Code sign-in is renewed by Claude Code itself: one minimal Haiku request
-  (one word, no tools, nothing saved), at most every 30 minutes per account. Expired isolated Antigravity profiles
-  (`~/.antigravity-*`) are renewed by `agy --gemini_dir=<profile> models` (at most every 30 minutes). Manually switching
-  the active Antigravity login backs up the previous OS-keyring entry first so you can restore it anytime. Continuing a
+  (one word, no tools, nothing saved), at most every 30 minutes per account. Antigravity profiles (`~/.antigravity-*`)
+  are renewed by `agy` itself when their quota is read. Manually switching
+  the active Antigravity login backs up the previous OS-keyring entry first so you can restore it anytime (not when it
+  is a listed account, which its own switch brings back: the backup keeps the app's own sign-in). Continuing a
   Claude Code session on another account copies its transcript into that account's profile folder; the original is left
   as it is.
-- **Few endpoints.** Quota requests go only to the Anthropic, Cursor, GitHub Copilot and (for isolated Antigravity
-  profiles) `cloudcode-pa.googleapis.com` usage endpoints, with TLS verification on (and the renewals above go through
-  Claude Code and `agy`). Every five minutes the app reads the status pages of Claude, OpenAI, Cursor and GitHub (public
-  JSON, no sign-in sent); Settings → General turns this off. Codex and the active Antigravity sign-in (`agy --hub`) are
-  read locally. Once a day the app asks GitHub for its latest release (Settings → General
+- **Few endpoints.** Quota requests go only to the Anthropic, Cursor and GitHub Copilot usage endpoints, with TLS
+  verification on; Antigravity quota is read by `agy` itself, and its plan name from `cloudcode-pa.googleapis.com` (the
+  renewals above go through Claude Code and `agy`). Every five minutes the app reads the status pages of Claude, OpenAI, Cursor and GitHub (public
+  JSON, no sign-in sent); Settings → General turns this off. Codex is read locally. Once a day the app asks GitHub for its latest release (Settings → General
   turns this off). An installed Windows copy then downloads a new version itself, only from this repository's
   releases, checks it against the release's SHA-512 checksums (and, for a signed release, its publisher), and installs
   it only when you click **Restart to update**.
@@ -229,7 +233,8 @@ fallback target: the app starts nothing in it.
   and, if the file was ever damaged, `settings.json.damaged-<time>`. Next to them, `history.json` keeps a week of quota
   percentages for the chart and the forecast (numbers only), `token-usage.json` the token counts read from Claude Code's and Codex's own logs (numbers, model names and the log
   files' paths; never the conversations), `measurements.json` each account's last good reading (its
-  limits, percentages, reset times and plan, shown as stale after a restart until a fresh read), and `continuity.json`
+  limits, percentages, reset times and plan, for Antigravity the model ids the account may use (`agy models`, listed
+  daily and again when its plan changes), and when the app reads it again, shown as stale after a restart until a fresh read), and `continuity.json`
   the handover history: project folders, tool and account ids, session ids and outcomes, never conversation text,
   tokens or e-mails. Settings can include account email labels and local paths. The local
   `settings.json.lock.sqlite` coordinates writes from the desktop app and CLI. A save cut short by a crash or power cut

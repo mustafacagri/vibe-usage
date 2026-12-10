@@ -14,6 +14,9 @@ export const MEASUREMENTS_FILE = 'measurements.json';
 const KEPT_READING_MAX_AGE_MS = 7 * DURATION_MS.DAY;
 const MAX_WINDOWS = 50;
 
+// A model id as agy lists it: `gemini-4-neon-high`, `claude-opus-5-5-low`.
+export const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,79}$/;
+
 export interface SavedMeasurement {
   // The profile the reading was for: a changed folder is another account.
   configDir: string | null;
@@ -21,12 +24,25 @@ export interface SavedMeasurement {
   sourceKey?: string;
   accountKey?: string;
   fetchedAt: string;
+  // When the app reads the account again (read-schedule.ts): until then this reading is its
+  // latest word, even when it is older than the refresh interval. Written for other readers of
+  // the file; the app itself works it out again.
+  nextReadAt?: string;
   plan?: string;
+  // The model ids the account may use, where the tool lists them: a plan offers some only.
+  models?: string[];
   windows: QuotaWindow[];
 }
 
 // A message key from the file counts only when it is one the app knows.
 const isKnownKey = (value: unknown): value is MessageKey => typeof value === 'string' && hasKey(value);
+
+// A saved model list counts only when every entry is a model id.
+function savedModels(value: unknown): { models?: string[] } {
+  if (!Array.isArray(value)) return {};
+  const models = value.filter((m): m is string => typeof m === 'string' && MODEL_ID.test(m));
+  return models.length && models.length === value.length ? { models } : {};
+}
 
 function savedWindow(value: unknown): QuotaWindow | null {
   if (!isObject(value) || typeof value.id !== 'string') return null;
@@ -72,6 +88,7 @@ export async function loadMeasurements(file: string, now = Date.now()): Promise<
       ...(typeof entry.accountKey === 'string' && /^[a-f0-9]{64}$/.test(entry.accountKey) ? { accountKey: entry.accountKey } : {}),
       fetchedAt: new Date(at).toISOString(),
       ...(typeof entry.plan === 'string' ? { plan: entry.plan } : {}),
+      ...savedModels(entry.models),
       windows
     });
   }
@@ -79,7 +96,7 @@ export async function loadMeasurements(file: string, now = Date.now()): Promise<
 }
 
 // The reading worth keeping from an account: a good one, without what was carried over.
-export function measurementOf(account: MeasuredAccount): SavedMeasurement | null {
+export function measurementOf(account: MeasuredAccount, holdsMs?: number): SavedMeasurement | null {
   const windows = account.windows.filter(w => !w.stale).map(({ exhaustsAt: _forecast, ...window }) => window);
   if (account.status !== 'ok' || !account.fetchedAt || !windows.length || (account.providerId === 'codex' && !account.accountKey))
     return null;
@@ -88,7 +105,9 @@ export function measurementOf(account: MeasuredAccount): SavedMeasurement | null
     sourceKey: accountSourceKey(account),
     ...(account.accountKey ? { accountKey: account.accountKey } : {}),
     fetchedAt: account.fetchedAt,
+    ...(holdsMs === undefined ? {} : { nextReadAt: new Date(Date.parse(account.fetchedAt) + holdsMs).toISOString() }),
     ...(account.plan ? { plan: account.plan } : {}),
+    ...(account.models ? { models: account.models } : {}),
     windows
   };
 }

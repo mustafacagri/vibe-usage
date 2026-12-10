@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { ProviderError } from '../src/core/errors.ts';
 import { createService, SIGN_IN_WINDOW_MS, type Service } from '../src/core/service.ts';
 import { defaultSettings, saveSettings, transactSettings } from '../src/core/settings.ts';
 import { isAccountEligible } from '../src/core/selection.ts';
-import { antigravityAccountId, createAntigravityProvider, type LanguageServer } from '../src/providers/antigravity.ts';
 import { createClaudeProvider } from '../src/providers/claude.ts';
 import type { Clock } from '../src/providers/common.ts';
 import type { DiscoveredAccount, FetchResult, ProviderAdapter, RefreshContext } from '../src/providers/types.ts';
@@ -420,40 +420,103 @@ test('dismissed accounts stay dismissed across restarts', async t => {
   assert.deepEqual(ids(restarted), ['claude:acc1']);
 });
 
-test('e-mail addresses with plus signs and long addresses are accepted', async t => {
-  const plusEmail = 'user+tag@domain.com';
-  const longEmail =
-    'extremely.long.corporate.work.user.email.address.that.exceeds.sixty.seven.characters@very.long.subdomain.enterprise.company.com';
-  const emails: Record<number, string> = { 701: plusEmail, 702: longEmail };
-  const servers: LanguageServer[] = [
-    { pid: 701, csrfToken: 'tok1', ports: [7101] },
-    { pid: 702, csrfToken: 'tok2', ports: [7102] }
-  ];
-  const provider = createAntigravityProvider({
-    platform: 'darwin',
-    discoverAntigravityServers: () => Promise.resolve(servers),
-    requestLocalJson: target => Promise.resolve({ userStatus: { email: emails[target.pid] } })
+test('an Antigravity account once read through the app takes over the folder signed in with its e-mail', async t => {
+  const folder = path.join(os.tmpdir(), 'vibe-adopt', '.antigravity-3');
+  const otherFolder = path.join(os.tmpdir(), 'vibe-adopt', '.antigravity-2');
+  const appRead = (id: string, email: string, primary: boolean) => ({
+    id,
+    providerId: 'antigravity',
+    label: email === 'Main@Example.com' ? 'MAIN' : 'SECOND',
+    email,
+    origin: 'user',
+    primary,
+    enabled: true
   });
-  const discovery = await provider.discover();
-  assert.ok(!Array.isArray(discovery) && discovery.kind === 'complete');
-  const discovered = discovery.accounts;
-  assert.deepEqual(
-    discovered.map(a => a.id),
-    [antigravityAccountId(plusEmail), antigravityAccountId(longEmail)]
-  );
-  for (const entry of discovered) {
-    assert.match(entry.id, /^antigravity:[0-9a-f]{16}$/);
-    assert.ok((entry.label ?? '').length <= 80);
-  }
-  const { service } = await start(t, { providers: [provider] });
-  assert.deepEqual(
-    service.snapshot().settings.accounts.map(a => a.email),
-    [plusEmail, longEmail]
-  );
+  const { service } = await start(t, {
+    stored: {
+      accounts: [
+        appRead('antigravity:aaaaaaaaaaaaaaaa', 'Main@Example.com', true),
+        appRead('antigravity:bbbbbbbbbbbbbbbb', 'second@example.com', false)
+      ],
+      // The user had hidden the folder while it showed the same person twice.
+      dismissedAccountIds: ['antigravity:profile-333333333333']
+    },
+    providers: [
+      adapter('antigravity', () => [
+        found('antigravity:profile-333333333333', {
+          providerId: 'antigravity',
+          label: 'main@example.com',
+          email: 'main@example.com',
+          configDir: folder
+        }),
+        found('antigravity:profile-222222222222', {
+          providerId: 'antigravity',
+          label: 'other@example.com',
+          email: 'other@example.com',
+          configDir: otherFolder
+        })
+      ])
+    ]
+  });
+  await discoverTimes(service, 2);
+  // The account keeps its id (its history), name and place; the folder is not listed again.
+  assert.deepEqual(ids(service), ['antigravity:aaaaaaaaaaaaaaaa', 'antigravity:bbbbbbbbbbbbbbbb', 'antigravity:profile-222222222222']);
+  const main = settingsAccount(service, 'antigravity:aaaaaaaaaaaaaaaa');
+  assert.deepEqual([main?.label, main?.configDir, main?.configDirExplicit, main?.primary], ['MAIN', folder, true, true]);
+  // No folder signed in as the second account: it stays without one, waiting for a sign-in.
+  assert.equal(settingsAccount(service, 'antigravity:bbbbbbbbbbbbbbbb')?.configDir, undefined);
+});
+
+test('a sign-in started for an Antigravity account without a folder becomes that account', async t => {
+  const folder = path.join(os.tmpdir(), 'vibe-adopt', '.antigravity-4');
+  let signedIn = false;
+  const { service } = await start(t, {
+    stored: {
+      accounts: [
+        {
+          id: 'antigravity:bbbbbbbbbbbbbbbb',
+          providerId: 'antigravity',
+          label: 'SECOND',
+          email: 'second@example.com',
+          origin: 'user',
+          primary: true,
+          enabled: true
+        }
+      ]
+    },
+    providers: [
+      adapter('antigravity', () =>
+        signedIn
+          ? [
+              found('antigravity:profile-444444444444', {
+                providerId: 'antigravity',
+                label: 'second@example.com',
+                email: 'second@example.com',
+                configDir: folder
+              })
+            ]
+          : []
+      )
+    ]
+  });
+  await service.addPendingAccount({
+    id: 'antigravity:profile-444444444444',
+    providerId: 'antigravity',
+    labelKey: 'newAccount',
+    configDir: folder,
+    enabled: true
+  });
+  assert.equal(ids(service).length, 2);
+  signedIn = true;
+  await discoverTimes(service, 1);
+  assert.deepEqual(ids(service), ['antigravity:bbbbbbbbbbbbbbbb'], 'the pending folder entry is folded into the account');
+  assert.equal(settingsAccount(service, 'antigravity:bbbbbbbbbbbbbbbb')?.configDir, folder);
+  await discoverTimes(service, 2);
+  assert.deepEqual(ids(service), ['antigravity:bbbbbbbbbbbbbbbb'], 'a folder an account holds is never listed twice');
 });
 
 test('servers with unreadable identity never delete existing accounts', async t => {
-  const targetId = antigravityAccountId('dev@company.com');
+  const targetId = 'antigravity:0123456789abcdef';
   const { service } = await start(t, {
     stored: {
       intervalSeconds: 60,
@@ -994,32 +1057,123 @@ test('a signed-out secondary account does not degrade a healthy provider to stal
   assert.equal(fourth?.status, 'stale');
 });
 
-test('the active Antigravity login follows the latest reading and is dropped when a read fails', async t => {
-  let outcome: 'active' | 'inactive' | 'failed' = 'active';
+test('the active Antigravity login follows what the app reports, whatever the quota reading', async t => {
+  let appAs = 'me@example.com';
+  let fails = false;
   const { service, settingsPath } = await start(t, {
     providers: [
-      adapter(
-        'antigravity',
-        () => [found('antigravity:profile-1', { providerId: 'antigravity', primary: true })],
-        () =>
-          outcome === 'failed'
-            ? Promise.reject(new ProviderError('local_service_unavailable'))
-            : Promise.resolve({
-                windows: [{ id: 'w', remainingPercent: 50 }],
-                ...(outcome === 'active' ? { activeLogin: true as const } : {})
-              })
-      )
+      {
+        ...adapter(
+          'antigravity',
+          () => [found('antigravity:profile-1', { providerId: 'antigravity', primary: true })],
+          () =>
+            fails
+              ? Promise.reject(new ProviderError('process_failed'))
+              : Promise.resolve({ windows: [{ id: 'w', remainingPercent: 50 }], signedInAs: 'Me@example.com' })
+        ),
+        activeSignIns: () => Promise.resolve(new Set([appAs]))
+      }
     ]
   });
   await service.refresh();
   assert.equal(measured(service, 'antigravity').activeLogin, true);
-  outcome = 'inactive';
+  appAs = 'other@example.com';
   await service.refresh();
   assert.equal(measured(service, 'antigravity').activeLogin, undefined, 'another login took over');
-  outcome = 'active';
+  appAs = 'me@example.com';
+  fails = true;
   await service.refresh();
-  outcome = 'failed';
-  await service.refresh();
-  assert.equal(measured(service, 'antigravity').activeLogin, undefined, 'a failed read cannot verify it');
+  assert.equal(measured(service, 'antigravity').activeLogin, true, 'a failed quota read says nothing about the app');
   assert.equal((await fs.readFile(settingsPath, 'utf8')).includes('activeLogin'), false, 'it is kept in memory only');
+});
+
+test('a background refresh reads only the accounts whose reading no longer holds; a full one reads all', async t => {
+  let now = Date.parse('2026-12-10T12:00:00Z');
+  const reads: string[] = [];
+  const spent = { id: 'g', remainingPercent: 0, resetsAt: new Date(now + 86_400_000).toISOString() };
+  const provider = adapter(
+    'claude',
+    () => [found('claude:a', { configDir: path.resolve('/a'), primary: true }), found('claude:b', { configDir: path.resolve('/b') })],
+    a => {
+      reads.push(a.id);
+      return Promise.resolve({ windows: a.id === 'claude:a' ? [spent] : [window('5h', { remainingPercent: 90 })] });
+    }
+  );
+  const { service } = await start(t, { providers: [provider], clock: () => now });
+  await service.reconcileDiscovery();
+  await service.refresh();
+  assert.deepEqual(reads.sort(), ['claude:a', 'claude:b']);
+  reads.length = 0;
+  now += 5 * 60_000;
+  await service.refresh(undefined, { due: true });
+  assert.deepEqual(reads, ['claude:b'], 'the spent account waits for the hour');
+  assert.equal(measured(service, 'claude', 0).status, 'ok', 'and keeps its reading');
+  reads.length = 0;
+  await service.refresh();
+  assert.deepEqual(reads.sort(), ['claude:a', 'claude:b'], 'a refresh the user asks for reads every account');
+});
+
+test('the account the tool app runs with is asked on every refresh, also one that reads no account', async t => {
+  let now = Date.parse('2026-12-10T12:00:00Z');
+  let appAs = 'a@example.com';
+  let reads = 0;
+  const spent = { id: 'g', remainingPercent: 0, resetsAt: new Date(now + 86_400_000).toISOString() };
+  const provider: ProviderAdapter = {
+    ...adapter(
+      'claude',
+      () => [found('claude:a', { configDir: path.resolve('/a'), primary: true }), found('claude:b', { configDir: path.resolve('/b') })],
+      a => {
+        reads++;
+        return Promise.resolve({ windows: [spent], signedInAs: a.id === 'claude:a' ? 'A@example.com' : 'b@example.com' });
+      }
+    ),
+    activeSignIns: () => Promise.resolve(new Set([appAs]))
+  };
+  const { service } = await start(t, { providers: [provider], clock: () => now });
+  await service.reconcileDiscovery();
+  await service.refresh();
+  assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [true, undefined]);
+  appAs = 'b@example.com';
+  reads = 0;
+  now += 5 * 60_000;
+  await service.refresh(undefined, { due: true });
+  assert.equal(reads, 0, 'both are spent: nothing is read');
+  assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [undefined, true]);
+  // Between refreshes, the app alone is asked: a change is reported, no account is read.
+  assert.equal(await service.checkActiveSignIns(), false, 'unchanged');
+  appAs = 'a@example.com';
+  assert.equal(await service.checkActiveSignIns(), true);
+  assert.equal(reads, 0);
+  assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [true, undefined]);
+});
+
+test('a read interval set back to automatic takes effect at once', async t => {
+  let now = Date.parse('2026-12-10T12:00:00Z');
+  let reads = 0;
+  const { service } = await start(t, {
+    providers: [
+      adapter(
+        'claude',
+        () => [found('claude:a', { configDir: path.resolve('/a'), primary: true })],
+        () => {
+          reads++;
+          return healthy();
+        }
+      )
+    ],
+    clock: () => now
+  });
+  await service.reconcileDiscovery();
+  const withWait = (minutes?: number): Account[] =>
+    service.snapshot().settings.accounts.map(({ readEveryMinutes: _old, ...a }) => (minutes ? { ...a, readEveryMinutes: minutes } : a));
+  await service.updateSettings({ accounts: withWait(1440) });
+  await service.refresh();
+  reads = 0;
+  now += 10 * 60_000;
+  await service.refresh(undefined, { due: true });
+  assert.equal(reads, 0, 'read once a day');
+  await service.updateSettings({ accounts: withWait() });
+  assert.equal(measured(service, 'claude').readEveryMinutes, undefined);
+  await service.refresh(undefined, { due: true });
+  assert.equal(reads, 1, 'automatic again: the two-minute interval');
 });

@@ -12,6 +12,7 @@ import {
   PROVIDER_IDS,
   providerById,
   PROVIDERS,
+  ACCOUNT_READ_MINUTES,
   REFRESH_INTERVAL_SECONDS,
   type AddableProviderId,
   type Provider,
@@ -444,6 +445,20 @@ async function action(task: () => Promise<unknown>): Promise<void> {
 const onClick = (button: HTMLElement, task: () => Promise<unknown>): void => {
   button.addEventListener('click', () => void action(task));
 };
+// A button that starts something outside the window stays disabled until its task is done: a
+// sign-in or launch can take seconds to show, and a second click would start it again (a second
+// sign-in folder, a second terminal). Not for one whose newer click replaces the last (a preview).
+const onStart = (button: HTMLElement, task: () => Promise<unknown>): void => {
+  button.addEventListener('click', () => {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    if (button instanceof HTMLButtonElement) button.disabled = true;
+    void action(task).finally(() => {
+      button.removeAttribute('aria-busy');
+      if (button instanceof HTMLButtonElement) button.disabled = false;
+    });
+  });
+};
 const onChange = (control: HTMLElement, task: () => Promise<unknown>): void => {
   control.addEventListener('change', () => void action(task));
 };
@@ -515,7 +530,11 @@ function spendingDetails(rows: readonly HTMLElement[]): HTMLElement {
 function quotaCell(window: QuotaWindow, fullWidth: boolean, label?: string, account?: MeasuredAccount): HTMLElement {
   const view = describeWindow(window, { ...format(), ...(account ? { account } : {}) });
   const low = isLowQuota(view.percent, current().settings.lowQuotaPercent);
-  const cell = element('div', ['quota', low ? 'low' : '', fullWidth ? 'span-full' : ''].filter(Boolean).join(' '));
+  const inUse = account?.providerId === 'antigravity' && account.activeLogin === true;
+  const cell = element('div', ['quota', low ? 'low' : '', fullWidth ? 'span-full' : '', inUse ? 'in-use' : ''].filter(Boolean).join(' '));
+  // The account Antigravity itself runs with now is told apart by its frame; the words are for
+  // pointers and screen readers.
+  if (inUse) cell.title = t('activeLoginBadge');
   cell.append(quotaLine(label ?? view.label, view.value));
   if (view.percent !== null) cell.append(quotaBar(view.percent, view.label));
   // The countdown comes first so truncation never hides it; the full text is the tooltip.
@@ -574,13 +593,23 @@ async function openSignIn(provider: Provider, account?: Account): Promise<void> 
   toast(t('signInOpened', { tool: provider.name }));
 }
 
+// An Antigravity account without a folder signs in into a new one. While that sign-in is open
+// its button would only open it again, so the card says it is open instead.
+const signInWaiting = (provider: Provider, account: MeasuredAccount): boolean =>
+  provider.id === 'antigravity' &&
+  !account.configDir &&
+  current().settings.accounts.some(
+    a => a.providerId === 'antigravity' && a.origin === 'pending' && a.enabled && (a.signInUntil ?? 0) > Date.now()
+  );
+const waitingNote = (provider: Provider): HTMLElement => element('div', 'empty', t('signInOpened', { tool: provider.name }));
+
 function signInButton(
   provider: Provider,
   account?: MeasuredAccount,
   label = t('loginProviderBtn', { name: provider.name })
 ): HTMLButtonElement {
   const button = element('button', 'launch-button', account?.status === 'app_closed' ? t('launchAppBtn') : label);
-  onClick(button, () => openSignIn(provider, account));
+  onStart(button, () => openSignIn(provider, account));
   return button;
 }
 
@@ -588,7 +617,7 @@ function signInButton(
 // where it was looked for, or what to allow.
 function checkInstallButton(): HTMLButtonElement {
   const button = element('button', 'launch-button', t('checkInstallBtn'));
-  onClick(button, () => {
+  onStart(button, () => {
     ui.diagnosticsButton.click();
     return Promise.resolve();
   });
@@ -603,7 +632,7 @@ function launchButton(
 ): HTMLButtonElement {
   const button = element('button', 'launch-button', label);
   button.title = `${t('launchClaudeBtn')}\n${accountName(account)}`;
-  onClick(button, async () => {
+  onStart(button, async () => {
     const result = await vibe.launchClaude(account.id);
     if (result.status === 'launched') toast(t('launchedTerminal', { tool: provider.name }));
   });
@@ -612,8 +641,11 @@ function launchButton(
 
 const canLaunch = (provider: Provider, account: MeasuredAccount): boolean =>
   provider.id === 'claude' && Boolean(account.configDir) && account.status === 'ok';
+// Switching rewrites the device login in the OS credential store (Windows Credential Manager,
+// the macOS Keychain, the Linux Secret Service).
 const canSwitchAntigravity = (provider: Provider, account: MeasuredAccount): boolean =>
   provider.id === 'antigravity' &&
+  (vibe.platform === 'win32' || vibe.platform === 'darwin' || vibe.platform === 'linux') &&
   Boolean(account.configDir) &&
   !account.activeLogin &&
   !needsSignIn(account) &&
@@ -626,7 +658,7 @@ const pickerName = (account: Account): string => `${account.primary ? '★ ' : '
 function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
   const name = accountName(account);
   const button = element('button', 'launch-button', t('switchAccountBtn', { name }));
-  onClick(button, async () => {
+  onStart(button, async () => {
     const result = await vibe.switchAntigravityAccount(account.id);
     if (result.status === 'switched') toast(t('antigravitySwitched', { name }));
   });
@@ -635,7 +667,7 @@ function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
 
 function restoreAntigravityButton(className = 'secondary-button gap-top-sm'): HTMLButtonElement {
   const button = element('button', className, t('restoreAntigravityBtn'));
-  onClick(button, async () => {
+  onStart(button, async () => {
     const result = await vibe.restoreAntigravityAccount();
     if (result.status === 'restored') toast(t('antigravityRestored'));
   });
@@ -688,7 +720,7 @@ function resetControls(account: MeasuredAccount, accounts: readonly MeasuredAcco
   const key = account.accountKey;
   if (!key) return [count];
   const button = element('button', 'secondary-button', t('codexUseReset'));
-  onClick(button, async () => {
+  onStart(button, async () => {
     button.disabled = true;
     try {
       const outcome = await vibe.resetCodexQuota(account.id, key);
@@ -718,11 +750,17 @@ function accountBody(provider: Provider, shown: MeasuredAccount, accounts: reado
   if (message) nodes.push(element('div', 'empty', message));
   nodes.push(...resetControls(shown));
   if (canLaunch(provider, shown)) nodes.push(launchButton(provider, shown));
-  if (isActiveAntigravity(provider, shown)) nodes.push(element('div', 'empty', t('activeLoginBadge')));
   if (canSwitchAntigravity(provider, shown)) nodes.push(switchAntigravityButton(shown));
-  if (needsSignIn(shown)) nodes.push(signInButton(provider, shown));
+  if (needsSignIn(shown)) nodes.push(signInWaiting(provider, shown) ? waitingNote(provider) : signInButton(provider, shown));
   else if (toolCannotStart(shown)) nodes.push(checkInstallButton());
   return nodes;
+}
+
+// Why an account has no cell for a limit the others have: a good reading that lists its limits
+// without this one says the plan has none (a free Antigravity plan has no 5-hour limit).
+function missingNote(account: MeasuredAccount): string {
+  if (account.plan === 'free' && account.status === 'no_limits_reported') return 'FREE';
+  return account.status === 'ok' && account.windows.length ? t('notInPlan') : t('noData');
 }
 
 // One limit across accounts: its name, then a column per account.
@@ -734,9 +772,7 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
       const window = shownWindows(account).find(w => w.id === sample.id);
       if (window) return quotaCell(window, false, pickerName(account), account);
       const cell = element('div', 'quota missing');
-      cell.append(
-        quotaLine(pickerName(account), account.plan === 'free' && account.status === 'no_limits_reported' ? 'FREE' : t('noData'))
-      );
+      cell.append(quotaLine(pickerName(account), missingNote(account)));
       return cell;
     })
   );
@@ -748,7 +784,15 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
 function compareActions(provider: Provider, account: MeasuredAccount, accounts: readonly MeasuredAccount[]): HTMLElement {
   const column = element('div', 'compare-action');
   const name = accountName(account);
-  if (account.plan) column.append(element('div', 'account-pill', `${pickerName(account)} · ${account.plan.toUpperCase()}`));
+  if (account.plan) {
+    const pill = element('div', 'account-pill', `${pickerName(account)} · ${account.plan.toUpperCase()}`);
+    if (isActiveAntigravity(provider, account)) {
+      pill.classList.add('in-use');
+      pill.title = t('activeLoginBadge');
+      pill.setAttribute('aria-label', `${pill.textContent} · ${t('activeLoginBadge')}`);
+    }
+    column.append(pill);
+  }
   if (provider.id === 'codex' && account.signedInAs && name !== account.signedInAs)
     column.append(element('div', 'empty', account.signedInAs));
   if (
@@ -767,9 +811,11 @@ function compareActions(provider: Provider, account: MeasuredAccount, accounts: 
     const launch = launchButton(provider, account, t('launchAccountBtn', { name }));
     column.append(launch);
   }
-  if (isActiveAntigravity(provider, account)) column.append(element('div', 'empty', t('activeLoginBadge')));
   if (canSwitchAntigravity(provider, account)) column.append(switchAntigravityButton(account));
-  if (needsSignIn(account)) column.append(signInButton(provider, account, t('signInAccountBtn', { name })));
+  if (needsSignIn(account))
+    column.append(
+      signInWaiting(provider, account) ? waitingNote(provider) : signInButton(provider, account, t('signInAccountBtn', { name }))
+    );
   else if (toolCannotStart(account)) column.append(checkInstallButton());
   return column;
 }
@@ -1152,7 +1198,7 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
       .filter(Boolean)
       .join(' · ');
     if (actionable) {
-      onClick(cell, async () => {
+      onStart(cell, async () => {
         if (note === 'notFound' || note === 'blocked') ui.diagnosticsButton.click();
         else await openSignIn(provider, line.account);
       });
@@ -1795,14 +1841,45 @@ function accountRow(provider: Provider, account: Account): HTMLElement {
   // The caption says where the name shows; the field alone does not.
   const inputWrap = element('label', 'field account-item-input-wrap');
   inputWrap.append(element('span', '', t('accountLabelTitle')), input);
-  item.append(top, inputWrap);
+  item.append(top, inputWrap, readEverySelect(provider, account));
   return item;
+}
+
+// How often the background refresh reads the account. A refresh the user asks for, and the app's
+// start, read it anyway; a reset it reported reads it when it comes.
+function readEverySelect(provider: Provider, account: Account): HTMLElement {
+  const select = element('select');
+  select.setAttribute('aria-label', `${provider.name} · ${t('accountReadTitle')}`);
+  fillSelect(
+    select,
+    [
+      ['', t('accountReadAuto')],
+      ...ACCOUNT_READ_MINUTES.map(
+        m =>
+          [String(m), new Intl.DurationFormat(language, { style: 'long' }).format({ hours: Math.floor(m / 60), minutes: m % 60 })] as const
+      )
+    ],
+    account.readEveryMinutes ? String(account.readEveryMinutes) : ''
+  );
+  onChange(select, async () => {
+    const minutes = Number(select.value);
+    await saveSettings({
+      accounts: current().settings.accounts.map(a => {
+        if (a.id !== account.id) return a;
+        const { readEveryMinutes: _old, ...rest } = a;
+        return minutes ? { ...rest, readEveryMinutes: minutes } : rest;
+      })
+    });
+  });
+  const wrap = element('label', 'field account-item-input-wrap');
+  wrap.append(element('span', '', t('accountReadTitle')), select);
+  return wrap;
 }
 
 function addAccountButton(providerId: AddableProviderId): HTMLButtonElement {
   const tool = providerById(providerId).name;
   const button = element('button', 'secondary-button gap-top-sm', t('addAccountBtn', { tool }));
-  onClick(button, async () => {
+  onStart(button, async () => {
     render(await vibe.addAccount(providerId));
     showSettingsMessage(t('signInOpened', { tool }));
     await renderSettings();
@@ -2265,7 +2342,7 @@ onClick(ui.smartButton, () => {
 ui.smartCancel.addEventListener('click', () => {
   ui.smartDialog.close();
 });
-onClick(ui.smartConfirm, async () => {
+onStart(ui.smartConfirm, async () => {
   ui.smartDialog.close();
   const result = await vibe.smartLaunch();
   if (result.status === 'launched')

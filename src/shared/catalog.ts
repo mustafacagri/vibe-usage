@@ -98,6 +98,10 @@ export const LOW_QUOTA_PERCENT = 20;
 // outside the offered ones (from an imported file) is offered too.
 export const LOW_QUOTA_RANGE = { min: 1, max: 99, choices: [5, 10, 15, 20, 25, 30, 40, 50] } as const;
 export const REFRESH_INTERVAL_SECONDS = { min: 30, max: 900, default: 120, choices: [60, 120, 300, 600] } as const;
+// How often an account may be read, in minutes, when the user picks it for that account; without
+// a pick it follows the refresh interval, and once its limit is spent until a known time, the hour.
+export const ACCOUNT_READ_MINUTES = [5, 15, 30, 60, 120, 720, 1440] as const;
+export const SPENT_READ_MINUTES = 60;
 
 export const MINUTES = { HOUR: 60, DAY: 1440, FIVE_HOURS: 300, WEEK: 10080 } as const;
 // The same units in milliseconds, for times and ages.

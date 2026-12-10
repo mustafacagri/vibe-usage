@@ -422,6 +422,21 @@ main {
   color: var(--text-muted);
 }
 
+/* The Antigravity account the app itself runs with now: framed in the tool's color. */
+.quota.in-use {
+  border-color: color-mix(in srgb, var(--accent-antigravity) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-antigravity) 7%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent-antigravity);
+}
+
+.account-pill.in-use {
+  color: var(--accent-antigravity);
+}
+
+.account-pill.in-use::before {
+  content: '● ';
+}
+
 /* Quota Multi-Column Grid */
 .quota-grid {
   display: grid;

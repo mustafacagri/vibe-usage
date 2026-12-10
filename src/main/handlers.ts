@@ -3,7 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { restoreAntigravityBackup, switchAntigravityAccount, type AntigravitySwitchResult } from '../core/antigravity-switch.ts';
+import {
+  restoreAntigravityBackup,
+  runsWithListedAccount,
+  switchAntigravityAccount,
+  type AntigravitySwitchResult
+} from '../core/antigravity-switch.ts';
 import type { Continuity } from '../core/continuity.ts';
 import type { Installer } from '../core/updater.ts';
 import { collectDiagnostics, renderDiagnosticsReport, type ToolProbe } from '../core/diagnostics.ts';
@@ -36,6 +41,7 @@ import type { Account, Settings, Snapshot } from '../shared/types.ts';
 import { optionalProvider, optionalString, options, requiredBoolean, requiredNumber, requiredString } from './ipc-policy.ts';
 
 // Give a just-opened sign-in flow time to write credentials before re-reading quota.
+export const SWITCH_FOLLOW_UP_MS = [3000, 10_000, 20_000, 40_000, 80_000] as const;
 export const SIGN_IN_REFRESH_DELAY_MS = 3000;
 // Far above any real settings document: a larger file is not one.
 const MAX_IMPORT_BYTES = 1024 * 1024;
@@ -115,7 +121,7 @@ export interface MainContext {
   copyText(text: string): Promise<void>;
   // Manual Antigravity active-login switching and backup restore (injectable for tests).
   antigravitySwitch?: {
-    switchAccount: (account: Account) => Promise<AntigravitySwitchResult>;
+    switchAccount: (account: Account, keepBackup: boolean) => Promise<AntigravitySwitchResult>;
     restoreBackup: () => Promise<AntigravitySwitchResult>;
     refreshBackup?: () => Promise<void>;
   };
@@ -130,7 +136,7 @@ export function createHandlers(context: MainContext): Handlers {
   const settings = (): Settings => service.snapshot().settings;
   const launchContext = { dataDir, homeDir, platform, spawnProcess };
   const agySwitch = context.antigravitySwitch ?? {
-    switchAccount: account => switchAntigravityAccount(account, { platform }),
+    switchAccount: (account, keepBackup) => switchAntigravityAccount(account, { platform, keepBackup }),
     restoreBackup: () => restoreAntigravityBackup({ platform })
   };
 
@@ -183,13 +189,19 @@ export function createHandlers(context: MainContext): Handlers {
     const { id } = account;
     await service.signInOpened(id);
     const watchDir = canAddAccount(providerId) ? PROFILES[providerId].watchDir(account.configDir) : account.configDir;
+    // Discovery runs first: a finished sign-in may belong to an account already listed (the same
+    // e-mail), which takes the folder over at once instead of at the next periodic look.
     const stop = context.watchFolder(watchDir, () => {
-      context.refresh(providerId, { fresh: true }).then(
-        snapshot => {
-          if (isSignedIn(snapshot, id)) stop();
-        },
-        () => undefined
-      );
+      service
+        .reconcileDiscovery()
+        // Only the accounts without a good reading: the one signing in, not all its neighbours.
+        .then(() => context.refresh(providerId, { due: true }))
+        .then(
+          snapshot => {
+            if (isSignedIn(snapshot, id) || !snapshot.settings.accounts.some(a => a.id === id)) stop();
+          },
+          () => undefined
+        );
     });
     context.setTimeout(() => {
       stop();
@@ -254,6 +266,38 @@ export function createHandlers(context: MainContext): Handlers {
     const account = settings().accounts.find(a => a.id === accountId && a.providerId === providerId && a.enabled);
     if (!account) throw new AppError('account_not_found');
     return account;
+  }
+
+  // The tool keeps one sign-in per folder, so a new account gets a new folder. It is named
+  // "New account" until the sign-in finishes; then its e-mail names it. It stays pending until
+  // then, and goes again if its sign-in closes without one.
+  async function addProfileAccount(providerId: ProviderId): Promise<void> {
+    if (!canAddAccount(providerId)) throw new AppError('invalid_provider');
+    const used = new Set(settings().accounts.flatMap(a => (a.configDir ? [pathKey(a.configDir)] : [])));
+    // A folder that cannot be inspected is not free: it may hold a sign-in.
+    const isFree = async (dir: string): Promise<boolean> =>
+      !used.has(pathKey(dir)) && !(await PROFILES[providerId].isSignedIn(dir).catch(() => true));
+    const {
+      label: _folderName,
+      primary: _primary,
+      ...profile
+    } = PROFILES[providerId].account(await PROFILES[providerId].createFolder(homeDir, isFree), homeDir);
+    await service.addPendingAccount({ ...profile, labelKey: 'newAccount' });
+    // A sign-in that could not even be opened (the tool is missing) leaves nothing to wait for.
+    await signIn(providerId, enabledAccount(providerId, profile.id)).catch(async (error: unknown) => {
+      await service.withdrawPendingAccount(profile.id);
+      context.publish();
+      throw error;
+    });
+  }
+
+  // A switch restarts the app's services, which take a while to come back with the new sign-in;
+  // which account it runs with is asked again as they do. Asking reads no quota.
+  function followSwitch(): void {
+    for (const ms of SWITCH_FOLLOW_UP_MS)
+      context.setTimeout(() => {
+        context.refresh('antigravity', { due: true }).catch(() => undefined);
+      }, ms);
   }
 
   const resetBusy = new Set<string>();
@@ -347,29 +391,26 @@ export function createHandlers(context: MainContext): Handlers {
     },
     async signIn(providerId, accountId) {
       if (!isProviderId(providerId)) throw new AppError('invalid_provider');
-      await signIn(providerId, accountId === undefined ? undefined : enabledAccount(providerId, accountId));
-    },
-    // The tool keeps one sign-in per folder, so a new account gets a new folder. It is named
-    // "New account" until the sign-in finishes; then its e-mail names it. It stays pending until
-    // then, and goes again if its sign-in closes without one.
-    async addAccount(providerId) {
-      if (!isProviderId(providerId) || !canAddAccount(providerId)) throw new AppError('invalid_provider');
-      const used = new Set(settings().accounts.flatMap(a => (a.configDir ? [pathKey(a.configDir)] : [])));
-      // A folder that cannot be inspected is not free: it may hold a sign-in.
-      const isFree = async (dir: string): Promise<boolean> =>
-        !used.has(pathKey(dir)) && !(await PROFILES[providerId].isSignedIn(dir).catch(() => true));
-      const {
-        label: _folderName,
-        primary: _primary,
-        ...profile
-      } = PROFILES[providerId].account(await PROFILES[providerId].createFolder(homeDir, isFree), homeDir);
-      await service.addPendingAccount({ ...profile, labelKey: 'newAccount' });
-      // A sign-in that could not even be opened (the tool is missing) leaves nothing to wait for.
-      await signIn(providerId, enabledAccount(providerId, profile.id)).catch(async (error: unknown) => {
-        await service.withdrawPendingAccount(profile.id);
+      const account = accountId === undefined ? undefined : enabledAccount(providerId, accountId);
+      // An Antigravity account read only through the app has no sign-in of its own: it signs in
+      // into a new folder, which becomes its own once the same e-mail is found there.
+      if (providerId === 'antigravity' && account && !account.configDir) {
+        // A sign-in already waiting is opened again, not doubled with a second folder.
+        const waiting = settings().accounts.find(
+          a => a.providerId === 'antigravity' && a.origin === 'pending' && a.enabled && a.configDir && (a.signInUntil ?? 0) > Date.now()
+        );
+        if (waiting) {
+          await service.signInOpened(waiting.id);
+          await signIn(providerId, waiting);
+        } else await addProfileAccount(providerId);
         context.publish();
-        throw error;
-      });
+        return;
+      }
+      await signIn(providerId, account);
+    },
+    async addAccount(providerId) {
+      if (!isProviderId(providerId)) throw new AppError('invalid_provider');
+      await addProfileAccount(providerId);
       return context.publish();
     },
     async switchAntigravityAccount(accountId) {
@@ -383,16 +424,20 @@ export function createHandlers(context: MainContext): Handlers {
         ?.accounts.find(a => a.id === account.id);
       if (live?.activeLogin) return { status: 'already_active' };
       if (!(await context.confirm('switchAntigravityConfirm', 'switchAntigravityBtn'))) return { status: 'canceled' };
-      const result = await agySwitch.switchAccount(account);
+      const result = await agySwitch.switchAccount(account, runsWithListedAccount(service.snapshot()));
       await agySwitch.refreshBackup?.();
-      await context.refresh('antigravity', { fresh: true }).catch(() => undefined);
+      // The keyring holds this account now: a second click on it, or one on the account just left,
+      // must not act on the app's old sign-in while its services come back.
+      service.markSwitched(account.id);
+      context.publish();
+      followSwitch();
       return { status: 'switched', hubRestarted: result.hubRestarted };
     },
     async restoreAntigravityAccount() {
       if (!(await context.confirm('restoreAntigravityConfirm', 'restoreAntigravityBtn'))) return { status: 'canceled' };
       const result = await agySwitch.restoreBackup();
       await agySwitch.refreshBackup?.();
-      await context.refresh('antigravity', { fresh: true }).catch(() => undefined);
+      followSwitch();
       return { status: 'restored', hubRestarted: result.hubRestarted };
     },
     async launchClaude(accountId) {

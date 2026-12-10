@@ -20,6 +20,7 @@ import {
   PROVIDER_IDS,
   WORK_PROVIDER_IDS,
   providerById,
+  ACCOUNT_READ_MINUTES,
   REFRESH_INTERVAL_SECONDS,
   type ProviderId
 } from '../shared/catalog.ts';
@@ -80,6 +81,7 @@ const ACCOUNT_KEYS = [
   'configDirExplicit',
   'origin',
   'signInUntil',
+  'readEveryMinutes',
   'email'
 ];
 const WINDOW_KEYS = ['x', 'y', 'width', 'height'];
@@ -137,7 +139,7 @@ const isOptionalBoolean = (value: unknown): value is boolean | undefined => valu
 
 function validateAccount(input: unknown, ids: Set<string>, primaries: Set<ProviderId>): Account {
   assertShape(input, ACCOUNT_KEYS, 'unknown_account_setting');
-  const { id, providerId, labelKey, configDir, configDirExplicit, origin, signInUntil, email, primary, enabled } = input;
+  const { id, providerId, labelKey, configDir, configDirExplicit, origin, signInUntil, email, readEveryMinutes, primary, enabled } = input;
   check(typeof id === 'string' && ACCOUNT_ID_PATTERN.test(id) && !ids.has(id) && isProviderId(providerId), 'invalid_account');
   ids.add(id);
   const label = typeof input.label === 'string' ? input.label.slice(0, MAX_LABEL_LENGTH).trim() : '';
@@ -152,6 +154,7 @@ function validateAccount(input: unknown, ids: Set<string>, primaries: Set<Provid
     email === undefined || (typeof email === 'string' && email.length <= MAX_EMAIL_LENGTH && !hasControlChars(email)),
     'invalid_account_flags'
   );
+  check(readEveryMinutes === undefined || isOneOf(ACCOUNT_READ_MINUTES, readEveryMinutes), 'invalid_account_flags');
   check(!(primary && primaries.has(providerId)), 'duplicate_primary');
   if (primary) primaries.add(providerId);
   return {
@@ -165,6 +168,7 @@ function validateAccount(input: unknown, ids: Set<string>, primaries: Set<Provid
     // Only a pending account waits for a sign-in; without a time, its sign-in is closed.
     ...(origin === 'pending' && typeof signInUntil === 'number' ? { signInUntil } : {}),
     ...(email === undefined ? {} : { email: normalizeEmail(email) }),
+    ...(isOneOf(ACCOUNT_READ_MINUTES, readEveryMinutes) ? { readEveryMinutes } : {}),
     primary,
     enabled
   };

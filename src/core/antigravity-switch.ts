@@ -2,7 +2,7 @@
 //
 // Antigravity keeps one active sign-in per machine in the OS credential store
 // (`gemini:antigravity` in Windows Credential Manager; service `gemini`, account
-// `antigravity` in macOS Keychain). Switching copies a signed-in isolated profile's
+// `antigravity` in macOS Keychain and in the Linux Secret Service). Switching copies a signed-in isolated profile's
 // credential into that slot AFTER backing up the previous value to a separate OS
 // credential-store entry (`vibe-usage:antigravity-backup`), then restarts the local
 // `agy --hub` process. Node.js never reads, logs or prints raw token bytes: the
@@ -11,7 +11,7 @@ import path from 'node:path';
 import { antigravityTokenPath } from '../providers/antigravity.ts';
 import { runProcess as defaultRunProcess, unpackedPath, windowsPowerShell, type RunProcess } from '../providers/common.ts';
 import { isRegularFile } from '../providers/profiles.ts';
-import type { Account } from '../shared/types.ts';
+import type { Account, Snapshot } from '../shared/types.ts';
 import type { Environment } from './environment.ts';
 import { AppError } from './errors.ts';
 import { isObject, parseJson } from './files.ts';
@@ -20,6 +20,8 @@ import { validateConfigDir } from './settings.ts';
 const SWITCH_TIMEOUT_MS = 15_000;
 const WINDOWS_SCRIPT = unpackedPath(path.resolve(import.meta.dirname, '../launchers/antigravity-credential.ps1'));
 const MAC_SCRIPT = unpackedPath(path.resolve(import.meta.dirname, '../launchers/antigravity-credential.sh'));
+const LINUX_SCRIPT = unpackedPath(path.resolve(import.meta.dirname, '../launchers/antigravity-credential-linux.sh'));
+const BASH = '/bin/bash';
 const ZSH = '/bin/zsh';
 
 export const ANTIGRAVITY_KEYRING = {
@@ -38,12 +40,18 @@ export interface AntigravitySwitchOptions {
   isFile?: (file: string) => Promise<boolean>;
 }
 
+// Whether the app runs with one of the listed accounts now. Its sign-in then needs no backup: that
+// account's own switch brings it back, and the backup keeps the app's own sign-in instead.
+export const runsWithListedAccount = (snapshot: Snapshot): boolean =>
+  snapshot.providers.some(p => p.id === 'antigravity' && p.accounts.some(a => a.activeLogin));
+
 export interface AntigravitySwitchResult {
   hubRestarted: boolean;
   backedUp?: boolean;
 }
 
-type HelperAction = 'status' | 'switch' | 'restore';
+// `swap` switches as `switch` does, leaving the backup as it is.
+type HelperAction = 'status' | 'switch' | 'swap' | 'restore';
 
 interface HelperResponse {
   ok: boolean;
@@ -102,8 +110,15 @@ async function runHelper(
     const output = await runProcess(ZSH, args, { timeoutMs: SWITCH_TIMEOUT_MS });
     return parseHelperOutput(output);
   }
+  if (platform === 'linux') {
+    const output = await runProcess(BASH, [LINUX_SCRIPT, action, ...(tokenFile ? [tokenFile] : [])], { timeoutMs: SWITCH_TIMEOUT_MS });
+    return parseHelperOutput(output);
+  }
   throw new AppError('unsupported_platform');
 }
+
+const SUPPORTED_PLATFORMS: readonly NodeJS.Platform[] = ['win32', 'darwin', 'linux'];
+export const canSwitchAntigravityOn = (platform: NodeJS.Platform): boolean => SUPPORTED_PLATFORMS.includes(platform);
 
 function mapHelperError(code: string | undefined): AppError {
   if (code === 'no_backup') return new AppError('antigravity_no_backup');
@@ -115,7 +130,7 @@ function mapHelperError(code: string | undefined): AppError {
 // Whether a previous Antigravity login backup exists in the OS credential store.
 export async function hasAntigravityBackup(options: AntigravitySwitchOptions = {}): Promise<boolean> {
   const platform = options.platform ?? process.platform;
-  if (platform !== 'win32' && platform !== 'darwin') return false;
+  if (!canSwitchAntigravityOn(platform)) return false;
   try {
     const response = await runHelper('status', undefined, options);
     return response.ok && response.hasBackup === true;
@@ -126,7 +141,10 @@ export async function hasAntigravityBackup(options: AntigravitySwitchOptions = {
 
 // Replaces the active OS-keyring Antigravity login with `account`'s isolated profile token,
 // backing up the previous entry first and restarting `agy --hub`.
-export async function switchAntigravityAccount(account: Account, options: AntigravitySwitchOptions = {}): Promise<AntigravitySwitchResult> {
+export async function switchAntigravityAccount(
+  account: Account,
+  options: AntigravitySwitchOptions & { keepBackup?: boolean } = {}
+): Promise<AntigravitySwitchResult> {
   if (account.providerId !== 'antigravity' || !account.configDir) throw new AppError('account_not_found');
   const configDir = validateConfigDir(account.configDir);
   const tokenFile = antigravityTokenPath(configDir);
@@ -134,7 +152,7 @@ export async function switchAntigravityAccount(account: Account, options: Antigr
   if (!(await checkFile(tokenFile))) throw new AppError('auth_missing');
   let response: HelperResponse;
   try {
-    response = await runHelper('switch', tokenFile, options);
+    response = await runHelper(options.keepBackup ? 'swap' : 'switch', tokenFile, options);
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError('antigravity_switch_failed');
