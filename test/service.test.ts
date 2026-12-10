@@ -1093,7 +1093,7 @@ test('a background refresh reads only the accounts whose reading no longer holds
   const spent = { id: 'g', remainingPercent: 0, resetsAt: new Date(now + 86_400_000).toISOString() };
   const provider = adapter(
     'claude',
-    () => [found('claude:a', { configDir: '/a', primary: true }), found('claude:b', { configDir: '/b' })],
+    () => [found('claude:a', { configDir: path.resolve('/a'), primary: true }), found('claude:b', { configDir: path.resolve('/b') })],
     a => {
       reads.push(a.id);
       return Promise.resolve({ windows: a.id === 'claude:a' ? [spent] : [window('5h', { remainingPercent: 90 })] });
@@ -1121,7 +1121,7 @@ test('the account the tool app runs with is asked on every refresh, also one tha
   const provider: ProviderAdapter = {
     ...adapter(
       'claude',
-      () => [found('claude:a', { configDir: '/a', primary: true }), found('claude:b', { configDir: '/b' })],
+      () => [found('claude:a', { configDir: path.resolve('/a'), primary: true }), found('claude:b', { configDir: path.resolve('/b') })],
       a => {
         reads++;
         return Promise.resolve({ windows: [spent], signedInAs: a.id === 'claude:a' ? 'A@example.com' : 'b@example.com' });
@@ -1148,7 +1148,7 @@ test('a read interval set back to automatic takes effect at once', async t => {
     providers: [
       adapter(
         'claude',
-        () => [found('claude:a', { configDir: '/a', primary: true })],
+        () => [found('claude:a', { configDir: path.resolve('/a'), primary: true })],
         () => {
           reads++;
           return healthy();
