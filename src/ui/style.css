@@ -104,7 +104,7 @@ input:focus-visible {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 18px 12px;
+  padding: 16px 20px 12px;
   -webkit-app-region: drag;
   background: rgba(11, 14, 20, 0.85);
   backdrop-filter: blur(16px);
@@ -149,20 +149,18 @@ body:has(dialog[open]) .titlebar {
 
 .window-actions {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
   -webkit-app-region: no-drag;
 }
 
 .window-actions button {
-  font-size: 13px;
-  width: 28px;
-  height: 28px;
-  padding: 0;
+  padding: 7px;
+  line-height: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-secondary);
@@ -191,12 +189,12 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  margin-bottom: 14px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  margin-bottom: 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -243,15 +241,16 @@ main {
 .summary-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .summary-btn {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 4px 9px;
-  border-radius: 6px;
+  line-height: 16px;
+  padding: 7px 12px;
+  border-radius: 8px;
   cursor: pointer;
   border: 1px solid transparent;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -263,29 +262,52 @@ main {
 }
 
 .smart-btn {
-  background: linear-gradient(135deg, rgba(217, 119, 87, 0.2), rgba(16, 163, 127, 0.2));
-  color: #fff;
-  border-color: rgba(217, 119, 87, 0.4);
+  background: rgba(217, 119, 87, 0.12);
+  color: #fbd5c4;
+  border-color: rgba(217, 119, 87, 0.45);
 }
 
 .smart-btn:hover {
-  background: linear-gradient(135deg, rgba(217, 119, 87, 0.35), rgba(16, 163, 127, 0.35));
+  background: rgba(217, 119, 87, 0.22);
   border-color: var(--accent-claude);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(217, 119, 87, 0.25);
+  color: #fff;
 }
 
 .handover-btn {
-  background: rgba(16, 163, 127, 0.12);
-  color: var(--accent-codex);
-  border-color: rgba(16, 163, 127, 0.3);
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+  border-color: rgba(16, 185, 129, 0.45);
 }
 
 .handover-btn:hover {
-  background: rgba(16, 163, 127, 0.25);
+  background: rgba(16, 185, 129, 0.22);
   border-color: var(--accent-codex);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(16, 163, 127, 0.2);
+  color: #fff;
+}
+
+/* A square button holding only an icon, framed like the buttons beside it. */
+.icon-button {
+  flex-shrink: 0;
+  padding: 8px;
+  line-height: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .text-button {
