@@ -28,6 +28,9 @@ import {
   needsSignIn,
   orderWindowsByCadence,
   toolCannotStart,
+  cadenceMinutes,
+  limitGroupKey,
+  pausedBy,
   visibleAccountWindows,
   type CompactLine,
   type CompactNote,
@@ -127,7 +130,8 @@ const STATUS_TEXT: Partial<Record<ProviderStatus, MessageKey>> = {
 };
 const DETAILS_SECTION = 'details';
 // The folded sections of a provider card, by class; an open one stays open across renders.
-const CARD_SECTIONS = { spending: 'spending', history: 'history', tokens: 'tokens' } as const;
+const CARD_SECTIONS = { history: 'history', tokens: 'tokens' } as const;
+type CardSection = (typeof CARD_SECTIONS)[keyof typeof CARD_SECTIONS];
 // What a toast says once a tool started, by how it started.
 // Room below the last row of the compact view.
 const COMPACT_BOTTOM_PADDING = 12;
@@ -497,14 +501,6 @@ async function getModels(): Promise<ModelCatalog> {
 
 // ---------------------------------------------------------------- quota cards
 
-function quotaLine(label: string, value: string): HTMLElement {
-  const line = element('div', 'quota-line');
-  const name = element('span', 'quota-label', label);
-  name.title = label;
-  line.append(name, element('span', 'quota-value', value));
-  return line;
-}
-
 // The bar of what is left, for the eye and for assistive technology.
 function quotaBar(percent: number, label: string): HTMLElement {
   const track = element('div', 'track');
@@ -521,40 +517,82 @@ function quotaBar(percent: number, label: string): HTMLElement {
 
 // The spending limits, folded away under the account's quota.
 function spendingDetails(rows: readonly HTMLElement[]): HTMLElement {
-  const details = element('details', CARD_SECTIONS.spending);
+  const details = element('details', 'spending');
   details.append(element('summary', '', t('spendingDetails')), ...rows);
   return details;
 }
 
-// `label` replaces the window's name, e.g. with the account's when accounts are compared.
-function quotaCell(window: QuotaWindow, fullWidth: boolean, label?: string, account?: MeasuredAccount): HTMLElement {
-  const view = describeWindow(window, { ...format(), ...(account ? { account } : {}) });
+// A limit's name, with its model group when it has one ("Fable · Weekly").
+function limitLabel(window: QuotaWindow): string {
+  const label = describeWindow(window, format()).label;
+  return window.scope ? `${window.scope} · ${label}` : label;
+}
+
+function pausedNote(window: QuotaWindow, account: MeasuredAccount): string | null {
+  const spent = pausedBy(window, account.windows);
+  return spent ? t('pausedUntilReset', { label: describeWindow(spent, format()).label }) : null;
+}
+
+// The place of a limit an account has no number for: why, in a quiet dashed box.
+function gapCell(note: string): HTMLElement {
+  const cell = element('div', 'quota missing');
+  cell.append(element('span', 'quota-note', note));
+  return cell;
+}
+
+// One limit of one account: what is left, when it resets, the bar, and when it runs out at this
+// pace. `label` names the limit when the cell stands alone; compared, the column names the account.
+function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string): HTMLElement {
+  const paused = pausedNote(window, account);
+  if (paused) {
+    const cell = gapCell(paused);
+    if (label) cell.prepend(element('span', 'quota-label', label));
+    return cell;
+  }
+  const view = describeWindow(window, { ...format(), account });
   const low = isLowQuota(view.percent, current().settings.lowQuotaPercent);
-  const inUse = account?.providerId === 'antigravity' && account.activeLogin === true;
-  const cell = element('div', ['quota', low ? 'low' : '', fullWidth ? 'span-full' : '', inUse ? 'in-use' : ''].filter(Boolean).join(' '));
-  // The account Antigravity itself runs with now is told apart by its frame; the words are for
-  // pointers and screen readers.
-  if (inUse) cell.title = t('activeLoginBadge');
-  cell.append(quotaLine(label ?? view.label, view.value));
-  if (view.percent !== null) cell.append(quotaBar(view.percent, view.label));
-  // The countdown comes first so truncation never hides it; the full text is the tooltip.
-  const description = [view.reset, view.detail].filter(Boolean).join(' · ');
-  if (description) {
-    const node = element('div', 'quota-description', description);
-    node.title = [view.detail, view.resetAt].filter(Boolean).join('\n');
+  const inUse = isActiveAntigravity(providerById(account.providerId), account);
+  // An old number stays readable but quieter; how old it is, the card's last line says, and the box's tooltip.
+  const cell = element('div', ['quota', low ? 'low' : '', inUse ? 'in-use' : '', view.freshness ? 'stale' : ''].filter(Boolean).join(' '));
+  if (view.freshness) cell.title = view.freshness;
+  if (label) {
+    const name = element('span', 'quota-label', label);
+    name.title = label;
+    cell.append(name);
+  }
+  const line = element('div', 'quota-line');
+  line.append(element('span', 'quota-value', view.value));
+  // The countdown alone: the date it falls on is the tooltip.
+  const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
+  if (view.reset && resetMs > 0) {
+    const reset = element('span', 'quota-reset', formatDuration(resetMs, language));
+    reset.title = [view.reset, view.resetAt].filter(Boolean).join(' · ');
+    line.append(reset);
+  }
+  cell.append(line);
+  if (view.percent !== null) cell.append(quotaBar(view.percent, label ?? view.label));
+  if (view.note) {
+    const node = element('div', 'quota-description', view.note);
+    node.title = view.note;
     cell.append(node);
   }
   const runsOutInMs = window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
   if (view.percent !== null && runsOutInMs > 0)
-    cell.append(element('div', 'quota-forecast', t('forecastRunsOut', { time: formatDuration(runsOutInMs, language) })));
+    cell.append(element('div', 'quota-forecast', t('forecastOutIn', { time: formatDuration(runsOutInMs, language) })));
   return cell;
 }
 
-function quotaGrid(windows: readonly QuotaWindow[], account: MeasuredAccount): HTMLElement {
-  const grid = element('div', 'quota-grid');
-  grid.append(...windows.map(window => quotaCell(window, windows.length === 1, undefined, account)));
+// Cells side by side, `columns` to a line.
+function limitGrid(cells: readonly HTMLElement[], columns = cells.length): HTMLElement {
+  const grid = element('div', 'limit-grid');
+  grid.style.setProperty('--columns', String(Math.max(1, columns)));
+  grid.append(...cells);
   return grid;
 }
+
+// How many of `count` boxes go on a line: all of them up to four, then evenly (5 and 6: three a
+// line; 7 and 8: four).
+const perLine = (count: number, most = 4): number => (count <= most ? count : Math.ceil(count / Math.ceil(count / most)));
 
 // The choices of a project preference that may be left unset.
 type ProjectChoice = 'tool' | 'model' | 'accountId';
@@ -665,7 +703,7 @@ function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
   return button;
 }
 
-function restoreAntigravityButton(className = 'secondary-button gap-top-sm'): HTMLButtonElement {
+function restoreAntigravityButton(className = 'link-button'): HTMLButtonElement {
   const button = element('button', className, t('restoreAntigravityBtn'));
   onStart(button, async () => {
     const result = await vibe.restoreAntigravityAccount();
@@ -679,8 +717,8 @@ function cardHeader(provider: Provider, accounts: readonly MeasuredAccount[], sh
   const brand = element('div', 'provider-brand');
   brand.append(element('span', 'brand-avatar', provider.glyph), element('h2', '', provider.name));
   const meta = element('div', 'provider-header-meta');
-  if (shown?.plan) meta.append(element('span', 'plan-pill', shown.plan.toUpperCase()));
   if (accounts.length > 1) {
+    if (shown?.plan) meta.append(element('span', 'plan-pill', shown.plan.toUpperCase()));
     const picker = element('select', 'account-picker');
     picker.setAttribute('aria-label', `${provider.name} ${t('accountLabelPlaceholder')}`);
     fillSelect(
@@ -695,8 +733,8 @@ function cardHeader(provider: Provider, accounts: readonly MeasuredAccount[], sh
       render(current());
     });
     meta.append(picker);
-  } else if (shown && hasOwnName(shown)) {
-    meta.append(element('span', 'account-pill', accountName(shown)));
+  } else if (shown && (hasOwnName(shown) || shown.plan)) {
+    meta.append(accountHead(provider, shown));
   }
   heading.append(brand, meta);
   return heading;
@@ -716,10 +754,9 @@ function resetControls(account: MeasuredAccount, accounts: readonly MeasuredAcco
     const selected = eligible.find(other => !other.primary) ?? eligible[0];
     if (selected?.id !== account.id) return [];
   }
-  const count = element('div', 'empty', t('codexResetCredits', { n: account.resetCredits }));
   const key = account.accountKey;
-  if (!key) return [count];
-  const button = element('button', 'secondary-button', t('codexUseReset'));
+  if (!key) return [element('div', 'empty', t('codexResetCredits', { n: account.resetCredits }))];
+  const button = element('button', 'secondary-button', t('codexUseResetLeft', { n: account.resetCredits }));
   onStart(button, async () => {
     button.disabled = true;
     try {
@@ -729,30 +766,93 @@ function resetControls(account: MeasuredAccount, accounts: readonly MeasuredAcco
       button.disabled = false;
     }
   });
-  return [count, button];
+  return [button];
 }
 
-const shownWindows = (account: MeasuredAccount): QuotaWindow[] =>
-  visibleAccountWindows(account, current().settings.hiddenAntigravityGroups);
+const shownWindows = (account: MeasuredAccount): QuotaWindow[] => visibleAccountWindows(account, current().settings.hiddenLimitGroups);
+
+// The limits a card shows in its boxes, account-wide ones first, then each model group's; the
+// spending ones fold away below.
+function cardWindows(windows: readonly QuotaWindow[]): { limits: QuotaWindow[]; details: QuotaWindow[] } {
+  const groups = groupWindows(windows);
+  return { limits: [...groups.general, ...[...groups.scopes.values()].flat()], details: groups.details };
+}
+
+// An account's name and plan; the name the tool uses now is marked. Its e-mail and folder stay in
+// Settings and in the tooltip.
+function accountHead(provider: Provider, account: MeasuredAccount): HTMLElement {
+  const inUse = isActiveAntigravity(provider, account);
+  const head = element('div', inUse ? 'account-head in-use' : 'account-head');
+  const name = element('span', 'account-name', pickerName(account));
+  name.title = [accountName(account), account.signedInAs, account.configDir, inUse ? t('activeLoginBadge') : '']
+    .filter((part, i, all) => part && all.indexOf(part) === i)
+    .join('\n');
+  // An account without a name of its own ("Current account") is the tool's only one: its plan says enough.
+  if (hasOwnName(account) || !account.plan) head.append(name);
+  if (account.plan) head.append(element('span', 'plan-badge', account.plan.toUpperCase()));
+  if (inUse) head.setAttribute('aria-label', `${pickerName(account)} · ${t('activeLoginBadge')}`);
+  return head;
+}
+
+// What an account says about itself when it has no number to show, or a warning about it.
+function accountMessage(provider: Provider, account: MeasuredAccount, accounts: readonly MeasuredAccount[]): string {
+  if (provider.id === 'claude' && account.plan === 'free' && account.status === 'no_limits_reported') return t('claudeFreePlanDetail');
+  return describeAccountMessage(account, accounts, t);
+}
+
+// What can be done with an account: its buttons, or why there is none.
+function accountActions(
+  provider: Provider,
+  account: MeasuredAccount,
+  accounts: readonly MeasuredAccount[],
+  compare: boolean
+): HTMLElement[] {
+  const name = accountName(account);
+  // Claude's page of limit resets is the same for every account: compared, it is shown once.
+  const resets = compare && provider.id === 'claude' ? [] : resetControls(account, accounts);
+  const nodes: HTMLElement[] = [...resets];
+  if (canLaunch(provider, account))
+    nodes.push(launchButton(provider, account, t('launchAccountBtn', { name: compare ? name : provider.name })));
+  if (canSwitchAntigravity(provider, account)) nodes.push(switchAntigravityButton(account));
+  else if (compare && isActiveAntigravity(provider, account)) nodes.push(element('div', 'in-use-note', t('inUseNote')));
+  if (needsSignIn(account))
+    nodes.push(
+      signInWaiting(provider, account)
+        ? waitingNote(provider)
+        : signInButton(provider, account, compare ? t('signInAccountBtn', { name }) : undefined)
+    );
+  else if (toolCannotStart(account)) nodes.push(checkInstallButton());
+  return nodes;
+}
 
 function accountBody(provider: Provider, shown: MeasuredAccount, accounts: readonly MeasuredAccount[]): HTMLElement[] {
   const nodes: HTMLElement[] = [];
   const windows = shownWindows(shown);
-  const groups = groupWindows(windows);
-  // Account-wide limits first; per-model scopes follow under their own headings.
-  if (groups.general.length) nodes.push(quotaGrid(groups.general, shown));
-  for (const [scope, scoped] of groups.scopes) nodes.push(element('div', 'scope-title', scope), quotaGrid(scoped, shown));
-  if (groups.details.length) nodes.push(spendingDetails(groups.details.map(w => quotaCell(w, true, undefined, shown))));
-  const message =
-    provider.id === 'claude' && shown.plan === 'free' && shown.status === 'no_limits_reported'
-      ? t('claudeFreePlanDetail')
-      : describeAccountMessage(shown, accounts, t) || (windows.length ? '' : t('noDataYet'));
+  const { limits, details } = cardWindows(windows);
+  if (limits.length)
+    nodes.push(
+      limitGrid(
+        limits.map(w => quotaCell(w, shown, limitLabel(w))),
+        perLine(limits.length, 3)
+      )
+    );
+  if (details.length)
+    nodes.push(
+      spendingDetails([
+        limitGrid(
+          details.map(w => quotaCell(w, shown, limitLabel(w))),
+          1
+        )
+      ])
+    );
+  const message = accountMessage(provider, shown, accounts) || (windows.length ? '' : t('noDataYet'));
   if (message) nodes.push(element('div', 'empty', message));
-  nodes.push(...resetControls(shown));
-  if (canLaunch(provider, shown)) nodes.push(launchButton(provider, shown));
-  if (canSwitchAntigravity(provider, shown)) nodes.push(switchAntigravityButton(shown));
-  if (needsSignIn(shown)) nodes.push(signInWaiting(provider, shown) ? waitingNote(provider) : signInButton(provider, shown));
-  else if (toolCannotStart(shown)) nodes.push(checkInstallButton());
+  const actions = accountActions(provider, shown, accounts, false);
+  if (actions.length) {
+    const row = element('div', 'card-actions');
+    row.append(...actions);
+    nodes.push(row);
+  }
   return nodes;
 }
 
@@ -760,82 +860,54 @@ function accountBody(provider: Provider, shown: MeasuredAccount, accounts: reado
 // without this one says the plan has none (a free Antigravity plan has no 5-hour limit).
 function missingNote(account: MeasuredAccount): string {
   if (account.plan === 'free' && account.status === 'no_limits_reported') return 'FREE';
-  return account.status === 'ok' && account.windows.length ? t('notInPlan') : t('noData');
+  return account.windows.length && !needsSignIn(account) ? t('notInPlan') : t('noData');
 }
 
-// One limit across accounts: its name, then a column per account.
+// One limit across accounts: its name over a line, then a box per account under its column.
 function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): HTMLElement {
   const row = element('div', 'compare');
-  const columns = element('div', 'compare-columns');
-  columns.append(
-    ...accounts.map(account => {
-      const window = shownWindows(account).find(w => w.id === sample.id);
-      if (window) return quotaCell(window, false, pickerName(account), account);
-      const cell = element('div', 'quota missing');
-      cell.append(quotaLine(pickerName(account), missingNote(account)));
-      return cell;
-    })
+  const title = element('div', 'compare-title');
+  title.append(element('span', '', limitLabel(sample)));
+  row.append(
+    title,
+    limitGrid(
+      accounts.map(account => {
+        const window = shownWindows(account).find(w => w.id === sample.id);
+        return window ? quotaCell(window, account) : gapCell(missingNote(account));
+      })
+    )
   );
-  row.append(element('div', 'compare-title', describeWindow(sample, format()).label), columns);
   return row;
 }
 
 // Each account's status and next step, under its own column.
 function compareActions(provider: Provider, account: MeasuredAccount, accounts: readonly MeasuredAccount[]): HTMLElement {
   const column = element('div', 'compare-action');
-  const name = accountName(account);
-  if (account.plan) {
-    const pill = element('div', 'account-pill', `${pickerName(account)} · ${account.plan.toUpperCase()}`);
-    if (isActiveAntigravity(provider, account)) {
-      pill.classList.add('in-use');
-      pill.title = t('activeLoginBadge');
-      pill.setAttribute('aria-label', `${pill.textContent} · ${t('activeLoginBadge')}`);
-    }
-    column.append(pill);
-  }
-  if (provider.id === 'codex' && account.signedInAs && name !== account.signedInAs)
-    column.append(element('div', 'empty', account.signedInAs));
   if (
     provider.id === 'codex' &&
     account.accountKey &&
     accounts.some(other => other.id !== account.id && other.accountKey === account.accountKey)
   )
     column.append(element('div', 'empty', t('duplicateCodexAccount')));
-  const message =
-    provider.id === 'claude' && account.plan === 'free' && account.status === 'no_limits_reported'
-      ? t('claudeFreePlanDetail')
-      : describeAccountMessage(account, accounts, t);
+  const message = accountMessage(provider, account, accounts);
   if (message) column.append(element('div', 'empty', message));
-  column.append(...resetControls(account, accounts));
-  if (canLaunch(provider, account)) {
-    const launch = launchButton(provider, account, t('launchAccountBtn', { name }));
-    column.append(launch);
-  }
-  if (canSwitchAntigravity(provider, account)) column.append(switchAntigravityButton(account));
-  if (needsSignIn(account))
-    column.append(
-      signInWaiting(provider, account) ? waitingNote(provider) : signInButton(provider, account, t('signInAccountBtn', { name }))
-    );
-  else if (toolCannotStart(account)) column.append(checkInstallButton());
+  column.append(...accountActions(provider, account, accounts, true));
   return column;
 }
 
-// Every limit any account reports, once. Keep every account in the same column even
-// when it has no quota, so a Free or signed-out account cannot shift the other columns.
+// The accounts as columns: their names on top, then every limit any of them reports, once. Every
+// account keeps its column even without a number, so a Free or signed-out one cannot shift the
+// others.
 function compareBody(provider: Provider, accounts: readonly MeasuredAccount[]): HTMLElement[] {
   const samples = new Map<string, QuotaWindow>();
   for (const window of accounts.flatMap(shownWindows)) if (!samples.has(window.id)) samples.set(window.id, window);
-  const groups = groupWindows([...samples.values()]);
-  const rows = (windows: readonly QuotaWindow[]): HTMLElement[] => windows.map(w => compareRow(w, accounts));
-  const nodes = rows(groups.general);
-  for (const [scope, scoped] of groups.scopes) nodes.push(element('div', 'scope-title', scope), ...rows(scoped));
-  if (groups.details.length) nodes.push(spendingDetails(rows(groups.details)));
+  const { limits, details } = cardWindows([...samples.values()]);
+  const nodes = [limitGrid(accounts.map(account => accountHead(provider, account))), ...limits.map(w => compareRow(w, accounts))];
+  if (details.length) nodes.push(spendingDetails(details.map(w => compareRow(w, accounts))));
   const actions = accounts.map(account => compareActions(provider, account, accounts));
-  if (actions.some(column => column.childElementCount)) {
-    const row = element('div', 'compare-columns compare-actions');
-    row.append(...actions);
-    nodes.push(row);
-  }
+  if (actions.some(column => column.childElementCount)) nodes.push(limitGrid(actions));
+  const [first] = accounts;
+  if (provider.id === 'claude' && first) nodes.push(...resetControls(first));
   return nodes;
 }
 
@@ -989,7 +1061,7 @@ const chartedWindows = (account: MeasuredAccount): QuotaWindow[] =>
   );
 
 // Draws the charts from the last history read, if any, then from a fresh one.
-async function fillHistory(details: HTMLDetailsElement, accounts: readonly MeasuredAccount[]): Promise<void> {
+async function fillHistory(details: HTMLElement, accounts: readonly MeasuredAccount[]): Promise<void> {
   if (history) drawHistory(details, accounts, history);
   history = await vibe.history();
   drawHistory(details, accounts, history);
@@ -1008,7 +1080,7 @@ const TAB_KEYS: Readonly<Record<string, (index: number, count: number) => number
 // Each history section gets ids of its own, which its tabs and its panel point to each other with.
 let historySections = 0;
 
-function drawHistory(details: HTMLDetailsElement, accounts: readonly MeasuredAccount[], read: NonNullable<typeof history>): void {
+function drawHistory(details: HTMLElement, accounts: readonly MeasuredAccount[], read: NonNullable<typeof history>): void {
   const now = Date.now();
   const lines = new Map(
     accounts.map(account => [
@@ -1078,14 +1150,31 @@ function drawHistory(details: HTMLDetailsElement, accounts: readonly MeasuredAcc
   details.replaceChildren(...head, tablist, panel);
 }
 
-function historySection(accounts: readonly MeasuredAccount[]): HTMLDetailsElement {
-  const details = element('details', CARD_SECTIONS.history);
-  details.append(element('summary', '', t('historySection')));
-  details.addEventListener('toggle', () => {
-    if (details.open) void action(() => fillHistory(details, accounts));
-  });
-  return details;
+// A card section opened from a small toggle in the card's last line: its panel shows below that
+// line and is filled each time it opens.
+interface CardPanel {
+  toggle: HTMLButtonElement;
+  panel: HTMLElement;
 }
+
+function cardPanel(providerId: ProviderId, section: CardSection, label: string, fill: (panel: HTMLElement) => Promise<void>): CardPanel {
+  const panel = element('div', `card-panel ${section}`);
+  panel.id = `${providerId}-${section}`;
+  panel.hidden = true;
+  const toggle = element('button', 'card-toggle', label);
+  toggle.dataset.section = section;
+  toggle.setAttribute('aria-controls', panel.id);
+  toggle.setAttribute('aria-expanded', 'false');
+  onClick(toggle, async () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) await fill(panel);
+  });
+  return { toggle, panel };
+}
+
+const historySection = (providerId: ProviderId, accounts: readonly MeasuredAccount[]): CardPanel =>
+  cardPanel(providerId, CARD_SECTIONS.history, t('historySection'), panel => fillHistory(panel, accounts));
 
 // ------------------------------------------------------------------- tokens
 
@@ -1120,14 +1209,14 @@ function tokenTable(heading: string, rows: readonly TokenRow[]): HTMLTableElemen
 }
 
 // Draws what the tool's logs add up to, from the last read if any, then from a fresh one.
-async function fillTokens(details: HTMLDetailsElement, accounts: readonly MeasuredAccount[]): Promise<void> {
+async function fillTokens(details: HTMLElement, accounts: readonly MeasuredAccount[]): Promise<void> {
   if (tokenUsage) drawTokens(details, accounts, tokenUsage);
   else details.append(loadingNote());
   tokenUsage = await vibe.tokenUsage();
   drawTokens(details, accounts, tokenUsage);
 }
 
-function drawTokens(details: HTMLDetailsElement, accounts: readonly MeasuredAccount[], read: readonly AccountTokens[]): void {
+function drawTokens(details: HTMLElement, accounts: readonly MeasuredAccount[], read: readonly AccountTokens[]): void {
   const blocks = accounts.flatMap(account => {
     const tokens = read.find(entry => entry.accountId === account.id);
     if (!tokens?.models.length) return [];
@@ -1149,14 +1238,8 @@ function drawTokens(details: HTMLDetailsElement, accounts: readonly MeasuredAcco
   details.replaceChildren(...(summary ? [summary] : []), ...(blocks.length ? blocks : [element('div', 'empty', t('tokensEmpty'))]));
 }
 
-function tokensSection(accounts: readonly MeasuredAccount[]): HTMLDetailsElement {
-  const details = element('details', CARD_SECTIONS.tokens);
-  details.append(element('summary', '', t('tokensTitle')));
-  details.addEventListener('toggle', () => {
-    if (details.open) void action(() => fillTokens(details, accounts));
-  });
-  return details;
-}
+const tokensSection = (providerId: ProviderId, accounts: readonly MeasuredAccount[]): CardPanel =>
+  cardPanel(providerId, CARD_SECTIONS.tokens, t('tokensTitle'), panel => fillTokens(panel, accounts));
 
 // -------------------------------------------------------------- compact view
 
@@ -1171,74 +1254,92 @@ const COMPACT_NOTES: Readonly<Record<CompactNote, MessageKey>> = {
   noData: 'compactNoData'
 };
 
-// What is left of an account's limit, and when it resets; a limit not started yet shows its
-// length instead (a fresh 5-hour window reads "5h").
-function compactWhen(window: KnownWindow): string {
-  const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
-  if (resetMs > 0) return formatDuration(resetMs, language);
-  return window.durationMinutes ? formatDuration(window.durationMinutes * DURATION_MS.MINUTE, language) : '';
+// A limit by its length in two or three characters ("5H", "WK", "30D"); one without a length has
+// no tag, and its name is in the tooltip.
+const MINUTES_PER_DAY = 24 * 60;
+function shortLimit(window: QuotaWindow): string {
+  const minutes = cadenceMinutes(window);
+  if (minutes === 7 * MINUTES_PER_DAY) return t('compactWeekTag');
+  if (minutes >= MINUTES_PER_DAY && minutes % MINUTES_PER_DAY === 0) return `${minutes / MINUTES_PER_DAY}D`;
+  if (minutes >= 60 && minutes % 60 === 0) return `${minutes / 60}H`;
+  return '';
 }
 
-// One account's part of the row: its name when the tool has several, then its limit as a bar
-// with what is left and when it resets, or a short note on why there is no number (signing in
-// is one click away).
+// When a limit comes back: spent, when it resets; else when it runs out at this pace, or resets;
+// a limit not started yet shows its length (a fresh 5-hour window reads "5h").
+function compactWhen(window: KnownWindow): { text: string; warn: boolean } {
+  const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
+  const outMs = window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
+  if (window.remainingPercent <= 0 && resetMs > 0)
+    return { text: t('compactBackIn', { time: formatDuration(resetMs, language) }), warn: false };
+  if (outMs > 0) return { text: t('forecastOutIn', { time: formatDuration(outMs, language) }), warn: true };
+  if (resetMs > 0) return { text: formatDuration(resetMs, language), warn: false };
+  return { text: window.durationMinutes ? formatDuration(window.durationMinutes * DURATION_MS.MINUTE, language) : '', warn: false };
+}
+
+// One account's box in the row: its name, the limit that stops it first with what is left, the
+// bar, then when that limit comes back and the account's other shown limits; or a short note on why
+// there is no number (signing in is one click away).
 function compactSegment(provider: Provider, line: CompactLine, accounts: readonly MeasuredAccount[]): HTMLElement {
-  const many = accounts.length > 1;
-  const classes = ['compact-segment', line.low ? 'low' : '', line.stale ? 'stale' : ''].filter(Boolean).join(' ');
+  const inUse = isActiveAntigravity(provider, line.account);
+  const lead = line.tighter ?? line.window;
+  const low = lead ? isLowQuota(lead.remainingPercent, current().settings.lowQuotaPercent) : false;
+  const classes = ['compact-segment', low ? 'low' : '', line.stale ? 'stale' : '', inUse ? 'in-use' : ''].filter(Boolean).join(' ');
   const segment = element('div', classes);
-  const body = element('div', 'compact-body');
-  const primary = element('div', 'compact-primary');
-  if (many) primary.append(element('span', 'compact-account', pickerName(line.account)));
-  const { window } = line;
-  if (!window) {
+  const top = element('div', 'compact-primary');
+  if (accounts.length > 1 || hasOwnName(line.account)) top.append(element('span', 'compact-account', pickerName(line.account)));
+  if (!lead) {
     const note = line.note ?? 'noData';
     const actionable = note === 'signIn' || note === 'openApp' || note === 'notFound' || note === 'blocked';
     const cell = element(actionable ? 'button' : 'span', `compact-note ${note}`, t(COMPACT_NOTES[note]));
-    segment.title = [many ? accountName(line.account) : '', describeAccountMessage(line.account, accounts, t) || t('noDataYet')]
-      .filter(Boolean)
-      .join(' · ');
+    segment.title = [accountName(line.account), describeAccountMessage(line.account, accounts, t) || t('noDataYet')].join(' · ');
     if (actionable) {
       onStart(cell, async () => {
         if (note === 'notFound' || note === 'blocked') ui.diagnosticsButton.click();
         else await openSignIn(provider, line.account);
       });
     }
-    primary.append(cell);
-    body.append(primary);
-    segment.append(body);
+    top.append(cell);
+    segment.append(top);
     return segment;
   }
-  const view = describeWindow(window, format());
-  primary.append(
-    quotaBar(window.remainingPercent, view.label),
-    element('span', 'quota-value', formatPercent(window.remainingPercent, language)),
-    element('span', 'compact-reset', compactWhen(window))
+  const view = describeWindow(lead, format());
+  top.append(
+    element('span', 'compact-tag', shortLimit(lead)),
+    element('span', 'quota-value', formatPercent(lead.remainingPercent, language))
   );
-  body.append(primary);
-  const details = [view.label, view.reset];
-  // The account's other limit is named beside the session one: quietly, or marked when it runs
-  // out first.
-  if (line.other) {
-    const other = describeWindow(line.other, format());
-    const marks = [line.tighter ? 'tighter' : '', line.tighterLow ? 'low' : ''].filter(Boolean);
-    body.append(
-      element('span', ['compact-other', ...marks].join(' '), `${other.label} ${formatPercent(line.other.remainingPercent, language)}`)
-    );
-    details.push(`${other.label}: ${other.value}`, other.reset);
-  }
-  segment.append(body);
+  const when = compactWhen(lead);
+  const others = line.others.map(
+    w => `${w.scope ?? (shortLimit(w).toLowerCase() || limitLabel(w))} ${formatPercent(w.remainingPercent, language)}`
+  );
+  const sub = element(
+    'div',
+    when.warn ? 'compact-other warn' : 'compact-other',
+    [inUse ? `● ${t('inUseNote')}` : '', when.text, ...others].filter(Boolean).join(' · ')
+  );
+  segment.append(top, quotaBar(lead.remainingPercent, view.label), sub);
   const freshness = line.stale ? formatFreshness(line.account.fetchedAt, 'stale', format()) : '';
-  segment.title = [many ? accountName(line.account) : '', ...details, freshness].filter(Boolean).join(' · ');
+  segment.title = [
+    accountName(line.account),
+    `${limitLabel(lead)}: ${view.value}`,
+    view.reset,
+    ...line.others.map(w => `${limitLabel(w)}: ${describeWindow(w, format()).value}`),
+    freshness
+  ]
+    .filter(Boolean)
+    .join(' · ');
   return segment;
 }
 
-// One row per tool: its bar split into one part per account, main account first.
+// One row per tool, split evenly among its accounts, main account first.
 function compactRow(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
-  const lines = compactLines(state, current().settings.lowQuotaPercent, Date.now(), current().settings.hiddenAntigravityGroups);
+  const lines = compactLines(state, current().settings.lowQuotaPercent, Date.now(), current().settings.hiddenLimitGroups);
   const row = element('section', 'provider compact-row');
   row.dataset.provider = provider.id;
-  const segments = element('div', lines.length > 1 ? 'compact-segments multi' : 'compact-segments');
+  const segments = element('div', 'compact-segments');
+  segments.style.setProperty('--per-line', String(perLine(Math.max(1, lines.length))));
+  segments.style.setProperty('--per-line-narrow', String(perLine(Math.max(1, lines.length), 2)));
   if (lines.length) segments.append(...lines.map(line => compactSegment(provider, line, state.accounts)));
   else segments.append(element('span', 'compact-note noData', statusMessage(state) || t('status_no_accounts')));
   row.append(element('span', 'brand-avatar', provider.glyph), element('span', 'compact-name', provider.name), segments);
@@ -1362,20 +1463,25 @@ function providerCard(state: ProviderState): HTMLElement {
     );
   const inView = accountsInView(accounts, compare, shown);
   if (provider.id === 'antigravity' && current().antigravityBackup) section.append(restoreAntigravityButton());
+  const panels: CardPanel[] = [];
   const charted = inView.filter(a => chartedWindows(a).length);
-  if (charted.length) section.append(historySection(charted));
-  if (isProfileProvider(provider.id) && inView.length) section.append(tokensSection(inView));
+  if (charted.length) panels.push(historySection(provider.id, charted));
+  if (isProfileProvider(provider.id) && inView.length) panels.push(tokensSection(provider.id, inView));
 
   const footerState = shown ?? state;
   const status = footerState.status;
   const stale = status === 'stale' && !(shown && isSignedOut(shown));
-  const footer = element('div', `provider-status${stale ? ' stale' : ''}`);
+  const footer = element('div', 'provider-status');
   const statusKey = statusTextKey(footerState);
-  footer.append(
-    element('span', '', formatFreshness(shown ? shown.fetchedAt : state.fetchedAt, status, format())),
-    element('span', '', statusKey ? t(statusKey) : '')
+  const freshness = element(
+    'span',
+    stale ? 'freshness stale' : 'freshness',
+    [formatFreshness(shown ? shown.fetchedAt : state.fetchedAt, status, format()), statusKey ? t(statusKey) : '']
+      .filter(Boolean)
+      .join(' · ')
   );
-  section.append(footer);
+  footer.append(...panels.map(p => p.toggle), freshness);
+  section.append(footer, ...panels.map(p => p.panel));
   return section;
 }
 
@@ -1415,20 +1521,25 @@ const workingInCards = (focused: Element | null): boolean => focused instanceof 
 function renderCards(providers: readonly ProviderState[], compact: boolean, focused: Element | null): void {
   cardsStale = workingInCards(focused);
   if (cardsStale) return;
-  // Rebuilding the cards would collapse expanded detail sections; keep them open.
+  // Rebuilding the cards would collapse open sections; keep them open.
   const openSections = (selector: string): Set<string | undefined> =>
     new Set(
-      $$(selector, HTMLDetailsElement).map(details => {
-        const card = details.closest('.provider');
+      $$(selector, HTMLElement).map(node => {
+        const card = node.closest('.provider');
         return card instanceof HTMLElement ? card.dataset.provider : undefined;
       })
     );
-  const open = Object.values(CARD_SECTIONS).map(section => [section, openSections(`.provider details.${section}[open]`)] as const);
+  const spending = openSections('.provider details.spending[open]');
+  const open = Object.values(CARD_SECTIONS).map(
+    section => [section, openSections(`.provider .card-toggle[data-section="${section}"][aria-expanded="true"]`)] as const
+  );
   ui.providers.replaceChildren(...providers.map(compact ? compactRow : providerCard));
   for (const card of $$('.provider', HTMLElement, ui.providers)) {
+    const details = card.querySelector('details.spending');
+    if (details instanceof HTMLDetailsElement && spending.has(card.dataset.provider)) details.open = true;
     for (const [section, providerIds] of open) {
-      const details = card.querySelector(`details.${section}`);
-      if (details instanceof HTMLDetailsElement && providerIds.has(card.dataset.provider)) details.open = true;
+      const toggle = card.querySelector(`.card-toggle[data-section="${section}"]`);
+      if (toggle instanceof HTMLButtonElement && providerIds.has(card.dataset.provider)) toggle.click();
     }
   }
 }
@@ -1861,6 +1972,7 @@ function readEverySelect(provider: Provider, account: Account): HTMLElement {
     ],
     account.readEveryMinutes ? String(account.readEveryMinutes) : ''
   );
+  select.title = t('accountReadAutoDetail');
   onChange(select, async () => {
     const minutes = Number(select.value);
     await saveSettings({
@@ -1887,44 +1999,41 @@ function addAccountButton(providerId: AddableProviderId): HTMLButtonElement {
   return button;
 }
 
-function antigravityGroupsControl(): HTMLElement | null {
-  const hidden = current().settings.hiddenAntigravityGroups;
-  const seen = new Map<string, string>();
+// The model groups a tool's limits come in (Claude's Fable, Antigravity's Gemini and Claude-and-GPT
+// ones), each with a box: a group unticked is left out of the cards, the compact rows, the tray
+// and the choice of an account. One group stays shown, so the card always has a limit.
+function limitGroupsControl(provider: Provider): HTMLElement | null {
+  const hidden = current().settings.hiddenLimitGroups;
+  const prefix = `${provider.id}:`;
+  const groups = new Map<string, string>();
   const record = (name: string): void => {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const key = trimmed.toLowerCase();
-    if (!seen.has(key)) seen.set(key, trimmed);
+    const key = limitGroupKey(provider.id, name);
+    if (name.trim() && !groups.has(key)) groups.set(key, name.trim());
   };
-  const provider = current().providers.find(p => p.id === 'antigravity');
-  for (const account of provider?.accounts ?? []) {
+  for (const account of current().providers.find(p => p.id === provider.id)?.accounts ?? [])
     for (const window of account.windows) if (window.scope) record(window.scope);
-  }
-  for (const name of hidden) record(name);
-  const groups = [...seen.values()];
-  if (groups.length < 2 && !hidden.length) return null;
-  const hiddenKeys = new Set(hidden.map(name => name.trim().toLowerCase()));
-  const visibleCount = groups.filter(group => !hiddenKeys.has(group.toLowerCase())).length;
-  const section = element('div', 'antigravity-groups');
-  section.append(element('div', 'antigravity-groups-title', t('antigravityGroupsTitle')));
-  const list = element('div', 'antigravity-groups-list');
-  for (const group of groups) {
-    const key = group.toLowerCase();
-    const isHidden = hiddenKeys.has(key);
-    const label = element('label', 'toggle-row antigravity-group-toggle');
+  for (const key of hidden) if (key.startsWith(prefix) && !groups.has(key)) groups.set(key, key.slice(prefix.length));
+  const hasWhole = current()
+    .providers.find(p => p.id === provider.id)
+    ?.accounts.some(account => account.windows.some(w => !w.scope && w.section !== 'details'));
+  if (!groups.size || (groups.size < 2 && !hasWhole && !hidden.some(key => key.startsWith(prefix)))) return null;
+  const shownCount = [...groups.keys()].filter(key => !hidden.includes(key)).length;
+  const section = element('div', 'limit-groups');
+  section.append(element('div', 'limit-groups-title', t('limitGroupsTitle')));
+  const list = element('div', 'limit-groups-list');
+  for (const [key, name] of groups) {
+    const isHidden = hidden.includes(key);
+    const label = element('label', 'toggle-row limit-group-toggle');
     const checkbox = element('input');
     checkbox.type = 'checkbox';
     checkbox.checked = !isHidden;
-    // Keep at least one group visible so the card always has quota to display.
-    checkbox.disabled = !isHidden && visibleCount <= 1;
+    checkbox.disabled = !isHidden && !hasWhole && shownCount <= 1;
     onChange(checkbox, async () => {
-      const next = checkbox.checked
-        ? current().settings.hiddenAntigravityGroups.filter(name => name.trim().toLowerCase() !== key)
-        : [...current().settings.hiddenAntigravityGroups.filter(name => name.trim().toLowerCase() !== key), group];
-      await saveSettings({ hiddenAntigravityGroups: next });
+      const rest = current().settings.hiddenLimitGroups.filter(entry => entry !== key);
+      await saveSettings({ hiddenLimitGroups: checkbox.checked ? rest : [...rest, key] });
       renderAccounts();
     });
-    label.append(checkbox, element('span', '', group));
+    label.append(checkbox, element('span', '', name));
     list.append(label);
   }
   section.append(list);
@@ -1945,11 +2054,9 @@ function renderAccounts(): void {
     rows.append(...owned.map(account => accountRow(provider, account)));
     card.append(header, rows);
     if (canAddAccount(provider.id)) card.append(addAccountButton(provider.id));
-    if (provider.id === 'antigravity') {
-      const groupsControl = antigravityGroupsControl();
-      if (groupsControl) card.append(groupsControl);
-      if (current().antigravityBackup) card.append(restoreAntigravityButton());
-    }
+    const groupsControl = limitGroupsControl(provider);
+    if (groupsControl) card.append(groupsControl);
+    if (provider.id === 'antigravity' && current().antigravityBackup) card.append(restoreAntigravityButton('secondary-button gap-top-sm'));
     return card;
   });
   ui.accountSettings.replaceChildren(...cards);

@@ -74,9 +74,9 @@ test('status output renders every kind of window in the chosen language', () => 
     assert.doesNotMatch(output, /undefined|NaN|Invalid Date|\blabel[A-Z]\w+|\bstatus_\w+/, `${language} output leaks raw values`);
   }
   const english = renderSnapshot(snapshot('en', now), { t: translator('en'), locale: 'en', now });
-  assert.match(english, /5 hours: 57% remaining · resets in/);
+  assert.match(english, /5 hours: 57% left · resets in/);
   assert.match(english, /Included usage · spend: \$12\.50 left/);
-  assert.match(english, /Weekly \/ Fable: 0% used/);
+  assert.match(english, /Weekly \/ Fable: 100% left/);
   assert.match(english, /Rate limited; waiting before retrying\./);
 });
 
@@ -84,7 +84,7 @@ test('help, status and JSON status succeed; unknown commands and flags fail in w
   assert.match((await cli(t, ['--help'])).out, /^Vibe Usage: AI subscription usage/);
   const status = await cli(t, []);
   assert.deepEqual([status.code, status.err], [0, '']);
-  assert.match(status.out, /^CODEX\n.*80% remaining/s);
+  assert.match(status.out, /^CODEX\n.*80% left/s);
   assert.doesNotMatch(status.out, /Ctrl\+C/, 'a one-off status has no live view to close');
   const json = await cli(t, ['status', '--json']);
   assert.equal((JSON.parse(json.out) as { providers: unknown[] }).providers.length, 1);

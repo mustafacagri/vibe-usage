@@ -150,7 +150,7 @@ export async function collectDiagnostics(
     const staleAfter = (id: string): number => {
       const m = measured.find(x => x.id === id);
       return m
-        ? staleAfterMs - settings.intervalSeconds * 1000 + readEveryMs(m, settings.intervalSeconds, now, settings.hiddenAntigravityGroups)
+        ? staleAfterMs - settings.intervalSeconds * 1000 + readEveryMs(m, settings.intervalSeconds, now, settings.hiddenLimitGroups)
         : staleAfterMs;
     };
     // Settings list every account, disabled ones too; the service measures only enabled ones.

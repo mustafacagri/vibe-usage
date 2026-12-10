@@ -178,18 +178,30 @@ test('the order the window shows holds every tool, the fallback order only those
   assert.throws(() => validateSettings({ ...base, homeOrder: ['nope'] }), /invalid_provider_order/);
 });
 
-test('hidden Antigravity groups are trimmed, deduplicated case-insensitively and validated', () => {
-  assert.deepEqual(validateSettings(base).hiddenAntigravityGroups, []);
+test('hidden limit groups name their tool, are trimmed and deduplicated case-insensitively', () => {
+  assert.deepEqual(validateSettings(base).hiddenLimitGroups, []);
   assert.deepEqual(
-    validateSettings({ ...base, hiddenAntigravityGroups: [' Claude and GPT models ', 'claude and gpt models', 'Other'] })
-      .hiddenAntigravityGroups,
-    ['Claude and GPT models', 'Other']
+    validateSettings({
+      ...base,
+      hiddenLimitGroups: ['antigravity: Claude and GPT models ', 'antigravity:claude and gpt models', 'claude:Fable']
+    }).hiddenLimitGroups,
+    ['antigravity:claude and gpt models', 'claude:fable']
   );
-  for (const hiddenAntigravityGroups of ['Claude', [''], ['bad\nname'], [42], Array.from({ length: 21 }, (_, i) => `g${i}`)]) {
-    assert.throws(
-      () => validateSettings({ ...base, hiddenAntigravityGroups }),
-      /invalid_hidden_groups/,
-      JSON.stringify(hiddenAntigravityGroups)
-    );
+  for (const hiddenLimitGroups of [
+    'claude:Fable',
+    ['Fable'],
+    ['nope:Fable'],
+    ['claude:'],
+    ['claude:bad\nname'],
+    [42],
+    Array.from({ length: 21 }, (_, i) => `claude:g${i}`)
+  ]) {
+    assert.throws(() => validateSettings({ ...base, hiddenLimitGroups }), /invalid_hidden_groups/, JSON.stringify(hiddenLimitGroups));
   }
+});
+
+test('the Antigravity groups older settings hid by name stay hidden', () => {
+  const settings = validateSettings({ ...base, hiddenAntigravityGroups: ['Claude and GPT models'] });
+  assert.deepEqual(settings.hiddenLimitGroups, ['antigravity:claude and gpt models']);
+  assert.equal('hiddenAntigravityGroups' in settings, false);
 });

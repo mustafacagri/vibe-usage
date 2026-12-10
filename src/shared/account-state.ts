@@ -1,6 +1,6 @@
 // What an account's state means for what the window shows: when signing in is the next step,
 // and the one line per account the compact view gives.
-import { MINUTES } from './catalog.ts';
+import { MINUTES, type ProviderId } from './catalog.ts';
 import type { AccountStatus, MeasuredAccount, ProviderState, ProviderStatus, QuotaWindow } from './types.ts';
 
 // States of an account read just now with a working sign-in: quota, or none to report.
@@ -86,6 +86,8 @@ export interface CompactLine {
   other: KnownWindow | null;
   // The other limit, when it has less left than the session one: it runs out first.
   tighter: KnownWindow | null;
+  // Every other limit shown (the weekly one, a model's), named beside the one that leads.
+  others: KnownWindow[];
   // The number is the last one known, not a fresh reading.
   stale: boolean;
   // At or below the user's low line: the session limit, and the tighter one.
@@ -98,11 +100,19 @@ export interface CompactLine {
 const isKnown = (window: QuotaWindow): window is KnownWindow =>
   !window.stale && window.section !== 'details' && window.remainingPercent !== null;
 
+// A limit that counts nothing now: Antigravity pauses a model group's 5-hour limit while that
+// group's week is spent, and reports it inactive and full until the week resets. (Claude reports
+// every limit but the binding one inactive: those still count.)
+export function pausedBy(window: QuotaWindow, windows: readonly QuotaWindow[]): QuotaWindow | undefined {
+  if (window.active !== false || !window.scope) return undefined;
+  return windows.find(other => other !== window && other.scope === window.scope && other.remainingPercent === 0 && Boolean(other.resetsAt));
+}
+
 const tightest = (windows: readonly KnownWindow[]): KnownWindow | null =>
   [...windows].sort((p, q) => p.remainingPercent - q.remainingPercent)[0] ?? null;
 
 // Window length in minutes, falling back to semantic period labels for older persisted readings.
-function cadenceMinutes(window: QuotaWindow): number {
+export function cadenceMinutes(window: QuotaWindow): number {
   if (typeof window.durationMinutes === 'number' && Number.isFinite(window.durationMinutes) && window.durationMinutes > 0)
     return window.durationMinutes;
   const n = typeof window.labelParams?.n === 'number' ? window.labelParams.n : NaN;
@@ -113,8 +123,8 @@ function cadenceMinutes(window: QuotaWindow): number {
   return Number.POSITIVE_INFINITY;
 }
 
-function limits(account: MeasuredAccount): Pick<CompactLine, 'window' | 'other' | 'tighter'> {
-  const known = account.windows.filter(isKnown);
+function limits(account: MeasuredAccount): Pick<CompactLine, 'window' | 'other' | 'tighter' | 'others'> {
+  const known = account.windows.filter(isKnown).filter(w => !pausedBy(w, account.windows));
   const whole = known.filter(w => !w.scope && !w.partial);
   const pool = whole.length ? whole : known;
   const shortest = Math.min(...pool.map(cadenceMinutes));
@@ -123,7 +133,8 @@ function limits(account: MeasuredAccount): Pick<CompactLine, 'window' | 'other' 
   // it is shown. Only a limit on the whole account runs the account out first, though.
   const other = window ? tightest(known.filter(w => w !== window)) : null;
   const tighter = window && other && !other.partial && other.remainingPercent < window.remainingPercent ? other : null;
-  return { window, other, tighter };
+  const lead = tighter ?? window;
+  return { window, other, tighter, others: orderWindowsByCadence(known.filter(w => w !== lead)) };
 }
 
 function noteFor(account: MeasuredAccount): CompactNote {
@@ -143,10 +154,15 @@ export function orderWindowsByCadence<T extends QuotaWindow>(windows: readonly T
 }
 
 // Excludes Antigravity model groups the user explicitly hid in Settings.
-export function visibleAccountWindows(account: MeasuredAccount, hiddenAntigravityGroups: readonly string[] = []): QuotaWindow[] {
-  if (account.providerId !== 'antigravity' || !hiddenAntigravityGroups.length) return account.windows;
-  const hidden = new Set(hiddenAntigravityGroups.map(name => name.trim().toLowerCase()));
-  return account.windows.filter(w => !w.scope || !hidden.has(w.scope.trim().toLowerCase()));
+// A tool's model group the user hid in Settings, as `hiddenLimitGroups` names it.
+export const limitGroupKey = (providerId: ProviderId, group: string): string => `${providerId}:${group.trim().toLowerCase()}`;
+
+// The account's windows without the model groups (Claude's Fable, an Antigravity group) the user
+// hid in Settings: `hiddenLimitGroups` holds `<tool>:<group>`.
+export function visibleAccountWindows(account: MeasuredAccount, hiddenLimitGroups: readonly string[] = []): QuotaWindow[] {
+  if (!hiddenLimitGroups.length) return account.windows;
+  const hidden = new Set(hiddenLimitGroups.map(entry => entry.trim().toLowerCase()));
+  return account.windows.filter(w => !w.scope || !hidden.has(limitGroupKey(account.providerId, w.scope)));
 }
 
 // One line per account of the tool, its main account first.
@@ -154,21 +170,22 @@ export function compactLines(
   state: ProviderState,
   lowQuotaPercent: number,
   now = Date.now(),
-  hiddenAntigravityGroups: readonly string[] = []
+  hiddenLimitGroups: readonly string[] = []
 ): CompactLine[] {
   return [...state.accounts]
     .sort((a, b) => Number(b.primary) - Number(a.primary))
     .map(raw => {
-      const account = { ...raw, windows: visibleAccountWindows(raw, hiddenAntigravityGroups) };
+      const account = { ...raw, windows: visibleAccountWindows(raw, hiddenLimitGroups) };
       const expired = account.windows.some(w => w.resetsAt && Date.parse(w.resetsAt) <= now && w.section !== 'details');
       const measured = account.status === 'ok' || (account.status === 'stale' && Boolean(account.fetchedAt) && !expired);
-      const { window, other, tighter } = measured ? limits(account) : { window: null, other: null, tighter: null };
+      const { window, other, tighter, others } = measured ? limits(account) : { window: null, other: null, tighter: null, others: [] };
       const isLow = (limit: KnownWindow | null): boolean => isLowQuota(limit?.remainingPercent ?? null, lowQuotaPercent);
       return {
         account,
         window,
         other,
         tighter,
+        others,
         stale: account.status === 'stale',
         low: isLow(window),
         tighterLow: isLow(tighter),

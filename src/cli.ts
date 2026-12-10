@@ -55,7 +55,7 @@ export function renderSnapshot(snapshot: Snapshot, context: FormatContext): stri
       const name = `${account.primary ? '★ ' : ''}${formatAccountName(account, t)}`;
       const freshness = formatFreshness(account.fetchedAt, account.status, context);
       lines.push(`  ${[name, account.plan, freshness].filter(Boolean).join(' · ')}`);
-      const visible = visibleAccountWindows(account, snapshot.settings.hiddenAntigravityGroups);
+      const visible = visibleAccountWindows(account, snapshot.settings.hiddenLimitGroups);
       // Group windows by scope (preserving scope order) while ordering shorter cadences (5h) before longer ones (Weekly).
       const byScope = new Map<string, typeof visible>();
       for (const window of visible) {

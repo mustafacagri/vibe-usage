@@ -325,7 +325,7 @@ export async function createService({
     for (const id of saved.keys()) if (!settings.accounts.some(account => account.id === id)) saved.delete(id);
     const now = clock();
     for (const account of providers.flatMap(p => p.accounts)) {
-      const reading = measurementOf(account, readEveryMs(account, settings.intervalSeconds, now, settings.hiddenAntigravityGroups));
+      const reading = measurementOf(account, readEveryMs(account, settings.intervalSeconds, now, settings.hiddenLimitGroups));
       if (reading) saved.set(account.id, reading);
       else if (
         account.status === 'no_limits_reported' ||
@@ -659,7 +659,7 @@ export async function createService({
     if (!provider) return;
     const now = clock();
     const toRead = due
-      ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenAntigravityGroups))
+      ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenLimitGroups))
       : provider.accounts;
     // Nothing to read: the tool keeps its readings, and the window counts down from them.
     if (!toRead.length && provider.accounts.length) {

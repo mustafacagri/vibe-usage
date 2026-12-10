@@ -57,19 +57,12 @@ export function formatDate(date: Date, locale: string): string {
   );
 }
 
-// A window whose model scope the source marks inactive: its numbers are not an entitlement.
-const isPassive = (window: QuotaWindow): boolean => window.active === false && Boolean(window.scope);
-
 function windowLabel(window: QuotaWindow, t: Translate): string {
   const base = window.labelKey ? t(window.labelKey, window.labelParams) : (window.label ?? window.id);
   return window.group === 'team' ? `${t('labelTeam')} · ${base}` : base;
 }
 
 function windowValue(window: QuotaWindow, t: Translate, locale: string): string {
-  if (isPassive(window)) {
-    const used = clampPercent(window.usedPercent);
-    return used === null ? t('passiveSource') : t('percentUsed', { n: formatPercent(used, locale) });
-  }
   if (window.valueKey) return t(window.valueKey);
   if (window.amounts) {
     const { remaining } = window.amounts;
@@ -88,13 +81,16 @@ function amountsDetail(amounts: Amounts, t: Translate, locale: string): string {
 
 function windowDetail(window: QuotaWindow, t: Translate, locale: string): string {
   if (window.amounts) return amountsDetail(window.amounts, t, locale);
-  if (window.detailKey) return t(window.detailKey);
-  return isPassive(window) ? t('passiveSourceDetail') : '';
+  return window.detailKey ? t(window.detailKey) : '';
 }
 
 export interface WindowView {
   label: string;
   value: string;
+  // How old the number is, when it is not a fresh reading, and what the source adds (a money
+  // pool's amounts); `detail` is both.
+  freshness: string;
+  note: string;
   // Drives the bar; null when the value is not a remaining percentage (passive, money, unknown).
   percent: number | null;
   detail: string;
@@ -112,23 +108,27 @@ export function describeWindow(window: QuotaWindow, context: FormatContext): Win
   const reset =
     hasReset && !expired ? (resetMs - now <= 0 ? t('resetsNow') : t('resetsIn', { time: formatDuration(resetMs - now, locale) })) : '';
   const freshness = account?.status === 'stale' ? formatFreshness(account.fetchedAt, 'stale', context) : '';
+  const note = windowDetail(window, t, locale);
   return {
     label: windowLabel(window, t),
     value: expired ? t('noData') : windowValue(window, t, locale),
-    percent: stale || isPassive(window) || window.amounts || window.valueKey ? null : clampPercent(window.remainingPercent),
-    detail: [freshness, windowDetail(window, t, locale)].filter(Boolean).join(' · '),
+    freshness,
+    note,
+    percent: stale || window.amounts || window.valueKey ? null : clampPercent(window.remainingPercent),
+    detail: [freshness, note].filter(Boolean).join(' · '),
     reset,
     resetAt: hasReset ? t('resetsAt', { date: formatDate(resetDate, locale) }) : ''
   };
 }
 
-// A name the user typed or the source reported, else the e-mail the tool is signed in with,
-// else the app-supplied one.
+// A name the user typed or the source reported, else the e-mail the tool is signed in with by its
+// part before the @ (the address itself is for Settings and tooltips), else the app-supplied one.
 type AccountNaming = Pick<MeasuredAccount, 'label' | 'labelKey' | 'signedInAs'>;
 const FALLBACK_ACCOUNT_NAME = 'defaultAccount' satisfies MessageKey;
 
 export const formatAccountName = (account: AccountNaming, t: Translate): string =>
-  account.label ?? account.signedInAs ?? t(account.labelKey ?? FALLBACK_ACCOUNT_NAME);
+  account.label ??
+  (account.signedInAs ? account.signedInAs.split('@')[0] || account.signedInAs : t(account.labelKey ?? FALLBACK_ACCOUNT_NAME));
 
 // Whether the account has a name of its own, rather than the fallback every account shares.
 export const hasOwnName = (account: AccountNaming): boolean =>
