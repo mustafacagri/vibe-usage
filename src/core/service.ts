@@ -156,6 +156,8 @@ export interface Service {
   // A read already under way is joined; with `fresh`, one begun after the call is waited for
   // (a sign-in just written must not be answered by a read that started before it).
   refresh(providerId?: ProviderId, options?: RefreshOptions): Promise<Snapshot>;
+  // Asks each tool's own app which account it runs with, reading no quota; true when that changed.
+  checkActiveSignIns(): Promise<boolean>;
   // `patch` is validated together with the current settings.
   updateSettings(patch: SettingsPatch): Promise<Snapshot>;
   // The same for a change from outside the process (the window), whose shape is unknown.
@@ -635,13 +637,17 @@ export async function createService({
 
   // Which account the tool's own app runs with: the one whose sign-in it reports now. Asked apart
   // from the quota, so a switch shows at the next refresh even when no account is read then.
-  async function markActiveSignIns(adapter: ProviderAdapter, provider: ProviderState): Promise<void> {
-    if (!adapter.activeSignIns) return;
+  async function markActiveSignIns(adapter: ProviderAdapter, provider: ProviderState): Promise<boolean> {
+    if (!adapter.activeSignIns) return false;
     const active = await adapter.activeSignIns().catch((): ReadonlySet<string> => new Set());
+    let changed = false;
     for (const account of provider.accounts) {
-      if (account.signedInAs && active.has(normalizeEmail(account.signedInAs))) account.activeLogin = true;
+      const now = Boolean(account.signedInAs && active.has(normalizeEmail(account.signedInAs)));
+      if (now !== Boolean(account.activeLogin)) changed = true;
+      if (now) account.activeLogin = true;
       else delete account.activeLogin;
     }
+    return changed;
   }
 
   async function refreshProvider(adapter: ProviderAdapter, due: boolean): Promise<void> {
@@ -840,6 +846,14 @@ export async function createService({
     dismissAccount,
     addPendingAccount,
     signInOpened,
+    async checkActiveSignIns(): Promise<boolean> {
+      let changed = false;
+      for (const adapter of adapters) {
+        const provider = providers.find(p => p.id === adapter.id);
+        if (provider && (await markActiveSignIns(adapter, provider))) changed = true;
+      }
+      return changed;
+    },
     markSwitched(accountId: string): Snapshot {
       const provider = providers.find(p => p.accounts.some(a => a.id === accountId));
       for (const account of provider?.accounts ?? []) {

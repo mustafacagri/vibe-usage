@@ -77,6 +77,9 @@ const RESUME_REFRESH_DELAY_MS = 5000;
 // Returning to the window (after a sign-in in the browser, say) reads quota again unless it
 // was read this recently.
 const FOCUS_REFRESH_MIN_AGE_MS = 30 * DURATION_MS.SECOND;
+// While the window shows, a sign-in made in a tool's own app is followed this often. Only that app
+// is asked, on this device; no quota is read.
+const ACTIVE_SIGN_IN_CHECK_MS = 15 * DURATION_MS.SECOND;
 // Marks a start by the login item, which opens the app to the tray only. Windows passes it
 // to the registered command; macOS reports such a start through `wasOpenedAtLogin`.
 const OPENED_AT_LOGIN_ARG = '--opened-at-login';
@@ -102,6 +105,7 @@ let quitting = false;
 // Wording for a failed start, in the user's language once the settings are loaded.
 let startupT: Translate = translator(DEFAULT_LANGUAGE);
 let poll: NodeJS.Timeout | undefined;
+let signInCheck: NodeJS.Timeout | undefined;
 let boundsTimer: NodeJS.Timeout | undefined;
 let resumeTimer: NodeJS.Timeout | undefined;
 let updateTimer: NodeJS.Timeout | undefined;
@@ -731,6 +735,15 @@ async function start(): Promise<void> {
     );
   }
 
+  signInCheck = setInterval(() => {
+    if (!win.isVisible()) return;
+    service
+      .checkActiveSignIns()
+      .then(changed => {
+        if (changed) publish();
+      })
+      .catch(() => undefined);
+  }, ACTIVE_SIGN_IN_CHECK_MS);
   tray.on('click', () => {
     if (win.isVisible()) win.hide();
     else show(win);
@@ -783,6 +796,7 @@ app.on('before-quit', () => {
   quitting = true;
   quitContinuity?.();
   clearInterval(poll);
+  clearInterval(signInCheck);
   clearTimeout(boundsTimer);
   clearTimeout(resumeTimer);
   clearTimeout(updateTimer);

@@ -1139,6 +1139,12 @@ test('the account the tool app runs with is asked on every refresh, also one tha
   await service.refresh(undefined, { due: true });
   assert.equal(reads, 0, 'both are spent: nothing is read');
   assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [undefined, true]);
+  // Between refreshes, the app alone is asked: a change is reported, no account is read.
+  assert.equal(await service.checkActiveSignIns(), false, 'unchanged');
+  appAs = 'a@example.com';
+  assert.equal(await service.checkActiveSignIns(), true);
+  assert.equal(reads, 0);
+  assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [true, undefined]);
 });
 
 test('a read interval set back to automatic takes effect at once', async t => {
