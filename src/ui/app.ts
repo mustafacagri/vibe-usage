@@ -590,7 +590,9 @@ async function openSignIn(provider: Provider, account?: Account): Promise<void> 
 const signInWaiting = (provider: Provider, account: MeasuredAccount): boolean =>
   provider.id === 'antigravity' &&
   !account.configDir &&
-  current().settings.accounts.some(a => a.providerId === 'antigravity' && a.origin === 'pending');
+  current().settings.accounts.some(
+    a => a.providerId === 'antigravity' && a.origin === 'pending' && a.enabled && (a.signInUntil ?? 0) > Date.now()
+  );
 const waitingNote = (provider: Provider): HTMLElement => element('div', 'empty', t('signInOpened', { tool: provider.name }));
 
 function signInButton(

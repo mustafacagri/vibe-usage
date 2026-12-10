@@ -149,7 +149,9 @@ export async function collectDiagnostics(
     // An account read less often (read-schedule.ts) is stale only past its own wait.
     const staleAfter = (id: string): number => {
       const m = measured.find(x => x.id === id);
-      return m ? staleAfterMs - settings.intervalSeconds * 1000 + readEveryMs(m, settings.intervalSeconds, now) : staleAfterMs;
+      return m
+        ? staleAfterMs - settings.intervalSeconds * 1000 + readEveryMs(m, settings.intervalSeconds, now, settings.hiddenAntigravityGroups)
+        : staleAfterMs;
     };
     // Settings list every account, disabled ones too; the service measures only enabled ones.
     const configured = settings.accounts.filter(a => a.providerId === id);

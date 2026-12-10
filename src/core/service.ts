@@ -616,7 +616,9 @@ export async function createService({
     const provider = providers.find(p => p.id === adapter.id);
     if (!provider) return;
     const now = clock();
-    const toRead = due ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now)) : provider.accounts;
+    const toRead = due
+      ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenAntigravityGroups))
+      : provider.accounts;
     // Nothing to read: the tool keeps its readings, and the window counts down from them.
     if (!toRead.length && provider.accounts.length) return;
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;

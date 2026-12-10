@@ -8,6 +8,7 @@ import type { Account, AutoContinue, MeasuredAccount, PassedOver, PassOverReason
 import { AppError } from './errors.ts';
 import { isObject } from './files.ts';
 import { nameMatchesFamily, quotaScopeFamily } from './model-families.ts';
+import { isSpent, resetSince } from './read-schedule.ts';
 
 export const QUOTA_FLOOR_PERCENT = 5;
 // How old a reading may be to count as the quota now (eligibility, moves). Kept readings are a
@@ -43,10 +44,16 @@ function relevantWindows(account: MeasuredAccount | null, model: string | undefi
   };
 }
 
+// A reading counts as the quota now for a few minutes, or as long as the account is meant to go
+// unread (read-schedule.ts): what the user chose for it, or, while it is spent, until its reset;
+// a spent limit does not come back before then. A reset that came since ends it either way.
 export function isMeasurementFresh(account: MeasuredAccount | null, now: number): account is MeasuredAccount {
   const fetchedAt = Date.parse(account?.fetchedAt ?? '');
   const age = now - fetchedAt;
-  return account?.status === 'ok' && Number.isFinite(fetchedAt) && age >= 0 && age <= FRESH_READING_MAX_AGE_MS;
+  if (account?.status !== 'ok' || !Number.isFinite(fetchedAt) || age < 0) return false;
+  if (age <= FRESH_READING_MAX_AGE_MS) return true;
+  if (resetSince(account, fetchedAt, now)) return false;
+  return age <= (account.readEveryMinutes ?? 0) * DURATION_MS.MINUTE || isSpent(account, now);
 }
 
 export type KnownWindow = QuotaWindow & { remainingPercent: number };

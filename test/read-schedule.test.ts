@@ -25,6 +25,8 @@ test('an account is spent only while every group of its limits is at 0 until a t
   assert.equal(isSpent(reading([{ ...spentGemini, resetsAt: null }]), NOW), false, 'no known reset');
   assert.equal(isSpent(reading([{ ...spentGemini, resetsAt: at(NOW - MIN) }]), NOW), false, 'the reset has come');
   assert.equal(isSpent(reading([]), NOW), false);
+  assert.equal(isSpent(reading([spentGemini, freeClaude]), NOW, ['claude']), true, 'the group with quota is hidden');
+  assert.equal(isSpent(reading([spentGemini, freeClaude]), NOW, ['Gemini', 'Claude']), false, 'nothing shown');
 });
 
 test('a reading holds for the chosen time, else an hour once spent, else the refresh interval', () => {
