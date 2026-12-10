@@ -9,6 +9,8 @@ export interface FetchResult {
   completeness?: 'complete' | 'partial';
   removedWindowIds?: readonly string[];
   plan?: string;
+  // The models the account may use, as the tool lists them; a plan offers some only.
+  models?: readonly string[];
   // The e-mail the account is signed in with, as the tool recorded it on this device.
   signedInAs?: string;
   // Opaque provider identity verified by the usage read, independent of display labels.

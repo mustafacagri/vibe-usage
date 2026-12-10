@@ -233,7 +233,8 @@ fallback target: the app starts nothing in it.
   and, if the file was ever damaged, `settings.json.damaged-<time>`. Next to them, `history.json` keeps a week of quota
   percentages for the chart and the forecast (numbers only), `token-usage.json` the token counts read from Claude Code's and Codex's own logs (numbers, model names and the log
   files' paths; never the conversations), `measurements.json` each account's last good reading (its
-  limits, percentages, reset times and plan, and when the app reads it again, shown as stale after a restart until a fresh read), and `continuity.json`
+  limits, percentages, reset times and plan, for Antigravity the model ids the account may use (`agy models`, listed
+  daily and again when its plan changes), and when the app reads it again, shown as stale after a restart until a fresh read), and `continuity.json`
   the handover history: project folders, tool and account ids, session ids and outcomes, never conversation text,
   tokens or e-mails. Settings can include account email labels and local paths. The local
   `settings.json.lock.sqlite` coordinates writes from the desktop app and CLI. A save cut short by a crash or power cut

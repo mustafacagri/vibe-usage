@@ -10,6 +10,7 @@ import {
   createAntigravityProfileFolder,
   createAntigravityProvider,
   isSignedInAntigravityProfile,
+  parseAgyModels,
   parseAntigravityTokenDocument,
   type AntigravityProviderOptions,
   type LanguageServer
@@ -139,9 +140,11 @@ test('each profile is read with agy usage in its own folder, isolated from the d
   assert.equal(geminiWeekly(personalReading)?.remainingPercent, 50);
   assert.deepEqual([workReading.result.signedInAs, workReading.result.plan], ['work@example.com', 'pro']);
 
-  assert.equal(calls.length, 2, 'one agy run per profile');
+  const usageRuns = calls.filter(c => c.args.at(-2) === 'usage');
+  assert.equal(usageRuns.length, 2, 'one usage run per profile');
+  // Every run, the daily model list's included, keeps to the profile's own storage.
   for (const call of calls) {
-    assert.deepEqual(call.args.slice(-2), ['usage', '--json']);
+    if (call.args.at(-1) !== 'models') assert.deepEqual(call.args.slice(-2), ['usage', '--json']);
     // No log file per read piles up in the profile folder.
     if (process.platform !== 'win32') assert.ok(call.args.includes('--log-file=/dev/null'));
     // File storage: the run never reads or writes the OS keyring the app signs in with.
@@ -149,7 +152,7 @@ test('each profile is read with agy usage in its own folder, isolated from the d
     assert.equal(call.env.AGY_CLI_DISABLE_AUTO_UPDATE, '1');
   }
   assert.deepEqual(
-    calls.map(c => c.args.find(arg => arg.startsWith('--gemini_dir='))).sort(),
+    usageRuns.map(c => c.args.find(arg => arg.startsWith('--gemini_dir='))).sort(),
     [`--gemini_dir=${personal}`, `--gemini_dir=${work}`].sort()
   );
 });
@@ -290,4 +293,57 @@ test("a profile's own old agy logs go, at most once a day; nothing else in the f
   }
   assert.deepEqual(left, ['cli-20261102_120000.log', 'cli-20261209_120000.log', 'notes.log']);
   assert.equal(await fs.readFile(path.join(home, 'outside.log'), 'utf8'), 'keep');
+});
+
+test("each account's models are listed by agy at most once a day and carried with its reading", async t => {
+  const home = await tempDir(t, 'vibe-agy-models-');
+  const dir = await signedInProfile(home, 'a@example.com');
+  const listing =
+    'Fetching available models...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n';
+  const { adapter, calls } = provider(home, () => Promise.resolve(agyUsage(1)), {
+    runAgy: (_binary: string, args: readonly string[]) => {
+      calls.push({ args, env: undefined });
+      return Promise.resolve(args.includes('models') ? listing : agyUsage(1));
+    }
+  });
+  const read = async (): Promise<readonly string[] | undefined> => {
+    const readings = await adapter.fetchAll?.([antigravityProfile(dir, 'a@example.com')], context());
+    const reading = [...(readings?.values() ?? [])][0];
+    return reading?.kind === 'complete' ? reading.result.models : undefined;
+  };
+  assert.deepEqual(await read(), ['gemini-4-hydrogen-high', 'gemini-4-hydrogen-low']);
+  assert.deepEqual(await read(), ['gemini-4-hydrogen-high', 'gemini-4-hydrogen-low'], 'the same list, not asked again');
+  assert.equal(calls.filter(c => c.args.includes('models')).length, 1);
+  assert.equal(calls.filter(c => c.args.includes('usage')).length, 2);
+});
+
+test('a changed plan lists the models again at once; output of another shape gives no list', async t => {
+  const home = await tempDir(t, 'vibe-agy-models-plan-');
+  const dir = await signedInProfile(home, 'a@example.com');
+  let tier = 'free-tier';
+  let listing = 'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n';
+  const { adapter, calls } = provider(home, () => Promise.resolve(agyUsage(1)), {
+    postJson: () => Promise.resolve({ cloudaicompanionProject: 'proj-1', paidTier: { id: tier } }),
+    runAgy: (_binary: string, args: readonly string[]) => {
+      calls.push({ args, env: undefined });
+      return Promise.resolve(args.includes('models') ? listing : agyUsage(1));
+    }
+  });
+  const read = async (): Promise<readonly string[] | undefined> => {
+    const readings = await adapter.fetchAll?.([antigravityProfile(dir, 'a@example.com')], context());
+    const reading = [...(readings?.values() ?? [])][0];
+    return reading?.kind === 'complete' ? reading.result.models : undefined;
+  };
+  assert.deepEqual(await read(), ['gemini-4-hydrogen-low']);
+  // Upgraded: the next read lists again, not a day later.
+  tier = 'g1-pro-tier';
+  listing = 'gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n';
+  assert.deepEqual(await read(), ['gemini-4-neon-high', 'gemini-4-hydrogen-low']);
+  assert.equal(calls.filter(c => c.args.includes('models')).length, 2);
+
+  assert.deepEqual(parseAgyModels('Fetching available models...\nmodel-a\tA\n'), ['model-a']);
+  // A row of another shape means agy's output changed: no list rather than part of one.
+  assert.deepEqual(parseAgyModels('model-a\tA\nModel B (new)\tB\n'), []);
+  assert.deepEqual(parseAgyModels('{"models":["model-a"]}'), []);
+  assert.deepEqual(parseAgyModels(''), []);
 });

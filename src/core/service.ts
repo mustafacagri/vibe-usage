@@ -286,7 +286,8 @@ export async function createService({
                 status: 'stale',
                 windows: structuredClone(last.windows),
                 fetchedAt: last.fetchedAt,
-                ...(last.plan ? { plan: last.plan } : {})
+                ...(last.plan ? { plan: last.plan } : {}),
+                ...(last.models ? { models: [...last.models] } : {})
               }
             : { ...account, status: 'pending', windows: [] };
         });
@@ -496,6 +497,9 @@ export async function createService({
     const windows = result.windows.map(normalizeWindow);
     if (!windows.length && result.status !== 'no_limits_reported') throw new ProviderError('invalid_response');
     if (result.plan) target.plan = result.plan;
+    // A list counts for the reading that brought it: none now is unknown, not the last one.
+    if (result.models) target.models = [...result.models];
+    else delete target.models;
     if (result.resetCredits !== undefined) target.resetCredits = result.resetCredits;
     else delete target.resetCredits;
     if (result.accountKey) target.accountKey = result.accountKey;

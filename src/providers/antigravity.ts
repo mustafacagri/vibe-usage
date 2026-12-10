@@ -7,6 +7,7 @@ import path from 'node:path';
 import { cleanEnvironment, type Environment } from '../core/environment.ts';
 import { AppError, ProviderError, systemErrorCode } from '../core/errors.ts';
 import { attemptSync, field, isObject, parseJson } from '../core/files.ts';
+import { MODEL_ID } from '../core/measurements.ts';
 import { hasControlChars, isoFromUnixSeconds, normalizeEmail, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
 import { accountId, durationLabel, isOneOf, MAX_LABEL_LENGTH, MEDIA_TYPE, MINUTES, type PeriodLabel } from '../shared/catalog.ts';
 import type { Account, QuotaWindow } from '../shared/types.ts';
@@ -56,6 +57,11 @@ const AGY_STAGGER_MS = 6000;
 const AGY_LOG_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const AGY_LOG_PRUNE_EVERY_MS = 24 * 60 * 60 * 1000;
 const AGY_LOG_NAME = /^cli-\d{8}_\d{6}\.log$/;
+
+// The models an account may use change with its plan: they are listed again when the plan or the
+// signed-in account changed, and otherwise once a day.
+const AGY_MODELS_EVERY_MS = 24 * 60 * 60 * 1000;
+const MODELS_BUDGET_MS = 6000;
 
 // The plan name is asked after agy, and given up after this long: it is a side detail.
 const PLAN_BUDGET_MS = 4000;
@@ -127,6 +133,16 @@ function addUnique(ids: Set<string>, id: string): string {
 // buckets: [{id, name, window, remaining_fraction, reset_time?, disabled?}]}]}}}`. Unlike the
 // cloud's own quota summary, it keeps a group whose weekly limit is spent: 0, with its reset.
 // Window ids hash the same group, bucket and window as before, so a limit keeps its history.
+// `agy models` prints one model a line: its id, a tab, its name; lines without a tab are its
+// messages. All or nothing: when any listed line is not that shape, agy's output changed and the
+// list is unknown (empty), never a partial one that would leave models out.
+export function parseAgyModels(output: string): string[] {
+  const rows = output.split(/\r?\n/).filter(line => line.includes('\t'));
+  const ids = rows.map(line => line.split('\t')[0]?.trim() ?? '');
+  if (!ids.length || ids.some(id => !MODEL_ID.test(id))) return [];
+  return [...new Set(ids)];
+}
+
 export function parseAgyUsage(output: string): QuotaWindow[] {
   let raw: unknown;
   try {
@@ -775,7 +791,8 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
   const agyCommand = options.agyCommand ?? (() => findCommand('agy'));
   const profileHome = options.home ?? (options.discoverAntigravityServers ? undefined : os.homedir());
   const random = options.random ?? Math.random;
-  const fetchTimeoutMs = AGY_STAGGER_MS + AGY_USAGE_TIMEOUT_MS + PLAN_BUDGET_MS + READ_SLACK_MS;
+  // After agy's usage, the plan, then the model list, which depends on it.
+  const fetchTimeoutMs = AGY_STAGGER_MS + AGY_USAGE_TIMEOUT_MS + PLAN_BUDGET_MS + MODELS_BUDGET_MS + READ_SLACK_MS;
 
   // The plan is a side detail: the reading stands without it. `agy usage` has just renewed the
   // folder's access token when it had expired, so the file holds a working one.
@@ -811,10 +828,12 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     const windows = parseAgyUsage(output);
     pruneAgyLogs(configDir);
     const plan = await withinMs(readPlan(configDir, context), PLAN_BUDGET_MS).catch(() => undefined);
+    const models = await readModels(command, configDir, `${token.email ?? ''}|${plan ?? ''}`, context);
     return {
       windows,
       completeness: 'complete',
       ...(plan ? { plan } : {}),
+      ...(models ? { models } : {}),
       ...(token.email ? { signedInAs: token.email } : {})
     };
   }
@@ -861,6 +880,33 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // The account's models, listed by agy once a day, or at once when `listedFor` (the signed-in
+  // account and its plan) changed. A failed listing waits a day too; the last list for the same
+  // account and plan stands in meanwhile, and none for another.
+  const modelLists = new Map<string, { at: number; listedFor: string; models: readonly string[] }>();
+  async function readModels(
+    command: { binary: string; args: readonly string[] },
+    configDir: string,
+    listedFor: string,
+    context: RefreshContext
+  ): Promise<readonly string[] | undefined> {
+    const kept = modelLists.get(configDir);
+    const last = kept?.listedFor === listedFor ? kept : undefined;
+    if (last && Date.now() - last.at < AGY_MODELS_EVERY_MS) return last.models.length ? last.models : undefined;
+    const output = await withinMs(
+      runAgy(command.binary, [...command.args, ...AGY_QUIET_LOG, `--gemini_dir=${configDir}`, 'models'], {
+        ...context,
+        env: cleanEnvironment({ ...ANTIGRAVITY_ISOLATION_ENV }),
+        timeoutMs: MODELS_BUDGET_MS
+      }),
+      MODELS_BUDGET_MS
+    ).catch(() => undefined);
+    const listed = output === undefined ? [] : parseAgyModels(output);
+    const models = listed.length ? listed : last?.models;
+    modelLists.set(configDir, { at: Date.now(), listedFor, models: models ?? [] });
+    return models?.length ? models : undefined;
   }
 
   // Only agy's own log files (by name, regular files, not links) in the profile's log folder.
