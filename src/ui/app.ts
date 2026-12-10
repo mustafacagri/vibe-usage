@@ -752,6 +752,13 @@ function accountBody(provider: Provider, shown: MeasuredAccount, accounts: reado
   return nodes;
 }
 
+// Why an account has no cell for a limit the others have: a good reading that lists its limits
+// without this one says the plan has none (a free Antigravity plan has no 5-hour limit).
+function missingNote(account: MeasuredAccount): string {
+  if (account.plan === 'free' && account.status === 'no_limits_reported') return 'FREE';
+  return account.status === 'ok' && account.windows.length ? t('notInPlan') : t('noData');
+}
+
 // One limit across accounts: its name, then a column per account.
 function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): HTMLElement {
   const row = element('div', 'compare');
@@ -761,9 +768,7 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
       const window = shownWindows(account).find(w => w.id === sample.id);
       if (window) return quotaCell(window, false, pickerName(account), account);
       const cell = element('div', 'quota missing');
-      cell.append(
-        quotaLine(pickerName(account), account.plan === 'free' && account.status === 'no_limits_reported' ? 'FREE' : t('noData'))
-      );
+      cell.append(quotaLine(pickerName(account), missingNote(account)));
       return cell;
     })
   );

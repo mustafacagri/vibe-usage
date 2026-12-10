@@ -117,6 +117,12 @@ esac
     assert.equal(await fs.readFile(path.join(store, 'gemini.antigravity'), 'utf8'), await fs.readFile(token, 'utf8'));
     assert.equal(await fs.readFile(path.join(store, 'vibe-usage.antigravity-backup'), 'utf8'), '{"token":{"access_token":"old"}}');
     assert.match(await fs.readFile(path.join(dir, 'pkill.log'), 'utf8'), /-TERM -u \d+ -f -- \/agy --hub\( \|\$\)/);
+    // From one listed account to another: the app's own sign-in stays the backup.
+    const other = path.join(dir, 'other-token');
+    await fs.writeFile(other, '{"token":{"access_token":"other"}}');
+    assert.equal(run('swap', other), '{"ok":true,"backedUp":false,"hubRestarted":true}');
+    assert.equal(await fs.readFile(path.join(store, 'gemini.antigravity'), 'utf8'), '{"token":{"access_token":"other"}}');
+    assert.equal(await fs.readFile(path.join(store, 'vibe-usage.antigravity-backup'), 'utf8'), '{"token":{"access_token":"old"}}');
     assert.equal(run('restore'), '{"ok":true,"hubRestarted":true}');
     assert.equal(await fs.readFile(path.join(store, 'gemini.antigravity'), 'utf8'), '{"token":{"access_token":"old"}}');
     assert.equal(run('switch', path.join(dir, 'missing')), '{"ok":false,"error":"token_missing"}');

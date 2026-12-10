@@ -3,7 +3,12 @@
 import { randomUUID } from 'node:crypto';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { restoreAntigravityBackup, switchAntigravityAccount, type AntigravitySwitchResult } from '../core/antigravity-switch.ts';
+import {
+  restoreAntigravityBackup,
+  runsWithListedAccount,
+  switchAntigravityAccount,
+  type AntigravitySwitchResult
+} from '../core/antigravity-switch.ts';
 import type { Continuity } from '../core/continuity.ts';
 import type { Installer } from '../core/updater.ts';
 import { collectDiagnostics, renderDiagnosticsReport, type ToolProbe } from '../core/diagnostics.ts';
@@ -116,7 +121,7 @@ export interface MainContext {
   copyText(text: string): Promise<void>;
   // Manual Antigravity active-login switching and backup restore (injectable for tests).
   antigravitySwitch?: {
-    switchAccount: (account: Account) => Promise<AntigravitySwitchResult>;
+    switchAccount: (account: Account, keepBackup: boolean) => Promise<AntigravitySwitchResult>;
     restoreBackup: () => Promise<AntigravitySwitchResult>;
     refreshBackup?: () => Promise<void>;
   };
@@ -131,7 +136,7 @@ export function createHandlers(context: MainContext): Handlers {
   const settings = (): Settings => service.snapshot().settings;
   const launchContext = { dataDir, homeDir, platform, spawnProcess };
   const agySwitch = context.antigravitySwitch ?? {
-    switchAccount: account => switchAntigravityAccount(account, { platform }),
+    switchAccount: (account, keepBackup) => switchAntigravityAccount(account, { platform, keepBackup }),
     restoreBackup: () => restoreAntigravityBackup({ platform })
   };
 
@@ -419,7 +424,7 @@ export function createHandlers(context: MainContext): Handlers {
         ?.accounts.find(a => a.id === account.id);
       if (live?.activeLogin) return { status: 'already_active' };
       if (!(await context.confirm('switchAntigravityConfirm', 'switchAntigravityBtn'))) return { status: 'canceled' };
-      const result = await agySwitch.switchAccount(account);
+      const result = await agySwitch.switchAccount(account, runsWithListedAccount(service.snapshot()));
       await agySwitch.refreshBackup?.();
       // The keyring holds this account now: a second click on it, or one on the account just left,
       // must not act on the app's old sign-in while its services come back.

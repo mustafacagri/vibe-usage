@@ -185,6 +185,7 @@ export const en = {
   passiveSource: 'Passive at source',
   passiveSourceDetail: 'Passive at source; model access not verified',
   noData: 'No data',
+  notInPlan: 'Not in plan',
   notMeasuredYet: 'Not measured yet',
   measurementTimeUnknown: 'Measurement time unknown',
   accountA: 'Account A',

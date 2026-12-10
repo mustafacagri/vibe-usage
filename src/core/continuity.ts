@@ -50,7 +50,11 @@ import type {
   Suggestion,
   TransitionRecord
 } from '../shared/types.ts';
-import { switchAntigravityAccount as defaultSwitchAntigravity, type AntigravitySwitchResult } from './antigravity-switch.ts';
+import {
+  runsWithListedAccount,
+  switchAntigravityAccount as defaultSwitchAntigravity,
+  type AntigravitySwitchResult
+} from './antigravity-switch.ts';
 import {
   endClaudeSession,
   findClaudeProcess,
@@ -269,7 +273,7 @@ export interface MoveOptions {
   tab?: string | null | undefined;
   processes?: ProcessControl | undefined;
   // Switches the active OS-keyring Antigravity login before opening Antigravity on an isolated profile.
-  switchAntigravity?: ((account: Account) => Promise<AntigravitySwitchResult>) | undefined;
+  switchAntigravity?: ((account: Account, options: { keepBackup: boolean }) => Promise<AntigravitySwitchResult>) | undefined;
 }
 
 async function pickedUp(file: string): Promise<boolean> {
@@ -362,7 +366,7 @@ export async function continueSession(
   }
   let switchedAntigravity = false;
   if (to.providerId === 'antigravity' && to.account?.configDir) {
-    await (options.switchAntigravity ?? defaultSwitchAntigravity)(to.account);
+    await (options.switchAntigravity ?? defaultSwitchAntigravity)(to.account, { keepBackup: runsWithListedAccount(state) });
     switchedAntigravity = true;
   }
   const result = await executeHandover(
@@ -441,7 +445,7 @@ export interface ContinuityOptions {
   // Reload shared settings after waiting for process/transcript checks and before dispatch.
   getCurrentSnapshot?: () => Promise<Snapshot>;
   start?: typeof continueSession;
-  switchAntigravity?: (account: Account) => Promise<AntigravitySwitchResult>;
+  switchAntigravity?: (account: Account, options: { keepBackup: boolean }) => Promise<AntigravitySwitchResult>;
   clock?: () => number;
   // How many settled history records are kept.
   historyCap?: number;

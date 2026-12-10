@@ -22,7 +22,9 @@ switch to an isolated Antigravity profile, Vibe Usage runs a platform helper scr
 entry (`gemini:antigravity` in Windows Credential Manager; service `gemini`, account `antigravity` in macOS Keychain
 and in the Linux Secret Service) into a separate OS-keyring backup entry (`vibe-usage:antigravity-backup` on Windows;
 service `vibe-usage`, account `antigravity-backup` on macOS and Linux) before replacing the active entry, then restarts
-your user's local `agy --hub` processes (on Linux each Antigravity window starts its own again).
+your user's local `agy --hub` processes (on Linux each Antigravity window starts its own again). When the active entry
+is one of the listed profiles (which their own switch brings back), the backup is left as it is, so it keeps the
+sign-in the app had of its own.
 Token bytes are never written to `settings.json`, logs, or Node.js memory during switch or restore, and you can restore
 the previous sign-in at any time. Running Antigravity IDE sessions keep their previous sign-in in memory until
 restarted.

@@ -185,6 +185,7 @@ export const ru: Messages = {
   passiveSource: 'Пассивен в источнике',
   passiveSourceDetail: 'Пассивен в источнике; доступ к модели не подтверждён',
   noData: 'Нет данных',
+  notInPlan: 'Нет в тарифе',
   notMeasuredYet: 'Ещё не измерено',
   measurementTimeUnknown: 'Время измерения неизвестно',
   accountA: 'Аккаунт A',

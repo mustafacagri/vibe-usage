@@ -217,7 +217,8 @@ fallback target: the app starts nothing in it.
   between accounts on its own, an expired Claude Code sign-in is renewed by Claude Code itself: one minimal Haiku request
   (one word, no tools, nothing saved), at most every 30 minutes per account. Antigravity profiles (`~/.antigravity-*`)
   are renewed by `agy` itself when their quota is read. Manually switching
-  the active Antigravity login backs up the previous OS-keyring entry first so you can restore it anytime. Continuing a
+  the active Antigravity login backs up the previous OS-keyring entry first so you can restore it anytime (not when it
+  is a listed account, which its own switch brings back: the backup keeps the app's own sign-in). Continuing a
   Claude Code session on another account copies its transcript into that account's profile folder; the original is left
   as it is.
 - **Few endpoints.** Quota requests go only to the Anthropic, Cursor and GitHub Copilot usage endpoints, with TLS

@@ -180,6 +180,7 @@ export const tr: Messages = {
   passiveSource: 'Kaynakta pasif',
   passiveSourceDetail: 'Kaynakta pasif; model erişimi doğrulanmadı',
   noData: 'Veri yok',
+  notInPlan: 'Planda yok',
   notMeasuredYet: 'Henüz ölçülmedi',
   measurementTimeUnknown: 'Ölçüm zamanı bilinmiyor',
   accountA: 'Hesap A',

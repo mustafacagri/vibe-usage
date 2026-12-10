@@ -47,7 +47,7 @@ case "$ACTION" in
     fi
     ;;
 
-  switch)
+  switch | swap)
     if [[ -z "$TOKEN_FILE" || ! -f "$TOKEN_FILE" ]]; then
       emit '{"ok":false,"error":"token_missing"}'
       exit 0
@@ -56,8 +56,9 @@ case "$ACTION" in
     payload_hex="$(printf '%s' "$payload" | /usr/bin/xxd -p | /usr/bin/tr -d '\r\n')"
     unset payload
 
+    # swap: the sign-in replaced is one the app lists, so the backup keeps what it holds.
     backed_up="false"
-    if existing="$("$SECURITY" find-generic-password -s "$ACTIVE_SERVICE" -a "$ACTIVE_ACCOUNT" -w 2>/dev/null)"; then
+    if [[ "$ACTION" == switch ]] && existing="$("$SECURITY" find-generic-password -s "$ACTIVE_SERVICE" -a "$ACTIVE_ACCOUNT" -w 2>/dev/null)"; then
       if [[ -n "$existing" ]]; then
         existing_hex="$(printf '%s' "$existing" | /usr/bin/xxd -p | /usr/bin/tr -d '\r\n')"
         unset existing

@@ -182,6 +182,7 @@ export const nl: Messages = {
   passiveSource: 'Passief bij bron',
   passiveSourceDetail: 'Passief bij bron; modeltoegang niet geverifieerd',
   noData: 'Geen gegevens',
+  notInPlan: 'Niet in abonnement',
   notMeasuredYet: 'Nog niet gemeten',
   measurementTimeUnknown: 'Meettijd onbekend',
   accountA: 'Account A',

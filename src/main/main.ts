@@ -715,7 +715,7 @@ async function start(): Promise<void> {
     setTimeout,
     watchFolder,
     antigravitySwitch: {
-      switchAccount: account => switchAntigravityAccount(account),
+      switchAccount: (account, keepBackup) => switchAntigravityAccount(account, { keepBackup }),
       restoreBackup: () => restoreAntigravityBackup(),
       refreshBackup: refreshAntigravityBackup
     }

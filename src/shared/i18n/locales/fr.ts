@@ -184,6 +184,7 @@ export const fr: Messages = {
   passiveSource: 'Passif à la source',
   passiveSourceDetail: 'Passif à la source ; accès modèle non vérifié',
   noData: 'Aucune donnée',
+  notInPlan: 'Non inclus dans le forfait',
   notMeasuredYet: 'Pas encore mesuré',
   measurementTimeUnknown: 'Heure de mesure inconnue',
   accountA: 'Compte A',

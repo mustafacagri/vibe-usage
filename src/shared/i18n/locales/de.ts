@@ -183,6 +183,7 @@ export const de: Messages = {
   passiveSource: 'Passiv an der Quelle',
   passiveSourceDetail: 'Passiv an der Quelle; Modellzugriff nicht geprüft',
   noData: 'Keine Daten',
+  notInPlan: 'Nicht im Tarif',
   notMeasuredYet: 'Noch nicht gemessen',
   measurementTimeUnknown: 'Messzeit unbekannt',
   accountA: 'Konto A',

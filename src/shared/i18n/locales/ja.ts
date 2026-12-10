@@ -179,6 +179,7 @@ export const ja: Messages = {
   passiveSource: 'ソース側でパッシブ',
   passiveSourceDetail: 'ソース側でパッシブ。モデルへのアクセスは未検証です',
   noData: 'データなし',
+  notInPlan: 'プラン対象外',
   notMeasuredYet: '未測定',
   measurementTimeUnknown: '測定時刻不明',
   accountA: 'アカウント A',

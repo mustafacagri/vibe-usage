@@ -178,6 +178,7 @@ export const zh: Messages = {
   passiveSource: '源端处于静默状态',
   passiveSourceDetail: '源端处于静默状态；模型访问权限未验证',
   noData: '暂无数据',
+  notInPlan: '套餐不含',
   notMeasuredYet: '尚未测定',
   measurementTimeUnknown: '测定时间未知',
   accountA: '账号 A',

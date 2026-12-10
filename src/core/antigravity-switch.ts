@@ -11,7 +11,7 @@ import path from 'node:path';
 import { antigravityTokenPath } from '../providers/antigravity.ts';
 import { runProcess as defaultRunProcess, unpackedPath, windowsPowerShell, type RunProcess } from '../providers/common.ts';
 import { isRegularFile } from '../providers/profiles.ts';
-import type { Account } from '../shared/types.ts';
+import type { Account, Snapshot } from '../shared/types.ts';
 import type { Environment } from './environment.ts';
 import { AppError } from './errors.ts';
 import { isObject, parseJson } from './files.ts';
@@ -40,12 +40,18 @@ export interface AntigravitySwitchOptions {
   isFile?: (file: string) => Promise<boolean>;
 }
 
+// Whether the app runs with one of the listed accounts now. Its sign-in then needs no backup: that
+// account's own switch brings it back, and the backup keeps the app's own sign-in instead.
+export const runsWithListedAccount = (snapshot: Snapshot): boolean =>
+  snapshot.providers.some(p => p.id === 'antigravity' && p.accounts.some(a => a.activeLogin));
+
 export interface AntigravitySwitchResult {
   hubRestarted: boolean;
   backedUp?: boolean;
 }
 
-type HelperAction = 'status' | 'switch' | 'restore';
+// `swap` switches as `switch` does, leaving the backup as it is.
+type HelperAction = 'status' | 'switch' | 'swap' | 'restore';
 
 interface HelperResponse {
   ok: boolean;
@@ -135,7 +141,10 @@ export async function hasAntigravityBackup(options: AntigravitySwitchOptions = {
 
 // Replaces the active OS-keyring Antigravity login with `account`'s isolated profile token,
 // backing up the previous entry first and restarting `agy --hub`.
-export async function switchAntigravityAccount(account: Account, options: AntigravitySwitchOptions = {}): Promise<AntigravitySwitchResult> {
+export async function switchAntigravityAccount(
+  account: Account,
+  options: AntigravitySwitchOptions & { keepBackup?: boolean } = {}
+): Promise<AntigravitySwitchResult> {
   if (account.providerId !== 'antigravity' || !account.configDir) throw new AppError('account_not_found');
   const configDir = validateConfigDir(account.configDir);
   const tokenFile = antigravityTokenPath(configDir);
@@ -143,7 +152,7 @@ export async function switchAntigravityAccount(account: Account, options: Antigr
   if (!(await checkFile(tokenFile))) throw new AppError('auth_missing');
   let response: HelperResponse;
   try {
-    response = await runHelper('switch', tokenFile, options);
+    response = await runHelper(options.keepBackup ? 'swap' : 'switch', tokenFile, options);
   } catch (error) {
     if (error instanceof AppError) throw error;
     throw new AppError('antigravity_switch_failed');

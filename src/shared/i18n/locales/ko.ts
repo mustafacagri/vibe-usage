@@ -179,6 +179,7 @@ export const ko: Messages = {
   passiveSource: '소스에서 비활성',
   passiveSourceDetail: '소스에서 비활성; 모델 접근 권한이 검증되지 않음',
   noData: '데이터 없음',
+  notInPlan: '플랜에 없음',
   notMeasuredYet: '아직 측정되지 않음',
   measurementTimeUnknown: '측정 시간 알 수 없음',
   accountA: '계정 A',

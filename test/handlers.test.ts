@@ -729,15 +729,23 @@ test('switching and restoring the active Antigravity sign-in require explicit co
     configDir: path.join(home, '.antigravity-2'),
     primary: false
   });
+  const second = account({
+    id: 'antigravity:profile-3',
+    providerId: 'antigravity',
+    configDir: path.join(home, '.antigravity-3'),
+    primary: false
+  });
   const local = account({ id: 'antigravity:local', providerId: 'antigravity', primary: true });
-  await context.service.updateSettings({ accounts: [local, isolated] });
+  await context.service.updateSettings({ accounts: [local, isolated, second] });
   const switched: string[] = [];
+  const keptBackup: boolean[] = [];
   let restored = 0;
   let refreshedBackup = 0;
   context.antigravitySwitch = {
-    switchAccount: target => {
+    switchAccount: (target, keepBackup) => {
       switched.push(target.id);
-      return Promise.resolve({ hubRestarted: true, backedUp: true });
+      keptBackup.push(keepBackup);
+      return Promise.resolve({ hubRestarted: true, backedUp: !keepBackup });
     },
     restoreBackup: () => {
       restored++;
@@ -757,18 +765,21 @@ test('switching and restoring the active Antigravity sign-in require explicit co
   // Marked at once, before the app's services come back: a second click changes nothing.
   assert.deepEqual(await handlers.switchAntigravityAccount(isolated.id), { status: 'already_active' });
   assert.deepEqual(switched, [isolated.id]);
-  assert.equal(refreshedBackup, 1);
+  // From a listed account to another, the backup keeps the sign-in the app had of its own.
+  assert.deepEqual(await handlers.switchAntigravityAccount(second.id), { status: 'switched', hubRestarted: true });
+  assert.deepEqual(keptBackup, [false, true]);
+  assert.equal(refreshedBackup, 2);
   assert.ok(log.dialogs.includes('switchAntigravityConfirm'));
   // The services come back with the new sign-in over a while: which one runs is asked as they do.
   const followUps = timers.filter(timer => (SWITCH_FOLLOW_UP_MS as readonly number[]).includes(timer.ms));
-  assert.equal(followUps.length, SWITCH_FOLLOW_UP_MS.length);
+  assert.equal(followUps.length, 2 * SWITCH_FOLLOW_UP_MS.length, 'each switch follows its own');
   for (const timer of followUps) timer.task();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(log.refreshed.at(-1), 'antigravity');
 
   assert.deepEqual(await handlers.restoreAntigravityAccount(), { status: 'restored', hubRestarted: true });
   assert.equal(restored, 1);
-  assert.equal(refreshedBackup, 2);
+  assert.equal(refreshedBackup, 3);
   assert.ok(log.dialogs.includes('restoreAntigravityConfirm'));
 
   const declined = await harness(t, { confirm: false });

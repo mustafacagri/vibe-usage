@@ -45,13 +45,14 @@ case "$ACTION" in
     fi
     ;;
 
-  switch)
+  switch | swap)
     if [[ -z "$TOKEN_FILE" || ! -s "$TOKEN_FILE" ]]; then
       emit '{"ok":false,"error":"token_missing"}'
       exit 0
     fi
+    # swap: the sign-in replaced is one the app lists, so the backup keeps what it holds.
     backed_up="false"
-    if has_item gemini antigravity; then
+    if [[ "$ACTION" == switch ]] && has_item gemini antigravity; then
       if ! lookup gemini antigravity | store vibe-usage antigravity-backup; then
         emit '{"ok":false,"error":"backup_failed"}'
         exit 0

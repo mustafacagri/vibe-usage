@@ -184,6 +184,7 @@ export const pt: Messages = {
   passiveSource: 'Passivo na fonte',
   passiveSourceDetail: 'Passivo na fonte; acesso ao modelo não verificado',
   noData: 'Sem dados',
+  notInPlan: 'Não incluído no plano',
   notMeasuredYet: 'Ainda não medido',
   measurementTimeUnknown: 'Hora da medição desconhecida',
   accountA: 'Conta A',
