@@ -147,6 +147,8 @@ export const ko: Messages = {
   removeAccount: '✕ 삭제',
   accountLabelPlaceholder: '계정 라벨',
   accountLabelTitle: '창과 알림에 표시되는 이름',
+  accountReadTitle: '읽는 주기',
+  accountReadAuto: '자동 · 소진 시 1시간마다',
   addAccountBtn: '+ {tool} 계정 추가',
   restoreAccountsBtn: '삭제된 계정 복원 ({n})',
   settingsHelp: '각 계정의 최초 로그인은 별도 프로필에서 수행됩니다. 1순위 도구가 스마트 실행을 제어합니다.',

@@ -52,6 +52,9 @@ test('invalid intervals, paths, duplicate primaries and unknown fields are rejec
   assert.throws(() => validateSettings({ ...base, accessToken: 'do-not-save' }), /unknown_setting/);
   assert.throws(() => validateSettings({ ...base, accounts: ['a', 'b'].map(id => account({ id: `claude:${id}` })) }), /duplicate_primary/);
   assert.throws(() => validateSettings({ ...base, language: 'xx' }), /invalid_settings/);
+  for (const readEveryMinutes of [0, 7, '60', 10_000])
+    assert.throws(() => validateSettings({ ...base, accounts: [account({ readEveryMinutes })] }), /invalid_account_flags/);
+  assert.equal(validateSettings({ ...base, accounts: [account({ readEveryMinutes: 1440 })] }).accounts[0]?.readEveryMinutes, 1440);
 });
 
 test('provider order and preferred models are validated', () => {

@@ -147,6 +147,8 @@ export interface Account {
   // When a pending account's sign-in closes (ms since the epoch); kept so that it outlasts a restart.
   signInUntil?: number;
   email?: string;
+  // How often the background refresh reads it (one of ACCOUNT_READ_MINUTES); unset: automatic.
+  readEveryMinutes?: number;
   primary: boolean;
   enabled: boolean;
 }

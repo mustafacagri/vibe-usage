@@ -149,6 +149,8 @@ export const nl: Messages = {
   removeAccount: '✕ Verwijderen',
   accountLabelPlaceholder: 'Accountlabel',
   accountLabelTitle: 'Naam in het venster en in meldingen',
+  accountReadTitle: 'Hoe vaak het wordt gelezen',
+  accountReadAuto: 'Automatisch · elk uur als het op is',
   addAccountBtn: '+ {tool}-account',
   restoreAccountsBtn: 'Accounts herstellen ({n})',
   settingsHelp: 'Eerste login gebeurt in een apart profiel. Prioriteit 1 beheert de slimme start.',

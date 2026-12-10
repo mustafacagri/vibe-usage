@@ -509,9 +509,14 @@ async function start(): Promise<void> {
   const refreshInBackground = (): void => {
     refresh().catch(() => undefined);
   };
+  // The timer, a window shown again and a wake from sleep read only the accounts whose reading no
+  // longer holds (read-schedule.ts); the user's own refresh above reads them all.
+  const refreshDue = (): void => {
+    refresh(undefined, { due: true }).catch(() => undefined);
+  };
   const schedule = (): void => {
     clearInterval(poll);
-    poll = setInterval(refreshInBackground, service.snapshot().settings.intervalSeconds * 1000);
+    poll = setInterval(refreshDue, service.snapshot().settings.intervalSeconds * 1000);
   };
   const buildTrayMenu = (): void => {
     tray.setContextMenu(trayMenu(t, win, refreshInBackground));
@@ -732,7 +737,7 @@ async function start(): Promise<void> {
   });
   win.on('focus', () => {
     dismissNotifications();
-    if (Date.now() - lastRefreshAt > FOCUS_REFRESH_MIN_AGE_MS) refreshInBackground();
+    if (Date.now() - lastRefreshAt > FOCUS_REFRESH_MIN_AGE_MS) refreshDue();
   });
   tray.on('balloon-click', () => {
     show(win);
@@ -745,7 +750,7 @@ async function start(): Promise<void> {
   powerMonitor.on('resume', () => {
     schedule();
     clearTimeout(resumeTimer);
-    resumeTimer = setTimeout(refreshInBackground, RESUME_REFRESH_DELAY_MS);
+    resumeTimer = setTimeout(refreshDue, RESUME_REFRESH_DELAY_MS);
   });
   app.on('will-quit', () => {
     service.dispose();

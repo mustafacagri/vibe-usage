@@ -150,6 +150,8 @@ export const en = {
   removeAccount: '✕ Remove',
   accountLabelPlaceholder: 'Account label',
   accountLabelTitle: 'Name shown in the window and notifications',
+  accountReadTitle: 'How often to read it',
+  accountReadAuto: 'Automatic · hourly once spent',
   addAccountBtn: '+ Add {tool} account',
   restoreAccountsBtn: 'Restore accounts ({n})',
   settingsHelp: 'Initial login for each account is done in a separate profile. The 1st priority tool leads smart launch.',

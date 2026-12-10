@@ -149,6 +149,8 @@ export const de: Messages = {
   removeAccount: '✕ Entfernen',
   accountLabelPlaceholder: 'Kontobezeichnung',
   accountLabelTitle: 'Name im Fenster und in Benachrichtigungen',
+  accountReadTitle: 'Wie oft es gelesen wird',
+  accountReadAuto: 'Automatisch · stündlich, wenn aufgebraucht',
   addAccountBtn: '+ {tool}-Konto hinzufügen',
   restoreAccountsBtn: 'Konten wiederherstellen ({n})',
   settingsHelp: 'Erstmalige Anmeldung für jedes Konto in separatem Profil. Priorität 1 steuert den Smart-Start.',

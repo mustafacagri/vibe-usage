@@ -147,6 +147,8 @@ export const tr: Messages = {
   removeAccount: '✕ Kaldır',
   accountLabelPlaceholder: 'Hesap etiketi',
   accountLabelTitle: 'Pencerede ve bildirimlerde görünen ad',
+  accountReadTitle: 'Ne sıklıkla okunsun',
+  accountReadAuto: 'Otomatik · limit bitince saatte bir',
   addAccountBtn: '+ {tool} hesabı ekle',
   restoreAccountsBtn: 'Hesapları geri yükle ({n})',
   settingsHelp: 'Her hesabın ilk girişi ayrı profilde yapılır. Akıllı başlatmayı 1. öncelikli araç yönetir.',

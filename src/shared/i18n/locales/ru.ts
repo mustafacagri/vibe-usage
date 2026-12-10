@@ -153,6 +153,8 @@ export const ru: Messages = {
   removeAccount: '✕ Удалить',
   accountLabelPlaceholder: 'Метка аккаунта',
   accountLabelTitle: 'Имя в окне и в уведомлениях',
+  accountReadTitle: 'Как часто считывать',
+  accountReadAuto: 'Автоматически · раз в час, если исчерпан',
   addAccountBtn: '+ Добавить аккаунт {tool}',
   restoreAccountsBtn: 'Восстановить аккаунты ({n})',
   settingsHelp: 'Первичный вход выполняется в отдельном профиле. 1-й приоритет управляет умным запуском.',

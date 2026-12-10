@@ -149,6 +149,8 @@ export const pt: Messages = {
   removeAccount: '✕ Remover',
   accountLabelPlaceholder: 'Identificador da conta',
   accountLabelTitle: 'Nome exibido na janela e nas notificações',
+  accountReadTitle: 'Com que frequência ler',
+  accountReadAuto: 'Automático · de hora em hora se esgotado',
   addAccountBtn: '+ Adicionar conta do {tool}',
   restoreAccountsBtn: 'Restaurar contas ({n})',
   settingsHelp: 'O login inicial é feito em perfil separado. Prioridade 1 comanda o início inteligente.',

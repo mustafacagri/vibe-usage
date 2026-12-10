@@ -147,6 +147,8 @@ export const ja: Messages = {
   removeAccount: '✕ 削除',
   accountLabelPlaceholder: 'アカウント名',
   accountLabelTitle: 'ウィンドウと通知に表示する名前',
+  accountReadTitle: '読み取る頻度',
+  accountReadAuto: '自動 · 上限到達後は1時間ごと',
   addAccountBtn: '+ {tool} アカウントを追加',
   restoreAccountsBtn: '削除したアカウントを復元 ({n})',
   settingsHelp: '各アカウントの初回サインインは個別プロファイルで行われます。第1優先ツールがスマート起動を制御します。',

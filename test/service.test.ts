@@ -1086,3 +1086,29 @@ test('the active Antigravity login follows the latest reading and is dropped whe
   assert.equal(measured(service, 'antigravity').activeLogin, undefined, 'a failed read cannot verify it');
   assert.equal((await fs.readFile(settingsPath, 'utf8')).includes('activeLogin'), false, 'it is kept in memory only');
 });
+
+test('a background refresh reads only the accounts whose reading no longer holds; a full one reads all', async t => {
+  let now = Date.parse('2026-12-10T12:00:00Z');
+  const reads: string[] = [];
+  const spent = { id: 'g', remainingPercent: 0, resetsAt: new Date(now + 86_400_000).toISOString() };
+  const provider = adapter(
+    'claude',
+    () => [found('claude:a', { configDir: '/a', primary: true }), found('claude:b', { configDir: '/b' })],
+    a => {
+      reads.push(a.id);
+      return Promise.resolve({ windows: a.id === 'claude:a' ? [spent] : [window('5h', { remainingPercent: 90 })] });
+    }
+  );
+  const { service } = await start(t, { providers: [provider], clock: () => now });
+  await service.reconcileDiscovery();
+  await service.refresh();
+  assert.deepEqual(reads.sort(), ['claude:a', 'claude:b']);
+  reads.length = 0;
+  now += 5 * 60_000;
+  await service.refresh(undefined, { due: true });
+  assert.deepEqual(reads, ['claude:b'], 'the spent account waits for the hour');
+  assert.equal(measured(service, 'claude', 0).status, 'ok', 'and keeps its reading');
+  reads.length = 0;
+  await service.refresh();
+  assert.deepEqual(reads.sort(), ['claude:a', 'claude:b'], 'a refresh the user asks for reads every account');
+});

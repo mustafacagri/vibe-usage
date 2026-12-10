@@ -33,6 +33,7 @@ import { loadMeasurements, measurementOf, saveMeasurements, type SavedMeasuremen
 import { normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
+import { isDue } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
   claude: () => createClaudeProvider(),
@@ -142,6 +143,8 @@ export interface RefreshOptions {
   fresh?: boolean;
   // A refresh of every tool leaves out the ones the user hid.
   skipHidden?: boolean;
+  // The background refresh: only accounts whose reading no longer holds are read (read-schedule.ts).
+  due?: boolean;
 }
 
 export interface Service {
@@ -204,6 +207,8 @@ export async function createService({
   const renewing = new Set<string>();
   let pendingSave: Promise<unknown> = Promise.resolve();
   const cooldownUntil = new Map<string, number>();
+  // Providers whose running refresh is a background one, which reads only the accounts due.
+  const dueOnly = new Set<ProviderId>();
   const inFlight = new Map<ProviderId, Promise<void>>();
   const consecutiveMisses = new Map<string, number>();
   const providerGenerations = new Map<ProviderId, number>();
@@ -607,15 +612,19 @@ export async function createService({
 
   const isHealthy = (account: MeasuredAccount): boolean => HEALTHY_STATUSES.has(account.status);
 
-  async function refreshProvider(adapter: ProviderAdapter): Promise<void> {
+  async function refreshProvider(adapter: ProviderAdapter, due: boolean): Promise<void> {
     const provider = providers.find(p => p.id === adapter.id);
     if (!provider) return;
+    const now = clock();
+    const toRead = due ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now)) : provider.accounts;
+    // Nothing to read: the tool keeps its readings, and the window counts down from them.
+    if (!toRead.length && provider.accounts.length) return;
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
     const fetchAll = adapter.fetchAll?.bind(adapter);
     if (fetchAll) {
       const attemptedAt = clock();
-      const accounts = provider.accounts.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
+      const accounts = toRead.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
       if (accounts.length) {
         const readings = await readWithinBudget(adapter, accounts, context => fetchAll(accounts, context)).catch(
           (error: unknown) => new Map(accounts.map(a => [a.id, { kind: 'failed' as const, error }]))
@@ -625,7 +634,7 @@ export async function createService({
           applyReading(adapter, provider, account, generation, reading, attemptedAt);
         }
       }
-    } else await Promise.all(provider.accounts.map(account => refreshAccount(adapter, provider, account, generation)));
+    } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation)));
 
     const { accounts } = provider;
     provider.status = aggregateProviderStatus(accounts);
@@ -634,24 +643,34 @@ export async function createService({
     else provider.messageCode = 'no_accounts';
   }
 
-  function startRefresh(adapter: ProviderAdapter, fresh = false): Promise<void> {
+  function startRefresh(adapter: ProviderAdapter, fresh = false, due = false): Promise<void> {
     const running = inFlight.get(adapter.id);
-    // Callers wanting a fresh read share the one that starts after the running one.
-    if (running && fresh) return running.catch(() => undefined).then(() => startRefresh(adapter));
+    // Callers wanting a fresh read share the one that starts after the running one; so does a
+    // full read while a background one runs, which may leave accounts out.
+    if (running && (fresh || (dueOnly.has(adapter.id) && !due)))
+      return running.catch(() => undefined).then(() => startRefresh(adapter, false, due));
     if (running) return running;
     // Reserve this refresh immediately, before settings I/O, so concurrent callers join it
     // and a requested fresh read still starts after the reserved read finishes.
     const promise = serialized(() => Promise.resolve())
-      .then(() => refreshProvider(adapter))
+      .then(() => refreshProvider(adapter, due))
       .finally(() => {
-        if (inFlight.get(adapter.id) === promise) inFlight.delete(adapter.id);
+        if (inFlight.get(adapter.id) === promise) {
+          inFlight.delete(adapter.id);
+          dueOnly.delete(adapter.id);
+        }
         keepMeasurements();
       });
     inFlight.set(adapter.id, promise);
+    if (due) dueOnly.add(adapter.id);
+    else dueOnly.delete(adapter.id);
     return promise;
   }
 
-  async function refresh(providerId?: ProviderId, { fresh = false, skipHidden = false }: RefreshOptions = {}): Promise<Snapshot> {
+  async function refresh(
+    providerId?: ProviderId,
+    { fresh = false, skipHidden = false, due = false }: RefreshOptions = {}
+  ): Promise<Snapshot> {
     const targets =
       providerId === undefined
         ? adapters.filter(a => !(skipHidden && settings.hiddenProviders.includes(a.id)))
@@ -662,7 +681,7 @@ export async function createService({
       await reconcileDiscovery().catch(() => undefined);
     }
     // Every provider is started and awaited, also those a narrower refresh already started.
-    await Promise.allSettled(targets.map(adapter => startRefresh(adapter, fresh)));
+    await Promise.allSettled(targets.map(adapter => startRefresh(adapter, fresh, due)));
     // A CLI command may have changed settings while the network request was in flight.
     await serialized(() => Promise.resolve());
     // The readings just taken are on disk before the refresh counts as done.

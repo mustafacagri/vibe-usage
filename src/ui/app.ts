@@ -12,6 +12,7 @@ import {
   PROVIDER_IDS,
   providerById,
   PROVIDERS,
+  ACCOUNT_READ_MINUTES,
   REFRESH_INTERVAL_SECONDS,
   type AddableProviderId,
   type Provider,
@@ -1819,8 +1820,39 @@ function accountRow(provider: Provider, account: Account): HTMLElement {
   // The caption says where the name shows; the field alone does not.
   const inputWrap = element('label', 'field account-item-input-wrap');
   inputWrap.append(element('span', '', t('accountLabelTitle')), input);
-  item.append(top, inputWrap);
+  item.append(top, inputWrap, readEverySelect(provider, account));
   return item;
+}
+
+// How often the background refresh reads the account. A refresh the user asks for, and the app's
+// start, read it anyway; a reset it reported reads it when it comes.
+function readEverySelect(provider: Provider, account: Account): HTMLElement {
+  const select = element('select');
+  select.setAttribute('aria-label', `${provider.name} · ${t('accountReadTitle')}`);
+  fillSelect(
+    select,
+    [
+      ['', t('accountReadAuto')],
+      ...ACCOUNT_READ_MINUTES.map(
+        m =>
+          [String(m), new Intl.DurationFormat(language, { style: 'long' }).format({ hours: Math.floor(m / 60), minutes: m % 60 })] as const
+      )
+    ],
+    account.readEveryMinutes ? String(account.readEveryMinutes) : ''
+  );
+  onChange(select, async () => {
+    const minutes = Number(select.value);
+    await saveSettings({
+      accounts: current().settings.accounts.map(a => {
+        if (a.id !== account.id) return a;
+        const { readEveryMinutes: _old, ...rest } = a;
+        return minutes ? { ...rest, readEveryMinutes: minutes } : rest;
+      })
+    });
+  });
+  const wrap = element('label', 'field account-item-input-wrap');
+  wrap.append(element('span', '', t('accountReadTitle')), select);
+  return wrap;
 }
 
 function addAccountButton(providerId: AddableProviderId): HTMLButtonElement {

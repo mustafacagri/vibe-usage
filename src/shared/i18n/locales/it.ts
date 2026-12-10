@@ -148,6 +148,8 @@ export const it: Messages = {
   removeAccount: '✕ Rimuovi',
   accountLabelPlaceholder: 'Etichetta account',
   accountLabelTitle: 'Nome mostrato nella finestra e nelle notifiche',
+  accountReadTitle: 'Ogni quanto leggerlo',
+  accountReadAuto: 'Automatico · ogni ora se esaurito',
   addAccountBtn: '+ Aggiungi account {tool}',
   restoreAccountsBtn: 'Ripristina account ({n})',
   settingsHelp: 'Il primo accesso viene eseguito in un profilo separato. La priorità 1 gestisce l’avvio intelligente.',

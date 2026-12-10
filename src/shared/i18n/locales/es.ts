@@ -149,6 +149,8 @@ export const es: Messages = {
   removeAccount: '✕ Eliminar',
   accountLabelPlaceholder: 'Etiqueta de cuenta',
   accountLabelTitle: 'Nombre en la ventana y en las notificaciones',
+  accountReadTitle: 'Con qué frecuencia leerla',
+  accountReadAuto: 'Automático · cada hora si se agota',
   addAccountBtn: '+ Añadir cuenta de {tool}',
   restoreAccountsBtn: 'Restaurar cuentas ({n})',
   settingsHelp:

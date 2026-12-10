@@ -1,6 +1,7 @@
 // What the diagnostics screen and its copyable report show: whether each tool is present,
 // the state of its accounts, how fresh their readings are, and a concrete next step.
 // Accounts appear only as ordinals; nothing here carries a label, address, path or token.
+import { readEveryMs } from './read-schedule.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { findCommand, findLinuxApp, macAppBundles, TOOL_INSTALLS, windowsAppPath, type DesktopApp } from '../providers/common.ts';
@@ -145,6 +146,11 @@ export async function collectDiagnostics(
   const providers = PROVIDER_IDS.map((id, index): ProviderDiagnostics => {
     const state = snapshot.providers.find(provider => provider.id === id);
     const measured = state?.accounts ?? [];
+    // An account read less often (read-schedule.ts) is stale only past its own wait.
+    const staleAfter = (id: string): number => {
+      const m = measured.find(x => x.id === id);
+      return m ? staleAfterMs - settings.intervalSeconds * 1000 + readEveryMs(m, settings.intervalSeconds, now) : staleAfterMs;
+    };
     // Settings list every account, disabled ones too; the service measures only enabled ones.
     const configured = settings.accounts.filter(a => a.providerId === id);
     const accounts: Pick<MeasuredAccount, 'id' | 'enabled' | 'primary' | 'status' | 'messageCode' | 'fetchedAt'>[] = [
@@ -160,7 +166,7 @@ export async function collectDiagnostics(
         primary: a.primary,
         status,
         messageCode: code,
-        ...freshness(a.fetchedAt, status, staleAfterMs, now),
+        ...freshness(a.fetchedAt, status, staleAfter(a.id), now),
         // A disabled account is the user's choice, not a fault.
         remedy: a.enabled ? remedyFor(status, code) : null
       };
@@ -175,7 +181,7 @@ export async function collectDiagnostics(
       messageCode: code,
       accountCount: rows.length,
       enabledCount: rows.filter(a => a.enabled).length,
-      ...freshness(state?.fetchedAt, status, staleAfterMs, now),
+      ...freshness(state?.fetchedAt, status, Math.max(staleAfterMs, ...measured.map(m => staleAfter(m.id))), now),
       remedy: providerRemedy(isInstalled, status, code, rows),
       accounts: rows
     };

@@ -146,6 +146,8 @@ export const zh: Messages = {
   removeAccount: '✕ 移除',
   accountLabelPlaceholder: '账号备注',
   accountLabelTitle: '在窗口和通知中显示的名称',
+  accountReadTitle: '读取频率',
+  accountReadAuto: '自动 · 用尽后每小时一次',
   addAccountBtn: '+ 添加 {tool} 账号',
   restoreAccountsBtn: '恢复已移除的账号 ({n})',
   settingsHelp: '每个账号的首次登录均在独立配置中完成。第 1 顺位工具决定智能启动。',

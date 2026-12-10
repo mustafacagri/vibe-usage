@@ -153,6 +153,8 @@ export const pl: Messages = {
   removeAccount: '✕ Usuń',
   accountLabelPlaceholder: 'Etykieta konta',
   accountLabelTitle: 'Nazwa wyświetlana w oknie i powiadomieniach',
+  accountReadTitle: 'Jak często odczytywać',
+  accountReadAuto: 'Automatycznie · co godzinę po wyczerpaniu',
   addAccountBtn: '+ Dodaj konto {tool}',
   restoreAccountsBtn: 'Przywróć konta ({n})',
   settingsHelp: 'Pierwsze logowanie odbywa się w osobnym profilu. Priorytet 1 zarządza inteligentnym startem.',
