@@ -33,7 +33,7 @@ import { loadMeasurements, measurementOf, saveMeasurements, type SavedMeasuremen
 import { normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
-import { isDue } from './read-schedule.ts';
+import { isDue, readEveryMs } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
   claude: () => createClaudeProvider(),
@@ -296,8 +296,9 @@ export async function createService({
   function keepMeasurements(): void {
     if (!measurementsPath) return;
     for (const id of saved.keys()) if (!settings.accounts.some(account => account.id === id)) saved.delete(id);
+    const now = clock();
     for (const account of providers.flatMap(p => p.accounts)) {
-      const reading = measurementOf(account);
+      const reading = measurementOf(account, readEveryMs(account, settings.intervalSeconds, now, settings.hiddenAntigravityGroups));
       if (reading) saved.set(account.id, reading);
       else if (
         account.status === 'no_limits_reported' ||

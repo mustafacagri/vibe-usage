@@ -94,6 +94,9 @@ test('only a good reading is kept, without what was carried over or forecast', a
     ['five_hour']
   );
   assert.equal('exhaustsAt' in first(kept.windows), false);
+  // Other readers of the file learn how long the reading stands: the app reads it again then.
+  assert.equal(measurementOf(reading, 60 * MINUTE)?.nextReadAt, new Date(NOW + 60 * MINUTE).toISOString());
+  assert.equal('nextReadAt' in kept, false);
   assert.equal(measurementOf({ ...reading, status: 'rate_limited' }), null);
   const file = path.join(await tempDir(t, 'vibe-measurements-save-'), 'measurements.json');
   await saveMeasurements(file, new Map([['claude:a', kept]]));

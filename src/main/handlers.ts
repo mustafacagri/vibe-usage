@@ -189,7 +189,8 @@ export function createHandlers(context: MainContext): Handlers {
     const stop = context.watchFolder(watchDir, () => {
       service
         .reconcileDiscovery()
-        .then(() => context.refresh(providerId, { fresh: true }))
+        // Only the accounts without a good reading: the one signing in, not all its neighbours.
+        .then(() => context.refresh(providerId, { due: true }))
         .then(
           snapshot => {
             if (isSignedIn(snapshot, id) || !snapshot.settings.accounts.some(a => a.id === id)) stop();

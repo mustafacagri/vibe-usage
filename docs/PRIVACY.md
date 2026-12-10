@@ -8,29 +8,31 @@ Vibe Usage reads the tools' existing local sign-ins, including credential docume
 refresh tokens. The renewal checks inspect whether a refresh token is present. Vibe Usage does not implement OAuth
 refresh itself, embed or extract any provider's OAuth client secret, copy refresh tokens into its settings/history, or
 send them to a Vibe Usage service. When enabled, Claude renewal is delegated to Claude Code through a minimal Haiku
-request, at most once per account every 30 minutes. For isolated Antigravity profiles (`~/.antigravity-<n>`), adding an
-account runs `agy --gemini_dir=<profile>` with `WSL_INTEROP=1` so `agy` uses its own file-based token storage
-(`<profile>/antigravity-cli/antigravity-oauth-token`) without reading or modifying Windows Credential Manager
-(`gemini:antigravity`) or macOS Keychain; when an isolated profile's access token expires, renewal is delegated to
-`agy --gemini_dir=<profile> models` (at most once per account every 30 minutes, spending no quota). Note that
-`WSL_INTEROP=1` uses `agy`'s unofficial file-storage fallback, so the token file written by `agy` lives in that private
-profile directory on disk rather than the OS keyring. Quota requests use the existing access token at the provider's
-allowed endpoint.
+request, at most once per account every 30 minutes. Every Antigravity account is an isolated profile (`~/.antigravity-<n>`). Adding one runs
+`agy --gemini_dir=<profile>` with `WSL_INTEROP=1`, so `agy` keeps that sign-in in its own file
+(`<profile>/antigravity-cli/antigravity-oauth-token`) and not in the OS keyring. Its quota is read by running
+`agy --gemini_dir=<profile> usage --json` with the same setting; `agy` renews the profile's access token itself when it
+has expired. Note that `WSL_INTEROP=1` uses `agy`'s unofficial file-storage fallback, so the token file written by
+`agy` lives in that private profile directory on disk rather than the OS keyring. Quota is never read through the
+Antigravity app, which holds one sign-in at a time; the app's local `agy --hub` service is asked only which account it
+runs with.
 
 Switching the active Antigravity sign-in is strictly manual and requires explicit confirmation. When you choose to
 switch to an isolated Antigravity profile, Vibe Usage runs a platform helper script that copies the existing OS-keyring
-entry (`gemini:antigravity` in Windows Credential Manager; service `gemini`, account `antigravity` in macOS Keychain)
-into a separate OS-keyring backup entry (`vibe-usage:antigravity-backup` on Windows; service `vibe-usage`, account
-`antigravity-backup` on macOS) before replacing the active entry, then restarts your user's local `agy --hub` process.
+entry (`gemini:antigravity` in Windows Credential Manager; service `gemini`, account `antigravity` in macOS Keychain
+and in the Linux Secret Service) into a separate OS-keyring backup entry (`vibe-usage:antigravity-backup` on Windows;
+service `vibe-usage`, account `antigravity-backup` on macOS and Linux) before replacing the active entry, then restarts
+your user's local `agy --hub` processes (on Linux each Antigravity window starts its own again).
 Token bytes are never written to `settings.json`, logs, or Node.js memory during switch or restore, and you can restore
 the previous sign-in at any time. Running Antigravity IDE sessions keep their previous sign-in in memory until
 restarted.
 
 Anthropic, Cursor, GitHub Copilot and isolated Antigravity quota requests verify TLS. The Copilot request carries the
 GitHub token the GitHub CLI would use (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`), only to `api.github.com`; the
-token is not stored. Codex uses its local CLI. The active Antigravity sign-in uses its local `agy --hub` service after
-process, port and account checks; isolated Antigravity profiles query `cloudcode-pa.googleapis.com`
-(`:loadCodeAssist` and `:retrieveUserQuotaSummary`) with the profile's access token in memory. GitHub release checks
+token is not stored. Codex uses its local CLI. Antigravity quota comes from `agy usage` run for each profile (`agy`
+itself asks Google); the plan name comes from `cloudcode-pa.googleapis.com` (`:loadCodeAssist`) with the profile's
+access token in memory. The local `agy --hub` service, after process and port checks, is asked only which account it
+runs with. GitHub release checks
 can be disabled. Downloading an update and restarting to install it are separate user actions. Supported installed
 builds verify update checksums and publisher signatures; unsigned development builds and portable archives keep the
 release-page route.
@@ -50,7 +52,7 @@ the app does not save credentials there. The main files are:
 | `settings.json.lock.sqlite` | A local process lock for settings transactions; no credential store |
 | `history.json` | Quota percentages over the last week |
 | `token-usage.json` | Token counts per response read from Claude Code's and Codex's logs (time, model name, counts) with the log files' paths and read positions; no conversation text |
-| `measurements.json` | Last known limits, percentages, reset times and plan; unverified after restart |
+| `measurements.json` | Last known limits, percentages, reset times and plan, and when each is read next; unverified after restart |
 | `continuity.json` | Project/tool/account/session identifiers, process evidence and transition outcomes |
 | Project `VIBE_HANDOVER.md` | A redacted, bounded conversation summary and local project metadata |
 

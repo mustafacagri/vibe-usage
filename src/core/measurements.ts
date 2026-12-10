@@ -21,6 +21,10 @@ export interface SavedMeasurement {
   sourceKey?: string;
   accountKey?: string;
   fetchedAt: string;
+  // When the app reads the account again (read-schedule.ts): until then this reading is its
+  // latest word, even when it is older than the refresh interval. Written for other readers of
+  // the file; the app itself works it out again.
+  nextReadAt?: string;
   plan?: string;
   windows: QuotaWindow[];
 }
@@ -79,7 +83,7 @@ export async function loadMeasurements(file: string, now = Date.now()): Promise<
 }
 
 // The reading worth keeping from an account: a good one, without what was carried over.
-export function measurementOf(account: MeasuredAccount): SavedMeasurement | null {
+export function measurementOf(account: MeasuredAccount, holdsMs?: number): SavedMeasurement | null {
   const windows = account.windows.filter(w => !w.stale).map(({ exhaustsAt: _forecast, ...window }) => window);
   if (account.status !== 'ok' || !account.fetchedAt || !windows.length || (account.providerId === 'codex' && !account.accountKey))
     return null;
@@ -88,6 +92,7 @@ export function measurementOf(account: MeasuredAccount): SavedMeasurement | null
     sourceKey: accountSourceKey(account),
     ...(account.accountKey ? { accountKey: account.accountKey } : {}),
     fetchedAt: account.fetchedAt,
+    ...(holdsMs === undefined ? {} : { nextReadAt: new Date(Date.parse(account.fetchedAt) + holdsMs).toISOString() }),
     ...(account.plan ? { plan: account.plan } : {}),
     windows
   };
