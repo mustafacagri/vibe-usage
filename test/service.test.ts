@@ -1140,3 +1140,34 @@ test('the account the tool app runs with is asked on every refresh, also one tha
   assert.equal(reads, 0, 'both are spent: nothing is read');
   assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [undefined, true]);
 });
+
+test('a read interval set back to automatic takes effect at once', async t => {
+  let now = Date.parse('2026-12-10T12:00:00Z');
+  let reads = 0;
+  const { service } = await start(t, {
+    providers: [
+      adapter(
+        'claude',
+        () => [found('claude:a', { configDir: '/a', primary: true })],
+        () => {
+          reads++;
+          return healthy();
+        }
+      )
+    ],
+    clock: () => now
+  });
+  await service.reconcileDiscovery();
+  const withWait = (minutes?: number): Account[] =>
+    service.snapshot().settings.accounts.map(({ readEveryMinutes: _old, ...a }) => (minutes ? { ...a, readEveryMinutes: minutes } : a));
+  await service.updateSettings({ accounts: withWait(1440) });
+  await service.refresh();
+  reads = 0;
+  now += 10 * 60_000;
+  await service.refresh(undefined, { due: true });
+  assert.equal(reads, 0, 'read once a day');
+  await service.updateSettings({ accounts: withWait() });
+  assert.equal(measured(service, 'claude').readEveryMinutes, undefined);
+  await service.refresh(undefined, { due: true });
+  assert.equal(reads, 1, 'automatic again: the two-minute interval');
+});

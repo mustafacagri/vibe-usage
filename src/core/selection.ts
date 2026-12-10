@@ -44,17 +44,30 @@ function relevantWindows(account: MeasuredAccount | null, model: string | undefi
   };
 }
 
-// A reading counts as the quota now for a few minutes, or as long as the account is meant to go
-// unread (read-schedule.ts): what the user chose for it, or, while it is spent, until its reset;
-// a spent limit does not come back before then. A reset that came since ends it either way.
+// A reading counts as the quota now for a few minutes, and, once its limits are spent, until
+// their reset: a spent limit does not come back before then, while room left may be used up
+// elsewhere in the meantime. A reset that came since ends it.
 export function isMeasurementFresh(account: MeasuredAccount | null, now: number): account is MeasuredAccount {
   const fetchedAt = Date.parse(account?.fetchedAt ?? '');
   const age = now - fetchedAt;
   if (account?.status !== 'ok' || !Number.isFinite(fetchedAt) || age < 0) return false;
-  if (age <= FRESH_READING_MAX_AGE_MS) return true;
-  if (resetSince(account, fetchedAt, now)) return false;
-  // The chosen wait varies by up to READ_SPREAD (read-schedule.ts); a reading holds to its longest.
-  return age <= (account.readEveryMinutes ?? 0) * DURATION_MS.MINUTE * (1 + READ_SPREAD) || isSpent(account, now);
+  return age <= FRESH_READING_MAX_AGE_MS || (!resetSince(account, fetchedAt, now) && isSpent(account, now));
+}
+
+// Whether the reading is the latest word on the account: fresh, or within the wait the user chose
+// for it (read-schedule.ts), which varies by up to READ_SPREAD. Such a reading answers whether the
+// account can take work; only a fresh one says it can.
+export function isReadingCurrent(account: MeasuredAccount, now: number): boolean {
+  const { status, readEveryMinutes } = account;
+  const fetchedAt = Date.parse(account.fetchedAt ?? '');
+  const age = now - fetchedAt;
+  if (isMeasurementFresh(account, now)) return true;
+  return (
+    status === 'ok' &&
+    age >= 0 &&
+    !resetSince(account, fetchedAt, now) &&
+    age <= (readEveryMinutes ?? 0) * DURATION_MS.MINUTE * (1 + READ_SPREAD)
+  );
 }
 
 export type KnownWindow = QuotaWindow & { remainingPercent: number };

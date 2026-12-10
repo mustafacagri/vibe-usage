@@ -165,6 +165,8 @@ export interface Service {
   addPendingAccount(account: Omit<DiscoveredAccount, 'primary'>): Promise<Snapshot>;
   // A sign-in opened for the account: a pending one waits another SIGN_IN_WINDOW_MS for it.
   signInOpened(accountId: string): Promise<Snapshot>;
+  // The tool's app was just switched to this account: it is marked so until the app is asked again.
+  markSwitched(accountId: string): Snapshot;
   // Removes a pending account at once, as when its sign-in could not be opened at all.
   withdrawPendingAccount(accountId: string): Promise<Snapshot>;
   // Replaces the settings with the defaults, also when the saved file is unreadable (it is
@@ -270,7 +272,9 @@ export async function createService({
         .filter(a => a.providerId === provider.id && a.enabled)
         .map((account): MeasuredAccount => {
           const measured = previous.find(b => b.id === account.id);
-          if (measured && sameAccountSource(measured, account)) return { ...measured, ...account };
+          // The settings' own fields come only from the settings: one cleared there (a read
+          // interval set back to automatic) is cleared here too, not kept from before.
+          if (measured && sameAccountSource(measured, account)) return { ...readingOf(measured), ...account };
           // Not read yet in this run: the last good reading, as stale. It shows the quota last
           // known; nothing acts on it, as only a fresh, ok reading counts as quota.
           const last = saved.get(account.id);
@@ -290,6 +294,26 @@ export async function createService({
       }
       if (provider.status === 'pending' && provider.accounts.some(a => a.status === 'stale')) provider.status = 'stale';
     }
+  }
+
+  // What an account knows from reading it, without the fields its settings own.
+  function readingOf(measured: MeasuredAccount): Omit<MeasuredAccount, keyof Account> {
+    const {
+      id: _id,
+      providerId: _providerId,
+      label: _label,
+      labelKey: _labelKey,
+      configDir: _configDir,
+      configDirExplicit: _configDirExplicit,
+      origin: _origin,
+      signInUntil: _signInUntil,
+      email: _email,
+      readEveryMinutes: _readEveryMinutes,
+      primary: _primary,
+      enabled: _enabled,
+      ...reading
+    } = measured;
+    return reading;
   }
 
   // Each account's latest good reading is written after every read, one write at a time.
@@ -816,6 +840,14 @@ export async function createService({
     dismissAccount,
     addPendingAccount,
     signInOpened,
+    markSwitched(accountId: string): Snapshot {
+      const provider = providers.find(p => p.accounts.some(a => a.id === accountId));
+      for (const account of provider?.accounts ?? []) {
+        if (account.id === accountId) account.activeLogin = true;
+        else delete account.activeLogin;
+      }
+      return snapshot();
+    },
     withdrawPendingAccount,
     resetSettings,
     importSettings,

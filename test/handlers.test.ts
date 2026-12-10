@@ -754,6 +754,9 @@ test('switching and restoring the active Antigravity sign-in require explicit co
 
   assert.deepEqual(await handlers.switchAntigravityAccount(isolated.id), { status: 'switched', hubRestarted: true });
   assert.deepEqual(switched, [isolated.id]);
+  // Marked at once, before the app's services come back: a second click changes nothing.
+  assert.deepEqual(await handlers.switchAntigravityAccount(isolated.id), { status: 'already_active' });
+  assert.deepEqual(switched, [isolated.id]);
   assert.equal(refreshedBackup, 1);
   assert.ok(log.dialogs.includes('switchAntigravityConfirm'));
   // The services come back with the new sign-in over a while: which one runs is asked as they do.

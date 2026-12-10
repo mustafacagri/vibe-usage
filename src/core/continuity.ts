@@ -83,7 +83,7 @@ import {
   continueScope,
   headroomPercent,
   isAccountEligible,
-  isMeasurementFresh,
+  isReadingCurrent,
   SUCCESSOR_MIN_HEADROOM_PERCENT,
   type ContinueScope,
   type Successor
@@ -914,7 +914,7 @@ export async function createContinuity({
         if (!measured) return false;
         if (measured.status === 'pending') return true;
         if (measured.status === 'stale') return !measured.messageCode;
-        return measured.status === 'ok' && !isMeasurementFresh(measured, clock());
+        return measured.status === 'ok' && !isReadingCurrent(measured, clock());
       });
   }
   // A time ahead of the clock (a touched file, a clock that moved) is as fresh as it gets.

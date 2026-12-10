@@ -421,6 +421,10 @@ export function createHandlers(context: MainContext): Handlers {
       if (!(await context.confirm('switchAntigravityConfirm', 'switchAntigravityBtn'))) return { status: 'canceled' };
       const result = await agySwitch.switchAccount(account);
       await agySwitch.refreshBackup?.();
+      // The keyring holds this account now: a second click on it, or one on the account just left,
+      // must not act on the app's old sign-in while its services come back.
+      service.markSwitched(account.id);
+      context.publish();
       followSwitch();
       return { status: 'switched', hubRestarted: result.hubRestarted };
     },

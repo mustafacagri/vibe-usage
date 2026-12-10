@@ -264,3 +264,30 @@ test('several accounts start their agy runs apart; one alone starts at once', as
   await adapter.fetchAll?.([first], context());
   assert.ok(Date.now() - alone < 100, 'one account alone does not wait');
 });
+
+test("a profile's own old agy logs go, at most once a day; nothing else in the folder is touched", async t => {
+  const home = await tempDir(t, 'vibe-agy-logs-');
+  const dir = await signedInProfile(home, 'a@example.com');
+  const logs = path.join(dir, 'antigravity-cli', 'log');
+  await fs.mkdir(logs, { recursive: true });
+  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  const write = async (name: string, at?: Date): Promise<void> => {
+    await fs.writeFile(path.join(logs, name), 'x');
+    if (at) await fs.utimes(path.join(logs, name), at, at);
+  };
+  await write('cli-20261101_120000.log', old);
+  await write('cli-20261209_120000.log');
+  await write('notes.log', old);
+  await fs.writeFile(path.join(home, 'outside.log'), 'keep');
+  await fs.symlink(path.join(home, 'outside.log'), path.join(logs, 'cli-20261102_120000.log'));
+  const { adapter } = provider(home, () => Promise.resolve(agyUsage(1)));
+  await adapter.fetchAll?.([antigravityProfile(dir, 'a@example.com')], context());
+  let left: string[] = [];
+  for (let i = 0; i < 50; i++) {
+    left = (await fs.readdir(logs)).sort();
+    if (!left.includes('cli-20261101_120000.log')) break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(left, ['cli-20261102_120000.log', 'cli-20261209_120000.log', 'notes.log']);
+  assert.equal(await fs.readFile(path.join(home, 'outside.log'), 'utf8'), 'keep');
+});

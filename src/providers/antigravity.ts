@@ -50,6 +50,17 @@ const AGY_USAGE_TIMEOUT_MS = 20_000;
 // Accounts read together do not all ask Google at the same moment: each `agy usage` starts after
 // a random wait up to this long, so their requests come apart, as one person's would.
 const AGY_STAGGER_MS = 6000;
+// agy writes a log file into the profile folder at every run and never removes one. The run sends
+// it to the null device where that is known to work (not yet on Windows); either way the profile's
+// own old ones go after this many days, checked once a day.
+const AGY_LOG_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const AGY_LOG_PRUNE_EVERY_MS = 24 * 60 * 60 * 1000;
+const AGY_LOG_NAME = /^cli-\d{8}_\d{6}\.log$/;
+
+// The plan name is asked after agy, and given up after this long: it is a side detail.
+const PLAN_BUDGET_MS = 4000;
+// The run's own steps besides agy and the plan: finding agy, reading the token file.
+const READ_SLACK_MS = 2000;
 // agy writes a log file per run into the profile folder and never removes old ones: a read every
 // two minutes would leave hundreds a day. The null device takes them (verified with agy 1.5.28 on
 // Linux; on Windows `NUL` is untried, so agy keeps its own log there).
@@ -764,7 +775,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
   const agyCommand = options.agyCommand ?? (() => findCommand('agy'));
   const profileHome = options.home ?? (options.discoverAntigravityServers ? undefined : os.homedir());
   const random = options.random ?? Math.random;
-  const fetchTimeoutMs = AGY_USAGE_TIMEOUT_MS + AGY_STAGGER_MS;
+  const fetchTimeoutMs = AGY_STAGGER_MS + AGY_USAGE_TIMEOUT_MS + PLAN_BUDGET_MS + READ_SLACK_MS;
 
   // The plan is a side detail: the reading stands without it. `agy usage` has just renewed the
   // folder's access token when it had expired, so the file holds a working one.
@@ -798,7 +809,8 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
       timeoutMs: AGY_USAGE_TIMEOUT_MS
     });
     const windows = parseAgyUsage(output);
-    const plan = await readPlan(configDir, context).catch(() => undefined);
+    pruneAgyLogs(configDir);
+    const plan = await withinMs(readPlan(configDir, context), PLAN_BUDGET_MS).catch(() => undefined);
     return {
       windows,
       completeness: 'complete',
@@ -850,6 +862,37 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
       clearTimeout(timer);
     }
   }
+
+  // Only agy's own log files (by name, regular files, not links) in the profile's log folder.
+  const prunedAt = new Map<string, number>();
+  function pruneAgyLogs(configDir: string): void {
+    const now = Date.now();
+    if (now - (prunedAt.get(configDir) ?? 0) < AGY_LOG_PRUNE_EVERY_MS) return;
+    prunedAt.set(configDir, now);
+    const dir = path.join(configDir, 'antigravity-cli', 'log');
+    void (async () => {
+      for (const name of (await fsp.readdir(dir)).filter(n => AGY_LOG_NAME.test(n))) {
+        const file = path.join(dir, name);
+        const stat = await fsp.lstat(file);
+        if (stat.isFile() && now - stat.mtimeMs > AGY_LOG_KEEP_MS) await fsp.unlink(file);
+      }
+    })().catch(() => undefined);
+  }
+
+  // The value, or nothing once `ms` have passed.
+  const withinMs = async <T>(work: Promise<T>, ms: number): Promise<T | undefined> => {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => {
+        resolve(undefined);
+      }, ms);
+    });
+    try {
+      return await Promise.race([work, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   // A wait that ends early when the read is given up.
   const waitFor = (ms: number, signal: AbortSignal): Promise<void> =>
