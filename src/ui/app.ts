@@ -442,9 +442,13 @@ async function action(task: () => Promise<unknown>): Promise<void> {
   }
 }
 
-// A button stays disabled until its task is done: a sign-in or launch can take seconds to show,
-// and a second click would start it again (a second sign-in folder, a second terminal).
 const onClick = (button: HTMLElement, task: () => Promise<unknown>): void => {
+  button.addEventListener('click', () => void action(task));
+};
+// A button that starts something outside the window stays disabled until its task is done: a
+// sign-in or launch can take seconds to show, and a second click would start it again (a second
+// sign-in folder, a second terminal). Not for one whose newer click replaces the last (a preview).
+const onStart = (button: HTMLElement, task: () => Promise<unknown>): void => {
   button.addEventListener('click', () => {
     if (button.getAttribute('aria-busy') === 'true') return;
     button.setAttribute('aria-busy', 'true');
@@ -605,7 +609,7 @@ function signInButton(
   label = t('loginProviderBtn', { name: provider.name })
 ): HTMLButtonElement {
   const button = element('button', 'launch-button', account?.status === 'app_closed' ? t('launchAppBtn') : label);
-  onClick(button, () => openSignIn(provider, account));
+  onStart(button, () => openSignIn(provider, account));
   return button;
 }
 
@@ -613,7 +617,7 @@ function signInButton(
 // where it was looked for, or what to allow.
 function checkInstallButton(): HTMLButtonElement {
   const button = element('button', 'launch-button', t('checkInstallBtn'));
-  onClick(button, () => {
+  onStart(button, () => {
     ui.diagnosticsButton.click();
     return Promise.resolve();
   });
@@ -628,7 +632,7 @@ function launchButton(
 ): HTMLButtonElement {
   const button = element('button', 'launch-button', label);
   button.title = `${t('launchClaudeBtn')}\n${accountName(account)}`;
-  onClick(button, async () => {
+  onStart(button, async () => {
     const result = await vibe.launchClaude(account.id);
     if (result.status === 'launched') toast(t('launchedTerminal', { tool: provider.name }));
   });
@@ -654,7 +658,7 @@ const pickerName = (account: Account): string => `${account.primary ? '★ ' : '
 function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
   const name = accountName(account);
   const button = element('button', 'launch-button', t('switchAccountBtn', { name }));
-  onClick(button, async () => {
+  onStart(button, async () => {
     const result = await vibe.switchAntigravityAccount(account.id);
     if (result.status === 'switched') toast(t('antigravitySwitched', { name }));
   });
@@ -663,7 +667,7 @@ function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
 
 function restoreAntigravityButton(className = 'secondary-button gap-top-sm'): HTMLButtonElement {
   const button = element('button', className, t('restoreAntigravityBtn'));
-  onClick(button, async () => {
+  onStart(button, async () => {
     const result = await vibe.restoreAntigravityAccount();
     if (result.status === 'restored') toast(t('antigravityRestored'));
   });
@@ -716,7 +720,7 @@ function resetControls(account: MeasuredAccount, accounts: readonly MeasuredAcco
   const key = account.accountKey;
   if (!key) return [count];
   const button = element('button', 'secondary-button', t('codexUseReset'));
-  onClick(button, async () => {
+  onStart(button, async () => {
     button.disabled = true;
     try {
       const outcome = await vibe.resetCodexQuota(account.id, key);
@@ -1194,7 +1198,7 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
       .filter(Boolean)
       .join(' · ');
     if (actionable) {
-      onClick(cell, async () => {
+      onStart(cell, async () => {
         if (note === 'notFound' || note === 'blocked') ui.diagnosticsButton.click();
         else await openSignIn(provider, line.account);
       });
@@ -1875,7 +1879,7 @@ function readEverySelect(provider: Provider, account: Account): HTMLElement {
 function addAccountButton(providerId: AddableProviderId): HTMLButtonElement {
   const tool = providerById(providerId).name;
   const button = element('button', 'secondary-button gap-top-sm', t('addAccountBtn', { tool }));
-  onClick(button, async () => {
+  onStart(button, async () => {
     render(await vibe.addAccount(providerId));
     showSettingsMessage(t('signInOpened', { tool }));
     await renderSettings();
@@ -2338,7 +2342,7 @@ onClick(ui.smartButton, () => {
 ui.smartCancel.addEventListener('click', () => {
   ui.smartDialog.close();
 });
-onClick(ui.smartConfirm, async () => {
+onStart(ui.smartConfirm, async () => {
   ui.smartDialog.close();
   const result = await vibe.smartLaunch();
   if (result.status === 'launched')
