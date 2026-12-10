@@ -633,11 +633,11 @@ function launchButton(
 
 const canLaunch = (provider: Provider, account: MeasuredAccount): boolean =>
   provider.id === 'claude' && Boolean(account.configDir) && account.status === 'ok';
-// Switching rewrites the device login in Windows Credential Manager or the macOS Keychain; on
-// Linux the app keeps its login elsewhere, and there is no switch yet.
+// Switching rewrites the device login in the OS credential store (Windows Credential Manager,
+// the macOS Keychain, the Linux Secret Service).
 const canSwitchAntigravity = (provider: Provider, account: MeasuredAccount): boolean =>
   provider.id === 'antigravity' &&
-  (vibe.platform === 'win32' || vibe.platform === 'darwin') &&
+  (vibe.platform === 'win32' || vibe.platform === 'darwin' || vibe.platform === 'linux') &&
   Boolean(account.configDir) &&
   !account.activeLogin &&
   !needsSignIn(account) &&

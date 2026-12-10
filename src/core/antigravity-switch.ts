@@ -2,7 +2,7 @@
 //
 // Antigravity keeps one active sign-in per machine in the OS credential store
 // (`gemini:antigravity` in Windows Credential Manager; service `gemini`, account
-// `antigravity` in macOS Keychain). Switching copies a signed-in isolated profile's
+// `antigravity` in macOS Keychain and in the Linux Secret Service). Switching copies a signed-in isolated profile's
 // credential into that slot AFTER backing up the previous value to a separate OS
 // credential-store entry (`vibe-usage:antigravity-backup`), then restarts the local
 // `agy --hub` process. Node.js never reads, logs or prints raw token bytes: the
@@ -20,6 +20,8 @@ import { validateConfigDir } from './settings.ts';
 const SWITCH_TIMEOUT_MS = 15_000;
 const WINDOWS_SCRIPT = unpackedPath(path.resolve(import.meta.dirname, '../launchers/antigravity-credential.ps1'));
 const MAC_SCRIPT = unpackedPath(path.resolve(import.meta.dirname, '../launchers/antigravity-credential.sh'));
+const LINUX_SCRIPT = unpackedPath(path.resolve(import.meta.dirname, '../launchers/antigravity-credential-linux.sh'));
+const BASH = '/bin/bash';
 const ZSH = '/bin/zsh';
 
 export const ANTIGRAVITY_KEYRING = {
@@ -102,8 +104,15 @@ async function runHelper(
     const output = await runProcess(ZSH, args, { timeoutMs: SWITCH_TIMEOUT_MS });
     return parseHelperOutput(output);
   }
+  if (platform === 'linux') {
+    const output = await runProcess(BASH, [LINUX_SCRIPT, action, ...(tokenFile ? [tokenFile] : [])], { timeoutMs: SWITCH_TIMEOUT_MS });
+    return parseHelperOutput(output);
+  }
   throw new AppError('unsupported_platform');
 }
+
+const SUPPORTED_PLATFORMS: readonly NodeJS.Platform[] = ['win32', 'darwin', 'linux'];
+export const canSwitchAntigravityOn = (platform: NodeJS.Platform): boolean => SUPPORTED_PLATFORMS.includes(platform);
 
 function mapHelperError(code: string | undefined): AppError {
   if (code === 'no_backup') return new AppError('antigravity_no_backup');
@@ -115,7 +124,7 @@ function mapHelperError(code: string | undefined): AppError {
 // Whether a previous Antigravity login backup exists in the OS credential store.
 export async function hasAntigravityBackup(options: AntigravitySwitchOptions = {}): Promise<boolean> {
   const platform = options.platform ?? process.platform;
-  if (platform !== 'win32' && platform !== 'darwin') return false;
+  if (!canSwitchAntigravityOn(platform)) return false;
   try {
     const response = await runHelper('status', undefined, options);
     return response.ok && response.hasBackup === true;

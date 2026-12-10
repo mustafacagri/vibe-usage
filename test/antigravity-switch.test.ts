@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -44,7 +45,7 @@ test('Windows Antigravity switch passes only the token file path to the helper a
   assert.ok(calls[1]?.args.includes(tokenFile));
 });
 
-test('macOS Antigravity switch invokes the zsh helper and Linux fails closed', async t => {
+test('macOS and Linux Antigravity switches invoke their helpers; other platforms fail closed', async t => {
   const dir = await tempDir(t, 'vibe-agy-switch-mac-');
   const configDir = path.join(dir, '.antigravity-2');
   const tokenFile = antigravityTokenPath(configDir);
@@ -68,10 +69,59 @@ test('macOS Antigravity switch invokes the zsh helper and Linux fails closed', a
   assert.equal(firstCall.binary, '/bin/zsh');
   assert.match(firstCall.args[0] ?? '', /antigravity-credential\.sh$/);
 
-  assert.equal(await hasAntigravityBackup({ platform: 'linux', runProcess }), false);
-  await assert.rejects(switchAntigravityAccount(target, { platform: 'linux', runProcess }), /unsupported_platform/);
-  await assert.rejects(restoreAntigravityBackup({ platform: 'linux', runProcess }), /unsupported_platform/);
+  calls.length = 0;
+  assert.deepEqual(await switchAntigravityAccount(target, { platform: 'linux', runProcess }), { backedUp: false, hubRestarted: false });
+  const [linuxCall] = calls;
+  assert.ok(linuxCall);
+  assert.equal(linuxCall.binary, '/bin/bash');
+  assert.match(linuxCall.args[0] ?? '', /antigravity-credential-linux\.sh$/);
+  assert.deepEqual(linuxCall.args.slice(1), ['switch', tokenFile]);
+
+  assert.equal(await hasAntigravityBackup({ platform: 'freebsd', runProcess }), false);
+  await assert.rejects(switchAntigravityAccount(target, { platform: 'freebsd', runProcess }), /unsupported_platform/);
+  await assert.rejects(restoreAntigravityBackup({ platform: 'freebsd', runProcess }), /unsupported_platform/);
 });
+
+// The Linux helper against a stand-in secret-tool and pkill: it moves the bytes unchanged, backs up
+// the sign-in it replaces, restores it, and ends the hubs; it prints nothing of the token.
+test(
+  'the Linux helper copies the profile sign-in into the Secret Service item and back',
+  { skip: process.platform === 'win32' },
+  async t => {
+    const dir = await tempDir(t, 'vibe-agy-switch-linux-');
+    const bin = path.join(dir, 'bin');
+    const store = path.join(dir, 'store');
+    await fs.mkdir(bin);
+    await fs.mkdir(store);
+    await fs.writeFile(
+      path.join(bin, 'secret-tool'),
+      `#!/bin/bash
+set -e
+case "$1" in
+  lookup) cat "${store}/$3.$5" 2>/dev/null || exit 1 ;;
+  store) shift; while [[ "$1" == --* ]]; do shift; done; cat > "${store}/$2.$4" ;;
+esac
+`,
+      { mode: 0o755 }
+    );
+    await fs.writeFile(path.join(bin, 'pkill'), `#!/bin/bash\necho "$@" >> "${dir}/pkill.log"\n`, { mode: 0o755 });
+    const token = path.join(dir, 'antigravity-oauth-token');
+    await fs.writeFile(token, '{"token":{"access_token":"new"},"id_token_email":"b@example.com"}');
+    await fs.writeFile(path.join(store, 'gemini.antigravity'), '{"token":{"access_token":"old"}}');
+    const helper = path.resolve(import.meta.dirname, '../src/launchers/antigravity-credential-linux.sh');
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` };
+    const run = (...args: string[]): string => execFileSync('/bin/bash', [helper, ...args], { env, encoding: 'utf8' }).trim();
+
+    assert.equal(run('status'), '{"ok":true,"hasBackup":false}');
+    assert.equal(run('switch', token), '{"ok":true,"backedUp":true,"hubRestarted":true}');
+    assert.equal(await fs.readFile(path.join(store, 'gemini.antigravity'), 'utf8'), await fs.readFile(token, 'utf8'));
+    assert.equal(await fs.readFile(path.join(store, 'vibe-usage.antigravity-backup'), 'utf8'), '{"token":{"access_token":"old"}}');
+    assert.match(await fs.readFile(path.join(dir, 'pkill.log'), 'utf8'), /-TERM -u \d+ -f -- \/agy --hub\( \|\$\)/);
+    assert.equal(run('restore'), '{"ok":true,"hubRestarted":true}');
+    assert.equal(await fs.readFile(path.join(store, 'gemini.antigravity'), 'utf8'), '{"token":{"access_token":"old"}}');
+    assert.equal(run('switch', path.join(dir, 'missing')), '{"ok":false,"error":"token_missing"}');
+  }
+);
 
 test('Antigravity switch validates account, token presence and helper error codes without leaking details', async t => {
   const dir = await tempDir(t, 'vibe-agy-switch-err-');
