@@ -374,7 +374,14 @@ export function createHandlers(context: MainContext): Handlers {
       // An Antigravity account read only through the app has no sign-in of its own: it signs in
       // into a new folder, which becomes its own once the same e-mail is found there.
       if (providerId === 'antigravity' && account && !account.configDir) {
-        await addProfileAccount(providerId);
+        // A sign-in already waiting is opened again, not doubled with a second folder.
+        const waiting = settings().accounts.find(
+          a => a.providerId === 'antigravity' && a.origin === 'pending' && a.enabled && a.configDir && (a.signInUntil ?? 0) > Date.now()
+        );
+        if (waiting) {
+          await service.signInOpened(waiting.id);
+          await signIn(providerId, waiting);
+        } else await addProfileAccount(providerId);
         context.publish();
         return;
       }

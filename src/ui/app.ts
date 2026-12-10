@@ -441,8 +441,18 @@ async function action(task: () => Promise<unknown>): Promise<void> {
   }
 }
 
+// A button stays disabled until its task is done: a sign-in or launch can take seconds to show,
+// and a second click would start it again (a second sign-in folder, a second terminal).
 const onClick = (button: HTMLElement, task: () => Promise<unknown>): void => {
-  button.addEventListener('click', () => void action(task));
+  button.addEventListener('click', () => {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    if (button instanceof HTMLButtonElement) button.disabled = true;
+    void action(task).finally(() => {
+      button.removeAttribute('aria-busy');
+      if (button instanceof HTMLButtonElement) button.disabled = false;
+    });
+  });
 };
 const onChange = (control: HTMLElement, task: () => Promise<unknown>): void => {
   control.addEventListener('change', () => void action(task));

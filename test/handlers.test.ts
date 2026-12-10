@@ -668,6 +668,17 @@ test('signing in an Antigravity account with no folder of its own signs in into 
   );
   const script = await fs.readFile(log.spawned[0]?.at(-1) ?? '', 'utf8');
   assert.ok(script.includes(`exec '${binary}' '--gemini_dir=${folder}'`));
+  // A second click while that sign-in waits opens it again: no second folder, no second entry.
+  await createHandlers(context).signIn('antigravity', appRead.id);
+  const pendings = context.service.snapshot().settings.accounts.filter(a => a.origin === 'pending');
+  assert.deepEqual(
+    pendings.map(a => a.configDir),
+    [folder]
+  );
+  assert.equal(log.spawned.length, 2);
+  const again = await fs.readFile(log.spawned[1]?.at(-1) ?? '', 'utf8');
+  assert.ok(again.includes(`'--gemini_dir=${folder}'`));
+  await assert.rejects(fs.access(path.join(home, '.antigravity-3')));
 });
 
 test('switching and restoring the active Antigravity sign-in require explicit confirmation and refresh quota', async t => {
