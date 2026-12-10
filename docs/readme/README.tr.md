@@ -52,7 +52,7 @@ Uygulama oturum açılışında başlayabilir.
 
 <img src="../media/main.png" width="100%" alt="Claude, Codex, Cursor ve Antigravity kota kartları; her aracın hesapları yan yana" />
 
-<img src="../media/compact.png" width="100%" alt="Kompakt görünüm: her hesap için bir satır" />
+<img src="../media/compact.png" width="100%" alt="Kompakt görünüm: her araç için bir satır, her hesap için bir kutu" />
 
 </td>
 </tr>
@@ -92,7 +92,8 @@ Claude Code, Codex, Cursor Agent veya Antigravity’den bir oturum seç. `VIBE_H
 
 Claude, Codex ve Antigravity her profil klasöründe bir oturum tutar. **Hesap ekle** yeni bir klasör oluşturur ve aracın
 girişini orada açar (`~/.claude-*`, `~/.codex-*` ve `agy --gemini_dir` ile izole `~/.antigravity-*` profilleri); kendi
-oluşturduğun klasörler de otomatik bulunur. Her hesap giriş yaptığı e-postayla gösterilir. Antigravity’de etkin cihaz
+oluşturduğun klasörler de otomatik bulunur. Her hesap adıyla gösterilir: ona verdiğin ad, yoksa e-postasının @
+işaretine kadarki kısmı (adresin tamamı Ayarlar’da ve adın ipucunda kalır). Antigravity’de etkin cihaz
 oturumunu manuel olarak başka bir izole profile geçirebilirsin: önceki sistem anahtarlığı girişi önce yedeklenir ve her
 zaman geri yüklenebilir, `agy --hub` yeniden başlatılır ve IDE yeniden başlatıldığında yeni hesaba geçer; kota
 azaldığında devam etme önerisi yalnızca açık onayınızla çalışır. Ana hesabı seç, Claude Code’u belirli bir hesapla

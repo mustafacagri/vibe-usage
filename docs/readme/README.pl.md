@@ -53,7 +53,7 @@ znów jest dostępny. Aplikacja może uruchamiać się po zalogowaniu.
 
 <img src="../media/main.png" width="100%" alt="Karty limitów dla Claude, Codex, Cursor i Antigravity, z kontami każdego narzędzia obok siebie" />
 
-<img src="../media/compact.png" width="100%" alt="Widok kompaktowy: jeden wiersz na konto" />
+<img src="../media/compact.png" width="100%" alt="Widok kompaktowy: jeden wiersz na narzędzie, jedno pole na konto" />
 
 </td>
 </tr>
@@ -94,8 +94,9 @@ Wybierz sesję Claude Code, Codex, Cursor Agent lub Antigravity. `VIBE_HANDOVER.
 
 Claude, Codex i Antigravity przechowują jedno logowanie na folder profilu. **Dodaj konto** tworzy nowy folder i otwiera
 w nim logowanie narzędzia (`~/.claude-*`, `~/.codex-*` oraz odizolowane profile `~/.antigravity-*` przez
-`agy --gemini_dir`); foldery utworzone samodzielnie są wykrywane automatycznie. Każde konto jest pokazywane z adresem
-e-mail, którym się zalogowano. W Antigravity możesz ręcznie przełączyć aktywne logowanie na tym urządzeniu na dowolny
+`agy --gemini_dir`); foldery utworzone samodzielnie są wykrywane automatycznie. Każde konto jest pokazywane pod swoją
+nazwą: tą, którą mu nadasz, a jeśli jej brak, adresem e-mail do znaku @ (pełny adres pozostaje w Ustawieniach i w
+podpowiedzi nazwy). W Antigravity możesz ręcznie przełączyć aktywne logowanie na tym urządzeniu na dowolny
 odizolowany profil: poprzedni wpis w magazynie poświadczeń systemu jest najpierw zapisywany jako kopia zapasowa i można
 go przywrócić w dowolnym momencie, `agy --hub` uruchamia się ponownie, a IDE przejmuje nowe konto po ponownym
 uruchomieniu; propozycje kontynuacji zawsze wymagają wyraźnego potwierdzenia. Wybierz konto główne, uruchom Claude Code z

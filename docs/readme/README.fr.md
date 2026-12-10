@@ -53,7 +53,7 @@ limite s’épuise ou redevient disponible. L’app peut s’ouvrir à l’ouver
 
 <img src="../media/main.png" width="100%" alt="Cartes de quota pour Claude, Codex, Cursor et Antigravity, les comptes de chaque outil côte à côte" />
 
-<img src="../media/compact.png" width="100%" alt="La vue compacte : une ligne par compte" />
+<img src="../media/compact.png" width="100%" alt="La vue compacte : une ligne par outil, une case par compte" />
 
 </td>
 </tr>
@@ -93,8 +93,9 @@ Choisissez une session Claude Code, Codex, Cursor Agent ou Antigravity. `VIBE_HA
 
 Claude, Codex et Antigravity gardent une connexion par dossier de profil. **Ajouter un compte** crée un nouveau dossier
 et y ouvre la connexion de l'outil (`~/.claude-*`, `~/.codex-*` et profils isolés `~/.antigravity-*` via
-`agy --gemini_dir`) ; les dossiers créés par vous-même sont détectés automatiquement. Chaque compte est affiché avec
-l'e-mail de sa connexion. Pour Antigravity, vous pouvez basculer manuellement la connexion active de l'appareil vers un
+`agy --gemini_dir`) ; les dossiers créés par vous-même sont détectés automatiquement. Chaque compte est affiché sous
+son nom : celui que vous lui donnez, sinon son e-mail jusqu'au @ (l'adresse complète reste dans les Réglages et dans
+l'infobulle du nom). Pour Antigravity, vous pouvez basculer manuellement la connexion active de l'appareil vers un
 profil isolé : l'entrée précédente du trousseau système est sauvegardée d'abord et reste restaurable à tout moment,
 `agy --hub` redémarre et l'IDE prend le changement après redémarrage ; les suggestions de poursuite attendent toujours
 votre confirmation explicite. Choisissez le compte principal, lancez Claude Code avec un compte précis, et définissez
