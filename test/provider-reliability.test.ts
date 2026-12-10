@@ -251,6 +251,7 @@ test('four Antigravity profiles: one agy run each, one look at the app, nothing 
       return Promise.reject(new ProviderError('app_closed'));
     },
     agyCommand: () => Promise.resolve({ binary: '/opt/agy', args: [] }),
+    random: () => 0,
     runAgy: (_binary, args) => {
       runs++;
       const n = folders.indexOf(args.find(arg => arg.startsWith('--gemini_dir='))?.slice('--gemini_dir='.length) ?? '') + 1;

@@ -2,9 +2,12 @@
 // Antigravity account, a request per account elsewhere), and a limit that is spent until a known
 // time does not change before then: the window counts down to that time from the last reading.
 // The app's own start, a refresh the user asks for and Smart Launch read every account anyway.
+import crypto from 'node:crypto';
 import { HEALTHY_STATUSES, visibleAccountWindows } from '../shared/account-state.ts';
 import { DURATION_MS, SPENT_READ_MINUTES } from '../shared/catalog.ts';
 import type { MeasuredAccount, QuotaWindow } from '../shared/types.ts';
+
+export const READ_SPREAD = 0.15;
 
 const resetAt = (window: QuotaWindow): number => Date.parse(window.resetsAt ?? '');
 
@@ -22,8 +25,21 @@ export function isSpent(account: MeasuredAccount, now: number, hiddenGroups: rea
 // spent, else the app's refresh interval.
 export function readEveryMs(account: MeasuredAccount, intervalSeconds: number, now: number, hiddenGroups: readonly string[] = []): number {
   const interval = intervalSeconds * DURATION_MS.SECOND;
-  if (account.readEveryMinutes) return account.readEveryMinutes * DURATION_MS.MINUTE;
-  return isSpent(account, now, hiddenGroups) ? Math.max(SPENT_READ_MINUTES * DURATION_MS.MINUTE, interval) : interval;
+  const wait = account.readEveryMinutes
+    ? account.readEveryMinutes * DURATION_MS.MINUTE
+    : isSpent(account, now, hiddenGroups)
+      ? Math.max(SPENT_READ_MINUTES * DURATION_MS.MINUTE, interval)
+      : interval;
+  // A wait longer than the refresh interval varies a little by account and by reading, so
+  // accounts read at the same time once drift apart instead of asking together every time.
+  return wait > interval ? Math.round(wait * spread(`${account.id}|${account.fetchedAt ?? ''}`)) : wait;
+}
+
+// A factor in [1 - READ_SPREAD, 1 + READ_SPREAD), the same for the same key: the wait of one
+// reading does not change from one look to the next.
+function spread(key: string): number {
+  const digest = crypto.createHash('sha256').update(key).digest();
+  return 1 - READ_SPREAD + (digest.readUInt32BE(0) / 2 ** 32) * 2 * READ_SPREAD;
 }
 
 // Whether a limit the reading reported has reset since it was taken.

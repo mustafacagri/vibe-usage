@@ -47,6 +47,9 @@ const LOCAL_REQUEST_TIMEOUT_MS = 3000;
 const DISCOVERY_BUDGET_MS = 6000;
 // `agy usage` answers in about three seconds; one stuck run must not hold the whole refresh.
 const AGY_USAGE_TIMEOUT_MS = 20_000;
+// Accounts read together do not all ask Google at the same moment: each `agy usage` starts after
+// a random wait up to this long, so their requests come apart, as one person's would.
+const AGY_STAGGER_MS = 6000;
 // agy writes a log file per run into the profile folder and never removes old ones: a read every
 // two minutes would leave hundreds a day. The null device takes them (verified with agy 1.5.28 on
 // Linux; on Windows `NUL` is untried, so agy keeps its own log there).
@@ -745,6 +748,8 @@ export interface AntigravityProviderOptions extends DiscoveryOptions {
   // Runs `agy` for a profile's quota; separate from `runProcess`, which discovery uses.
   runAgy?: RunProcess;
   agyCommand?: () => Promise<ToolCommand>;
+  // A number in [0, 1) for the wait before each account's run (Math.random by default).
+  random?: () => number;
 }
 
 // Every account is read from its own profile folder with `agy usage`, never from the Antigravity
@@ -758,7 +763,8 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
   const runAgy = options.runAgy ?? defaultRunProcess;
   const agyCommand = options.agyCommand ?? (() => findCommand('agy'));
   const profileHome = options.home ?? (options.discoverAntigravityServers ? undefined : os.homedir());
-  const fetchTimeoutMs = AGY_USAGE_TIMEOUT_MS + HUB_IDENTITY_BUDGET_MS;
+  const random = options.random ?? Math.random;
+  const fetchTimeoutMs = AGY_USAGE_TIMEOUT_MS + AGY_STAGGER_MS;
 
   // The plan is a side detail: the reading stands without it. `agy usage` has just renewed the
   // folder's access token when it had expired, so the file holds a working one.
@@ -820,17 +826,11 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     return { accounts, complete };
   }
 
-  function markActiveLogin(reading: ProviderReading, hubEmails: ReadonlySet<string>): ProviderReading {
-    if (reading.kind === 'failed' || !reading.result.signedInAs || !hubEmails.has(normalizeEmail(reading.result.signedInAs)))
-      return reading;
-    // The local service runs with this very sign-in: it is the active device login.
-    return { ...reading, result: { ...reading.result, activeLogin: true } };
-  }
-
   // The sign-ins the local service runs with now, and nothing else: no quota is read from it and any failure, or a
   // service that does not answer within a few seconds, only means the active login stays unknown.
-  async function hubSignIns(context: RefreshContext): Promise<ReadonlySet<string>> {
+  async function hubSignIns(): Promise<ReadonlySet<string>> {
     const none: ReadonlySet<string> = new Set();
+    const context: RefreshContext = { deadline: Date.now() + HUB_IDENTITY_BUDGET_MS, signal: AbortSignal.timeout(HUB_IDENTITY_BUDGET_MS) };
     let timer: NodeJS.Timeout | undefined;
     const lookup = (async (): Promise<ReadonlySet<string>> => {
       const servers = await discoverServers(context);
@@ -851,29 +851,43 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     }
   }
 
+  // A wait that ends early when the read is given up.
+  const waitFor = (ms: number, signal: AbortSignal): Promise<void> =>
+    new Promise(resolve => {
+      if (ms <= 0 || signal.aborted) {
+        resolve();
+        return;
+      }
+      const timer = setTimeout(done, ms);
+      function done(): void {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', done);
+        resolve();
+      }
+      signal.addEventListener('abort', done, { once: true });
+    });
+
   // An account without a profile folder has no sign-in of its own to read: it signs in again into a folder.
   async function fetchAll(accounts: readonly Account[], provided?: RefreshContext): Promise<Map<string, ProviderReading>> {
     const context = provided ?? { deadline: Date.now() + fetchTimeoutMs, signal: new AbortController().signal };
     remainingTimeout(fetchTimeoutMs, context);
-    const profileAccounts = accounts.filter(a => Boolean(a.configDir));
-    const [readings, hubEmails] = await Promise.all([
-      Promise.all(
-        accounts.map(async account => {
-          const reading = await fetchProfileAccount(account, context).then(providerReading, (error: unknown): ProviderReading => ({
-            kind: 'failed',
-            error
-          }));
-          return [account.id, reading] as const;
-        })
-      ),
-      profileAccounts.length ? hubSignIns(context) : Promise.resolve(new Set<string>())
-    ]);
-    return new Map(readings.map(([id, reading]) => [id, markActiveLogin(reading, hubEmails)]));
+    const readings = await Promise.all(
+      accounts.map(async account => {
+        // One account alone waits for nothing; several start apart.
+        if (accounts.length > 1) await waitFor(Math.floor(random() * AGY_STAGGER_MS), context.signal);
+        const reading = await fetchProfileAccount(account, context).then(providerReading, (error: unknown): ProviderReading => ({
+          kind: 'failed',
+          error
+        }));
+        return [account.id, reading] as const;
+      })
+    );
+    return new Map(readings);
   }
 
   return {
     id: 'antigravity',
-    // One `agy usage` per profile, run side by side, and the app's sign-in beside them.
+    // One `agy usage` per profile, run side by side.
     fetchTimeoutMs,
     discover: async (): Promise<Discovery> => {
       const isolated = await discoverIsolatedProfiles().catch((): { accounts: DiscoveredAccount[]; complete: boolean } => ({
@@ -886,6 +900,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
       return { kind: isolated.complete ? 'complete' : 'unknown', accounts: isolated.accounts };
     },
     fetchAll,
+    activeSignIns: hubSignIns,
     async fetch(account: Account, context?: RefreshContext) {
       const reading = (await fetchAll([account], context)).get(account.id);
       if (!reading) throw new ProviderError('invalid_response');

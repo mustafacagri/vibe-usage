@@ -526,7 +526,11 @@ function spendingDetails(rows: readonly HTMLElement[]): HTMLElement {
 function quotaCell(window: QuotaWindow, fullWidth: boolean, label?: string, account?: MeasuredAccount): HTMLElement {
   const view = describeWindow(window, { ...format(), ...(account ? { account } : {}) });
   const low = isLowQuota(view.percent, current().settings.lowQuotaPercent);
-  const cell = element('div', ['quota', low ? 'low' : '', fullWidth ? 'span-full' : ''].filter(Boolean).join(' '));
+  const inUse = account?.providerId === 'antigravity' && account.activeLogin === true;
+  const cell = element('div', ['quota', low ? 'low' : '', fullWidth ? 'span-full' : '', inUse ? 'in-use' : ''].filter(Boolean).join(' '));
+  // The account Antigravity itself runs with now is told apart by its frame; the words are for
+  // pointers and screen readers.
+  if (inUse) cell.title = t('activeLoginBadge');
   cell.append(quotaLine(label ?? view.label, view.value));
   if (view.percent !== null) cell.append(quotaBar(view.percent, view.label));
   // The countdown comes first so truncation never hides it; the full text is the tooltip.
@@ -742,7 +746,6 @@ function accountBody(provider: Provider, shown: MeasuredAccount, accounts: reado
   if (message) nodes.push(element('div', 'empty', message));
   nodes.push(...resetControls(shown));
   if (canLaunch(provider, shown)) nodes.push(launchButton(provider, shown));
-  if (isActiveAntigravity(provider, shown)) nodes.push(element('div', 'empty', t('activeLoginBadge')));
   if (canSwitchAntigravity(provider, shown)) nodes.push(switchAntigravityButton(shown));
   if (needsSignIn(shown)) nodes.push(signInWaiting(provider, shown) ? waitingNote(provider) : signInButton(provider, shown));
   else if (toolCannotStart(shown)) nodes.push(checkInstallButton());
@@ -772,7 +775,15 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
 function compareActions(provider: Provider, account: MeasuredAccount, accounts: readonly MeasuredAccount[]): HTMLElement {
   const column = element('div', 'compare-action');
   const name = accountName(account);
-  if (account.plan) column.append(element('div', 'account-pill', `${pickerName(account)} · ${account.plan.toUpperCase()}`));
+  if (account.plan) {
+    const pill = element('div', 'account-pill', `${pickerName(account)} · ${account.plan.toUpperCase()}`);
+    if (isActiveAntigravity(provider, account)) {
+      pill.classList.add('in-use');
+      pill.title = t('activeLoginBadge');
+      pill.setAttribute('aria-label', `${pill.textContent} · ${t('activeLoginBadge')}`);
+    }
+    column.append(pill);
+  }
   if (provider.id === 'codex' && account.signedInAs && name !== account.signedInAs)
     column.append(element('div', 'empty', account.signedInAs));
   if (
@@ -791,7 +802,6 @@ function compareActions(provider: Provider, account: MeasuredAccount, accounts: 
     const launch = launchButton(provider, account, t('launchAccountBtn', { name }));
     column.append(launch);
   }
-  if (isActiveAntigravity(provider, account)) column.append(element('div', 'empty', t('activeLoginBadge')));
   if (canSwitchAntigravity(provider, account)) column.append(switchAntigravityButton(account));
   if (needsSignIn(account))
     column.append(

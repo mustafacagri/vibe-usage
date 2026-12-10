@@ -7,7 +7,7 @@ import type { LaunchWarning } from '../src/core/selection.ts';
 import { createService, SIGN_IN_WINDOW_MS } from '../src/core/service.ts';
 import { antigravityProfileId } from '../src/providers/antigravity.ts';
 import { ProviderError } from '../src/core/errors.ts';
-import { createHandlers, SIGN_IN_REFRESH_DELAY_MS, type MainContext } from '../src/main/handlers.ts';
+import { createHandlers, SIGN_IN_REFRESH_DELAY_MS, SWITCH_FOLLOW_UP_MS, type MainContext } from '../src/main/handlers.ts';
 import type { DiscoveredAccount, ProviderAdapter } from '../src/providers/types.ts';
 import type { ProviderId } from '../src/shared/catalog.ts';
 import type { MessageKey } from '../src/shared/i18n/index.ts';
@@ -722,7 +722,7 @@ test('signing in an Antigravity account with no folder of its own signs in into 
 });
 
 test('switching and restoring the active Antigravity sign-in require explicit confirmation and refresh quota', async t => {
-  const { context, log, home } = await harness(t);
+  const { context, log, home, timers } = await harness(t);
   const isolated = account({
     id: 'antigravity:profile-2',
     providerId: 'antigravity',
@@ -756,6 +756,11 @@ test('switching and restoring the active Antigravity sign-in require explicit co
   assert.deepEqual(switched, [isolated.id]);
   assert.equal(refreshedBackup, 1);
   assert.ok(log.dialogs.includes('switchAntigravityConfirm'));
+  // The services come back with the new sign-in over a while: which one runs is asked as they do.
+  const followUps = timers.filter(timer => (SWITCH_FOLLOW_UP_MS as readonly number[]).includes(timer.ms));
+  assert.equal(followUps.length, SWITCH_FOLLOW_UP_MS.length);
+  for (const timer of followUps) timer.task();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(log.refreshed.at(-1), 'antigravity');
 
   assert.deepEqual(await handlers.restoreAntigravityAccount(), { status: 'restored', hubRestarted: true });
@@ -793,7 +798,8 @@ test('switching to the Antigravity profile the device is already signed in with 
   const agy: ProviderAdapter = {
     id: 'antigravity',
     discover: () => Promise.resolve([isolated]),
-    fetch: () => Promise.resolve({ windows: [{ id: 'w', remainingPercent: 50 }], activeLogin: true })
+    fetch: () => Promise.resolve({ windows: [{ id: 'w', remainingPercent: 50 }], signedInAs: 'me@example.com' }),
+    activeSignIns: () => Promise.resolve(new Set(['me@example.com']))
   };
   context.service = await createService({ settingsPath: path.join(context.dataDir, 'settings.json'), providers: [agy] });
   await context.service.refresh();

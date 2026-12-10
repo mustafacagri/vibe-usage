@@ -475,8 +475,6 @@ export async function createService({
     else delete target.accountKey;
     if (result.signedInAs) target.signedInAs = result.signedInAs;
     else delete target.signedInAs;
-    if (result.activeLogin) target.activeLogin = true;
-    else delete target.activeLogin;
     if (result.status === 'no_limits_reported') {
       Object.assign(target, { windows: [], status: 'no_limits_reported', messageCode: 'no_limits_reported', fetchedAt });
       return;
@@ -496,8 +494,6 @@ export async function createService({
   function applyFailure(target: MeasuredAccount, error: unknown, attemptedAt: number): void {
     const code = providerErrorCode(error);
     delete target.resetCredits;
-    // A failed read cannot verify which sign-in is running now.
-    delete target.activeLogin;
     if (target.providerId === 'codex' && (code === 'auth_invalid' || code === 'auth_missing')) {
       delete target.fetchedAt;
       delete target.accountKey;
@@ -612,6 +608,17 @@ export async function createService({
 
   const isHealthy = (account: MeasuredAccount): boolean => HEALTHY_STATUSES.has(account.status);
 
+  // Which account the tool's own app runs with: the one whose sign-in it reports now. Asked apart
+  // from the quota, so a switch shows at the next refresh even when no account is read then.
+  async function markActiveSignIns(adapter: ProviderAdapter, provider: ProviderState): Promise<void> {
+    if (!adapter.activeSignIns) return;
+    const active = await adapter.activeSignIns().catch((): ReadonlySet<string> => new Set());
+    for (const account of provider.accounts) {
+      if (account.signedInAs && active.has(normalizeEmail(account.signedInAs))) account.activeLogin = true;
+      else delete account.activeLogin;
+    }
+  }
+
   async function refreshProvider(adapter: ProviderAdapter, due: boolean): Promise<void> {
     const provider = providers.find(p => p.id === adapter.id);
     if (!provider) return;
@@ -620,7 +627,10 @@ export async function createService({
       ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenAntigravityGroups))
       : provider.accounts;
     // Nothing to read: the tool keeps its readings, and the window counts down from them.
-    if (!toRead.length && provider.accounts.length) return;
+    if (!toRead.length && provider.accounts.length) {
+      await markActiveSignIns(adapter, provider);
+      return;
+    }
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
     const fetchAll = adapter.fetchAll?.bind(adapter);
@@ -638,6 +648,7 @@ export async function createService({
       }
     } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation)));
 
+    await markActiveSignIns(adapter, provider);
     const { accounts } = provider;
     provider.status = aggregateProviderStatus(accounts);
     if (accounts.some(isHealthy)) provider.fetchedAt = stamp();

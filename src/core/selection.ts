@@ -8,7 +8,7 @@ import type { Account, AutoContinue, MeasuredAccount, PassedOver, PassOverReason
 import { AppError } from './errors.ts';
 import { isObject } from './files.ts';
 import { nameMatchesFamily, quotaScopeFamily } from './model-families.ts';
-import { isSpent, resetSince } from './read-schedule.ts';
+import { isSpent, READ_SPREAD, resetSince } from './read-schedule.ts';
 
 export const QUOTA_FLOOR_PERCENT = 5;
 // How old a reading may be to count as the quota now (eligibility, moves). Kept readings are a
@@ -53,7 +53,8 @@ export function isMeasurementFresh(account: MeasuredAccount | null, now: number)
   if (account?.status !== 'ok' || !Number.isFinite(fetchedAt) || age < 0) return false;
   if (age <= FRESH_READING_MAX_AGE_MS) return true;
   if (resetSince(account, fetchedAt, now)) return false;
-  return age <= (account.readEveryMinutes ?? 0) * DURATION_MS.MINUTE || isSpent(account, now);
+  // The chosen wait varies by up to READ_SPREAD (read-schedule.ts); a reading holds to its longest.
+  return age <= (account.readEveryMinutes ?? 0) * DURATION_MS.MINUTE * (1 + READ_SPREAD) || isSpent(account, now);
 }
 
 export type KnownWindow = QuotaWindow & { remainingPercent: number };

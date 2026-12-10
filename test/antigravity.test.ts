@@ -81,6 +81,7 @@ function provider(home: string, usage: (dir: string) => Promise<string>, extra: 
     postJson,
     discoverAntigravityServers: () => Promise.reject(new ProviderError('app_closed')),
     agyCommand: () => Promise.resolve({ binary: '/opt/agy', args: [] }),
+    random: () => 0,
     runAgy: (binary: string, args: readonly string[], options?: RunOptions) => {
       assert.equal(binary, '/opt/agy');
       calls.push({ args, env: options?.env });
@@ -206,40 +207,60 @@ test('an account without a folder of its own is never read through the app', asy
   assert.deepEqual(discovery.accounts, []);
 });
 
-test('a profile is marked as the active login only when the app runs with its sign-in', async t => {
+test('the app reports the sign-ins it runs with apart from any quota reading', async t => {
   const home = await tempDir(t, 'vibe-agy-active-');
-  const dir = await signedInProfile(home, 'work@example.com');
-  const profile = antigravityProfile(dir, 'work@example.com');
-  const activeOf = async (extra: Partial<AntigravityProviderOptions>) => {
-    const { adapter } = provider(home, () => Promise.resolve(agyUsage(0.5)), extra);
-    const reading = (await adapter.fetchAll?.([profile], context()))?.get(profile.id);
-    assert.ok(reading?.kind === 'complete', 'the profile reading succeeds whatever the app says');
-    // Asking the app who it is never changes what the profile's quota says.
-    assert.equal(reading.result.windows.find(w => w.labelKey === 'labelWeekly' && w.scope === 'Gemini Models')?.remainingPercent, 50);
-    return reading.result.activeLogin;
+  const activeOf = async (extra: Partial<AntigravityProviderOptions>): Promise<string[]> => {
+    const { adapter, calls } = provider(home, () => Promise.resolve(agyUsage(0.5)), extra);
+    const active = await adapter.activeSignIns?.();
+    assert.equal(calls.length, 0, 'asking the app never runs agy');
+    return [...(active ?? [])];
   };
   const appAs = (email: string | null): Partial<AntigravityProviderOptions> => ({
     discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101])]),
     requestLocalJson: () => Promise.resolve(status(email))
   });
-  assert.equal(await activeOf(appAs('Work@Example.com')), true);
-  assert.equal(await activeOf(appAs('someone-else@example.com')), undefined, 'another login is running');
-  assert.equal(await activeOf(appAs(null)), undefined, 'an unidentified service proves nothing');
-  assert.equal(await activeOf({}), undefined, 'no running service, no active login');
-  assert.equal(
+  assert.deepEqual(await activeOf(appAs('Work@Example.com')), ['work@example.com']);
+  assert.deepEqual(await activeOf(appAs(null)), [], 'an unidentified service proves nothing');
+  assert.deepEqual(await activeOf({}), [], 'no running service, no active login');
+  assert.deepEqual(
     await activeOf({
       discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101]), server(502, 'tok2', [5102])]),
       requestLocalJson: target => Promise.resolve(status(target.pid === 501 ? 'work@example.com' : null))
     }),
-    undefined,
+    [],
     'one window signed out beside it: the app could be running with anyone'
   );
-  assert.equal(
+  assert.deepEqual(
     await activeOf({
       discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101])]),
       requestLocalJson: () => Promise.reject(new ProviderError('local_service_unavailable'))
     }),
-    undefined,
-    'a failing service leaves the profile reading as it was'
+    []
   );
+});
+
+test('several accounts start their agy runs apart; one alone starts at once', async t => {
+  const home = await tempDir(t, 'vibe-agy-stagger-');
+  const dirs = [await signedInProfile(home, 'a@example.com'), await signedInProfile(home, 'b@example.com')];
+  const started: number[] = [];
+  const begin = Date.now();
+  const { adapter } = provider(
+    home,
+    () => {
+      started.push(Date.now() - begin);
+      return Promise.resolve(agyUsage(1));
+    },
+    { random: () => 0.02 }
+  );
+  const profiles = dirs.map((dir, i) => antigravityProfile(dir, i ? 'b@example.com' : 'a@example.com'));
+  await adapter.fetchAll?.(profiles, context());
+  assert.ok(
+    started.every(ms => ms >= 100),
+    `each waited about 120 ms: ${started.join(', ')}`
+  );
+  const [first] = profiles;
+  assert.ok(first);
+  const alone = Date.now();
+  await adapter.fetchAll?.([first], context());
+  assert.ok(Date.now() - alone < 100, 'one account alone does not wait');
 });

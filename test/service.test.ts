@@ -1057,33 +1057,33 @@ test('a signed-out secondary account does not degrade a healthy provider to stal
   assert.equal(fourth?.status, 'stale');
 });
 
-test('the active Antigravity login follows the latest reading and is dropped when a read fails', async t => {
-  let outcome: 'active' | 'inactive' | 'failed' = 'active';
+test('the active Antigravity login follows what the app reports, whatever the quota reading', async t => {
+  let appAs = 'me@example.com';
+  let fails = false;
   const { service, settingsPath } = await start(t, {
     providers: [
-      adapter(
-        'antigravity',
-        () => [found('antigravity:profile-1', { providerId: 'antigravity', primary: true })],
-        () =>
-          outcome === 'failed'
-            ? Promise.reject(new ProviderError('local_service_unavailable'))
-            : Promise.resolve({
-                windows: [{ id: 'w', remainingPercent: 50 }],
-                ...(outcome === 'active' ? { activeLogin: true as const } : {})
-              })
-      )
+      {
+        ...adapter(
+          'antigravity',
+          () => [found('antigravity:profile-1', { providerId: 'antigravity', primary: true })],
+          () =>
+            fails
+              ? Promise.reject(new ProviderError('process_failed'))
+              : Promise.resolve({ windows: [{ id: 'w', remainingPercent: 50 }], signedInAs: 'Me@example.com' })
+        ),
+        activeSignIns: () => Promise.resolve(new Set([appAs]))
+      }
     ]
   });
   await service.refresh();
   assert.equal(measured(service, 'antigravity').activeLogin, true);
-  outcome = 'inactive';
+  appAs = 'other@example.com';
   await service.refresh();
   assert.equal(measured(service, 'antigravity').activeLogin, undefined, 'another login took over');
-  outcome = 'active';
+  appAs = 'me@example.com';
+  fails = true;
   await service.refresh();
-  outcome = 'failed';
-  await service.refresh();
-  assert.equal(measured(service, 'antigravity').activeLogin, undefined, 'a failed read cannot verify it');
+  assert.equal(measured(service, 'antigravity').activeLogin, true, 'a failed quota read says nothing about the app');
   assert.equal((await fs.readFile(settingsPath, 'utf8')).includes('activeLogin'), false, 'it is kept in memory only');
 });
 
@@ -1111,4 +1111,32 @@ test('a background refresh reads only the accounts whose reading no longer holds
   reads.length = 0;
   await service.refresh();
   assert.deepEqual(reads.sort(), ['claude:a', 'claude:b'], 'a refresh the user asks for reads every account');
+});
+
+test('the account the tool app runs with is asked on every refresh, also one that reads no account', async t => {
+  let now = Date.parse('2026-12-10T12:00:00Z');
+  let appAs = 'a@example.com';
+  let reads = 0;
+  const spent = { id: 'g', remainingPercent: 0, resetsAt: new Date(now + 86_400_000).toISOString() };
+  const provider: ProviderAdapter = {
+    ...adapter(
+      'claude',
+      () => [found('claude:a', { configDir: '/a', primary: true }), found('claude:b', { configDir: '/b' })],
+      a => {
+        reads++;
+        return Promise.resolve({ windows: [spent], signedInAs: a.id === 'claude:a' ? 'A@example.com' : 'b@example.com' });
+      }
+    ),
+    activeSignIns: () => Promise.resolve(new Set([appAs]))
+  };
+  const { service } = await start(t, { providers: [provider], clock: () => now });
+  await service.reconcileDiscovery();
+  await service.refresh();
+  assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [true, undefined]);
+  appAs = 'b@example.com';
+  reads = 0;
+  now += 5 * 60_000;
+  await service.refresh(undefined, { due: true });
+  assert.equal(reads, 0, 'both are spent: nothing is read');
+  assert.deepEqual([measured(service, 'claude', 0).activeLogin, measured(service, 'claude', 1).activeLogin], [undefined, true]);
 });

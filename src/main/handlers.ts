@@ -36,6 +36,7 @@ import type { Account, Settings, Snapshot } from '../shared/types.ts';
 import { optionalProvider, optionalString, options, requiredBoolean, requiredNumber, requiredString } from './ipc-policy.ts';
 
 // Give a just-opened sign-in flow time to write credentials before re-reading quota.
+export const SWITCH_FOLLOW_UP_MS = [3000, 10_000, 20_000, 40_000, 80_000] as const;
 export const SIGN_IN_REFRESH_DELAY_MS = 3000;
 // Far above any real settings document: a larger file is not one.
 const MAX_IMPORT_BYTES = 1024 * 1024;
@@ -284,6 +285,15 @@ export function createHandlers(context: MainContext): Handlers {
     });
   }
 
+  // A switch restarts the app's services, which take a while to come back with the new sign-in;
+  // which account it runs with is asked again as they do. Asking reads no quota.
+  function followSwitch(): void {
+    for (const ms of SWITCH_FOLLOW_UP_MS)
+      context.setTimeout(() => {
+        context.refresh('antigravity', { due: true }).catch(() => undefined);
+      }, ms);
+  }
+
   const resetBusy = new Set<string>();
   const resetAttempts = new Map<string, string>();
 
@@ -410,14 +420,14 @@ export function createHandlers(context: MainContext): Handlers {
       if (!(await context.confirm('switchAntigravityConfirm', 'switchAntigravityBtn'))) return { status: 'canceled' };
       const result = await agySwitch.switchAccount(account);
       await agySwitch.refreshBackup?.();
-      await context.refresh('antigravity', { fresh: true }).catch(() => undefined);
+      followSwitch();
       return { status: 'switched', hubRestarted: result.hubRestarted };
     },
     async restoreAntigravityAccount() {
       if (!(await context.confirm('restoreAntigravityConfirm', 'restoreAntigravityBtn'))) return { status: 'canceled' };
       const result = await agySwitch.restoreBackup();
       await agySwitch.refreshBackup?.();
-      await context.refresh('antigravity', { fresh: true }).catch(() => undefined);
+      followSwitch();
       return { status: 'restored', hubRestarted: result.hubRestarted };
     },
     async launchClaude(accountId) {
