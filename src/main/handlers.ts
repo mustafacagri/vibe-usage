@@ -256,6 +256,29 @@ export function createHandlers(context: MainContext): Handlers {
     return account;
   }
 
+  // The tool keeps one sign-in per folder, so a new account gets a new folder. It is named
+  // "New account" until the sign-in finishes; then its e-mail names it. It stays pending until
+  // then, and goes again if its sign-in closes without one.
+  async function addProfileAccount(providerId: ProviderId): Promise<void> {
+    if (!canAddAccount(providerId)) throw new AppError('invalid_provider');
+    const used = new Set(settings().accounts.flatMap(a => (a.configDir ? [pathKey(a.configDir)] : [])));
+    // A folder that cannot be inspected is not free: it may hold a sign-in.
+    const isFree = async (dir: string): Promise<boolean> =>
+      !used.has(pathKey(dir)) && !(await PROFILES[providerId].isSignedIn(dir).catch(() => true));
+    const {
+      label: _folderName,
+      primary: _primary,
+      ...profile
+    } = PROFILES[providerId].account(await PROFILES[providerId].createFolder(homeDir, isFree), homeDir);
+    await service.addPendingAccount({ ...profile, labelKey: 'newAccount' });
+    // A sign-in that could not even be opened (the tool is missing) leaves nothing to wait for.
+    await signIn(providerId, enabledAccount(providerId, profile.id)).catch(async (error: unknown) => {
+      await service.withdrawPendingAccount(profile.id);
+      context.publish();
+      throw error;
+    });
+  }
+
   const resetBusy = new Set<string>();
   const resetAttempts = new Map<string, string>();
 
@@ -347,29 +370,19 @@ export function createHandlers(context: MainContext): Handlers {
     },
     async signIn(providerId, accountId) {
       if (!isProviderId(providerId)) throw new AppError('invalid_provider');
-      await signIn(providerId, accountId === undefined ? undefined : enabledAccount(providerId, accountId));
-    },
-    // The tool keeps one sign-in per folder, so a new account gets a new folder. It is named
-    // "New account" until the sign-in finishes; then its e-mail names it. It stays pending until
-    // then, and goes again if its sign-in closes without one.
-    async addAccount(providerId) {
-      if (!isProviderId(providerId) || !canAddAccount(providerId)) throw new AppError('invalid_provider');
-      const used = new Set(settings().accounts.flatMap(a => (a.configDir ? [pathKey(a.configDir)] : [])));
-      // A folder that cannot be inspected is not free: it may hold a sign-in.
-      const isFree = async (dir: string): Promise<boolean> =>
-        !used.has(pathKey(dir)) && !(await PROFILES[providerId].isSignedIn(dir).catch(() => true));
-      const {
-        label: _folderName,
-        primary: _primary,
-        ...profile
-      } = PROFILES[providerId].account(await PROFILES[providerId].createFolder(homeDir, isFree), homeDir);
-      await service.addPendingAccount({ ...profile, labelKey: 'newAccount' });
-      // A sign-in that could not even be opened (the tool is missing) leaves nothing to wait for.
-      await signIn(providerId, enabledAccount(providerId, profile.id)).catch(async (error: unknown) => {
-        await service.withdrawPendingAccount(profile.id);
+      const account = accountId === undefined ? undefined : enabledAccount(providerId, accountId);
+      // An Antigravity account read only through the app has no sign-in of its own: it signs in
+      // into a new folder, which becomes its own once the same e-mail is found there.
+      if (providerId === 'antigravity' && account && !account.configDir) {
+        await addProfileAccount(providerId);
         context.publish();
-        throw error;
-      });
+        return;
+      }
+      await signIn(providerId, account);
+    },
+    async addAccount(providerId) {
+      if (!isProviderId(providerId)) throw new AppError('invalid_provider');
+      await addProfileAccount(providerId);
       return context.publish();
     },
     async switchAntigravityAccount(accountId) {

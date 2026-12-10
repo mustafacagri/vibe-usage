@@ -208,8 +208,6 @@ export const de: Messages = {
   amountRemaining: 'Übrig: {n}',
   amountBonus: 'Bonus: {n}',
   staleWindowDetail: 'Frühere Messung; in der letzten Antwort nicht gemeldet.',
-  antigravitySourceNote: 'Quelle: lokaler Antigravity-Dienst',
-  modelQuotaNoPeriod: 'Modellkontingent; Zeitraum von der Quelle nicht gemeldet',
   status_auth_missing: 'Auf diesem Gerät wurde keine Anmeldung gefunden.',
   status_auth_expired: 'Sitzung abgelaufen; beim Anbieter erneut anmelden.',
   status_auth_invalid: 'Die gespeicherte Sitzung konnte nicht gelesen werden.',

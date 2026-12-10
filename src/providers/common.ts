@@ -40,8 +40,7 @@ export const QUOTA_ENDPOINTS = {
   claudeProfile: 'https://api.anthropic.com/api/oauth/profile',
   cursor: 'https://cursor.com/api/usage-summary',
   copilot: 'https://api.github.com/copilot_internal/user',
-  antigravityLoadCodeAssist: 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist',
-  antigravityQuotaSummary: 'https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary'
+  antigravityLoadCodeAssist: 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist'
 } as const;
 const ALLOWED_ENDPOINTS: ReadonlySet<string> = new Set(Object.values(QUOTA_ENDPOINTS));
 

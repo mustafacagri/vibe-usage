@@ -209,8 +209,6 @@ export const ru: Messages = {
   amountRemaining: 'Осталось: {n}',
   amountBonus: 'Бонус: {n}',
   staleWindowDetail: 'Предыдущее измерение; в последнем ответе не указано.',
-  antigravitySourceNote: 'Источник: локальная служба Antigravity',
-  modelQuotaNoPeriod: 'Квота модели; источник не сообщает период',
   status_auth_missing: 'На этом устройстве не найден вход.',
   status_auth_expired: 'Сессия истекла; войдите снова у провайдера.',
   status_auth_invalid: 'Не удалось прочитать сохранённую сессию.',

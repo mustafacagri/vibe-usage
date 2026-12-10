@@ -4,7 +4,6 @@ import path from 'node:path';
 import test from 'node:test';
 import { ProviderError } from '../src/core/errors.ts';
 import {
-  antigravityAccountId,
   antigravityProfile,
   antigravityProfileFolders,
   antigravityTokenPath,
@@ -12,220 +11,95 @@ import {
   createAntigravityProvider,
   isSignedInAntigravityProfile,
   parseAntigravityTokenDocument,
-  type LanguageServer,
-  type RequestLocalJson
+  type AntigravityProviderOptions,
+  type LanguageServer
 } from '../src/providers/antigravity.ts';
-import { QUOTA_ENDPOINTS, type PostJson, type RunProcess } from '../src/providers/common.ts';
-import { account, tempDir, windowsOf } from './helpers/fixtures.ts';
+import { QUOTA_ENDPOINTS, type PostJson, type RunOptions } from '../src/providers/common.ts';
+import { account, tempDir } from './helpers/fixtures.ts';
 
-const server = (pid: number, csrfToken: string, ports: number[]): LanguageServer => ({
-  pid,
-  csrfToken,
-  ports
-});
-const bucket = (id: string, window: string, remainingFraction: number, resetTime?: string) => ({
-  bucketId: id,
-  window,
-  remainingFraction,
-  ...(resetTime ? { resetTime } : {})
-});
-const group = (id: string, displayName: string, buckets: object[]) => ({ id, displayName, buckets });
+const server = (pid: number, csrfToken: string, ports: number[]): LanguageServer => ({ pid, csrfToken, ports });
 const status = (email: string | null) => ({ userStatus: { email } });
-const accountWithoutEmail = account({ id: 'antigravity:current', providerId: 'antigravity' });
-const emailAccount = (email: string) => account({ id: antigravityAccountId(email), providerId: 'antigravity', email });
+const context = () => ({ deadline: Date.now() + 30_000, signal: new AbortController().signal });
 
-function provider(servers: LanguageServer[], requestLocalJson: RequestLocalJson) {
-  return createAntigravityProvider({ platform: 'darwin', discoverAntigravityServers: () => Promise.resolve(servers), requestLocalJson });
+// What `agy usage --json` prints (agy 1.5.28), with the given Gemini weekly fraction.
+const agyUsage = (geminiWeekly: number, reset = '2026-12-13T04:46:57Z'): string =>
+  JSON.stringify({
+    status: 'SUCCESS',
+    command: {
+      name: 'usage',
+      data: {
+        groups: [
+          {
+            name: 'Gemini Models',
+            buckets: [
+              {
+                id: 'gemini-weekly',
+                name: 'Weekly Limit Remaining',
+                window: 'weekly',
+                remaining_fraction: geminiWeekly,
+                reset_time: reset
+              },
+              { id: 'gemini-5h', name: 'Five Hour Limit Remaining', window: '5h', disabled: true, remaining_fraction: 1 }
+            ]
+          },
+          {
+            name: 'Claude and GPT models',
+            buckets: [{ id: '3p-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 1 }]
+          }
+        ]
+      }
+    }
+  });
+
+async function signedInProfile(home: string, email: string): Promise<string> {
+  const dir = await createAntigravityProfileFolder(home, async d => !(await isSignedInAntigravityProfile(d)));
+  await fs.writeFile(
+    antigravityTokenPath(dir),
+    JSON.stringify({
+      token: { access_token: `access-${email}`, refresh_token: `refresh-${email}`, expiry: '2099-01-01T00:00:00Z' },
+      id_token_email: email,
+      auth_method: 'consumer'
+    })
+  );
+  return dir;
 }
 
-test('fetch merges app and IDE servers without double-counting windows', async () => {
-  const runProcess: RunProcess = binary => {
-    if (binary === '/bin/ps')
-      return Promise.resolve(
-        [
-          '101 501 /Applications/Antigravity.app/Contents/Resources/bin/language_server --csrf_token=app-token',
-          '202 501 /Applications/Antigravity IDE.app/Contents/Resources/extensions/antigravity/bin/language_server_macos --app_data_dir antigravity-ide --csrf_token=ide-token'
-        ].join('\n')
-      );
-    if (binary === '/usr/sbin/lsof')
-      return Promise.resolve(
-        'COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME\nlanguage 101 owner 8u IPv4 0t0 TCP 127.0.0.1:3101 (LISTEN)\nlanguage 202 owner 8u IPv4 0t0 TCP 127.0.0.1:3202 (LISTEN)'
-      );
-    return Promise.reject(new Error('unexpected_process'));
-  };
-  const claudeAndGpt = (session: number, weekly: number) =>
-    group('claude-gpt', 'Claude and GPT models', [bucket('session', '5h', session), bucket('weekly', 'weekly', weekly)]);
+interface AgyCall {
+  args: readonly string[];
+  env: Record<string, string> | undefined;
+}
+
+// A provider whose `agy usage` answers per profile folder from `usage`; the app is closed unless `extra` says otherwise.
+function provider(home: string, usage: (dir: string) => Promise<string>, extra: Partial<AntigravityProviderOptions> = {}) {
+  const calls: AgyCall[] = [];
+  const postJson: PostJson = endpoint =>
+    endpoint === QUOTA_ENDPOINTS.antigravityLoadCodeAssist
+      ? Promise.resolve({ cloudaicompanionProject: 'proj-1', paidTier: { id: 'g1-pro-tier' } })
+      : Promise.reject(new Error(`unexpected endpoint ${endpoint}`));
   const adapter = createAntigravityProvider({
-    platform: 'darwin',
-    currentUid: 501,
-    runProcess,
-    requestLocalJson: (target, _port, method) => {
-      if (method === 'GetUserStatus') return Promise.resolve(status('dev@company.com'));
-      // The app reports only Claude and GPT models; the IDE reports Gemini as well.
-      if (target.pid === 101) return Promise.resolve({ groups: [claudeAndGpt(1.0, 1.0)] });
-      return Promise.resolve({
-        groups: [
-          claudeAndGpt(0.9, 0.95),
-          group('gemini', 'Gemini Models', [bucket('session', '5h', 0.86), bucket('weekly', 'weekly', 0.93)])
-        ]
-      });
-    }
+    home,
+    postJson,
+    discoverAntigravityServers: () => Promise.reject(new ProviderError('app_closed')),
+    agyCommand: () => Promise.resolve({ binary: '/opt/agy', args: [] }),
+    runAgy: (binary: string, args: readonly string[], options?: RunOptions) => {
+      assert.equal(binary, '/opt/agy');
+      calls.push({ args, env: options?.env });
+      return usage(args.find(arg => arg.startsWith('--gemini_dir='))?.slice('--gemini_dir='.length) ?? '');
+    },
+    ...extra
   });
+  return { adapter, calls };
+}
 
-  const windows = windowsOf(await adapter.fetch(accountWithoutEmail));
-  const gemini = windows.filter(w => w.scope?.includes('Gemini'));
-  assert.deepEqual(gemini.map(w => w.labelKey).sort(), ['labelNHours', 'labelWeekly']);
-  const claudeSessions = windows.filter(w => w.scope?.includes('Claude and GPT') && w.labelKey === 'labelNHours');
-  assert.equal(claudeSessions.length, 1, 'a window both servers report is counted once');
-  assert.equal(claudeSessions[0]?.remainingPercent, 90, 'the lower reading of the same period wins');
-  assert.equal(windows.length, 4);
-});
-
-test('multiple servers split accounts by e-mail and merge windows by reset period', async () => {
-  const quota = (remaining: number) => ({ groups: [group('cg', 'Claude and GPT', [bucket('session', '5h', remaining)])] });
-  const accounts = provider([server(1001, 'tok1', [4001]), server(1002, 'tok2', [4002])], target =>
-    Promise.resolve(
-      target.pid === 1001 ? { ...status('work@corp.com'), ...quota(0.85) } : { ...status('personal@gmail.com'), ...quota(0.15) }
-    )
-  );
-  const discovery = await accounts.discover();
-  assert.ok(!Array.isArray(discovery) && discovery.kind === 'complete');
-  const discovered = discovery.accounts;
-  assert.deepEqual(
-    discovered.map(a => a.email),
-    ['work@corp.com', 'personal@gmail.com']
-  );
-  assert.equal(windowsOf(await accounts.fetch(emailAccount('work@corp.com')))[0]?.remainingPercent, 85);
-
-  // One server reports the new period, the other a cached reading from the previous one.
-  const fresh = { groups: [group('cg', 'Claude and GPT', [bucket('session', '5h', 0.95, '2026-10-23T18:00:00Z')])] };
-  const cached = { groups: [group('cg', 'Claude and GPT', [bucket('session', '5h', 0.05, '2026-10-16T18:00:00Z')])] };
-  const merging = provider([server(2001, 'fresh', [5001]), server(2002, 'stale', [5002])], target =>
-    Promise.resolve({ ...status('same@user.com'), ...(target.pid === 2001 ? fresh : cached) })
-  );
-  const merged = windowsOf(await merging.fetch(accountWithoutEmail));
-  assert.equal(merged.length, 1);
-  assert.equal(merged[0]?.remainingPercent, 95, 'the newer period wins together with its value');
-  assert.equal(merged[0].resetsAt, '2026-10-23T18:00:00.000Z');
-});
-
-test('going from one to two accounts never mixes their quota', async () => {
-  const quota = (remaining: number) => ({ groups: [group('cg', 'Claude and GPT', [bucket('session', '5h', remaining)])] });
-  const adapter = provider([server(101, 'tok1', [6101]), server(102, 'tok2', [6102])], target =>
-    Promise.resolve(target.pid === 101 ? { ...status('work@corp.com'), ...quota(0.9) } : { ...status('personal@gmail.com'), ...quota(0.1) })
-  );
-  const discovery = await adapter.discover();
-  assert.ok(!Array.isArray(discovery) && discovery.kind === 'complete');
-  assert.deepEqual(
-    discovery.accounts.map(a => a.id),
-    [antigravityAccountId('work@corp.com'), antigravityAccountId('personal@gmail.com')]
-  );
-  assert.equal(windowsOf(await adapter.fetch(emailAccount('work@corp.com')))[0]?.remainingPercent, 90);
-  await assert.rejects(adapter.fetch(accountWithoutEmail), /unsupported_profile/, 'an account without an e-mail never merges two accounts');
-});
-
-test('a quota summary without identity is tied to its account through the status call', async () => {
-  const emails: Record<number, string> = { 801: 'work@corp.com', 802: ' Personal@Gmail.com ' };
-  const remaining: Record<number, number> = { 801: 0.92, 802: 0.22 };
-  const adapter = provider([server(801, 'tok1', [8101]), server(802, 'tok2', [8102])], (target, _port, method) =>
-    Promise.resolve(
-      method === 'GetUserStatus'
-        ? { code: 'ok', ...status(emails[target.pid] ?? null) }
-        : { code: 'ok', groups: [group('cg', 'Claude and GPT', [bucket('session', '5h', remaining[target.pid] ?? 0)])] }
-    )
-  );
-  assert.equal(windowsOf(await adapter.fetch(emailAccount('work@corp.com')))[0]?.remainingPercent, 92);
-  assert.equal(
-    windowsOf(await adapter.fetch(emailAccount('personal@gmail.com')))[0]?.remainingPercent,
-    22,
-    'the reported address is matched case-insensitively'
-  );
-  await assert.rejects(adapter.fetch(emailAccount('other@unknown.com')), /auth_missing/);
-});
-
-test('conflicting status and quota identities fail closed even when status has valid fallback quota', async t => {
-  const statusWithFallback = {
-    userStatus: {
-      email: ' First@Example.com ',
-      cascadeModelConfigData: {
-        clientModelConfigs: [{ modelId: 'model-a', label: 'Model A', quotaInfo: { remainingFraction: 0.8 } }]
-      }
-    }
-  };
-  for (const malformed of [false, true]) {
-    await t.test(
-      malformed ? 'malformed quota cannot hide the identity mismatch' : 'valid quota belongs to a different account',
-      async () => {
-        let calls = 0;
-        const adapter = provider([server(101, 'synthetic-token', [3101, 3102])], (_server, _port, method) => {
-          calls++;
-          return Promise.resolve(
-            method === 'GetUserStatus'
-              ? statusWithFallback
-              : {
-                  email: 'second@example.com',
-                  groups: malformed ? 'unsupported' : [group('models', 'Models', [bucket('session', '5h', 0.91)])]
-                }
-          );
-        });
-        await assert.rejects(adapter.fetch(emailAccount('first@example.com')), { code: 'invalid_response' });
-        assert.equal(calls, 2, 'identity mismatch neither accepts cached status quota nor retries another port');
-      }
-    );
-  }
-  const matching = provider([server(101, 'synthetic-token', [3101])], (_server, _port, method) =>
-    Promise.resolve(
-      method === 'GetUserStatus'
-        ? statusWithFallback
-        : {
-            email: 'FIRST@example.com',
-            groups: [group('models', 'Models', [bucket('session', '5h', 0.91)])]
-          }
-    )
-  );
-  assert.equal(windowsOf(await matching.fetch(emailAccount('first@example.com')))[0]?.remainingPercent, 91);
-});
-
-test('discovery fails closed when any server cannot be identified', async () => {
-  const adapter = provider([server(101, 'tok1', [3101]), server(202, 'tok2', [3202])], target =>
-    target.pid === 101 ? Promise.resolve(status('user1@company.com')) : Promise.reject(new Error('connection_refused'))
-  );
-  assert.deepEqual(await adapter.discover(), { kind: 'unknown', accounts: [] });
-});
-
-test('windows are not merged while any server lacks a verified identity', async () => {
-  const adapter = provider([server(101, 'tok1', [3101]), server(202, 'tok2', [3202])], (target, _port, method) => {
-    if (method === 'GetUserStatus') return Promise.resolve(status(target.pid === 101 ? 'dev@company.com' : null));
-    return Promise.resolve({ groups: [group('claude-gpt', 'Claude and GPT', [bucket('session', '5h', 1.0)])] });
-  });
-  await assert.rejects(adapter.fetch(accountWithoutEmail), { code: 'local_service_unavailable' });
-});
-
-test('identity lookup continues on the next port', async () => {
-  const adapter = provider([server(101, 'tok1', [3101, 3102])], (_target, port, method) => {
-    if (method === 'GetUserStatus') return Promise.resolve(status(port === 3102 ? 'dev@test.com' : null));
-    return Promise.resolve({ groups: port === 3102 ? [group('claude-gpt', 'Claude and GPT', [bucket('session', '5h', 0.8)])] : [] });
-  });
-  const windows = windowsOf(await adapter.fetch(emailAccount('dev@test.com')));
-  assert.equal(windows.length, 1);
-  assert.equal(windows[0]?.remainingPercent, 80);
-});
-
-test('isolated Antigravity profiles discover, read quota from cloudcode-pa and stay isolated from closed local servers', async t => {
+test('profile folders are created, recognized by their sign-in and named by its e-mail', async t => {
   const home = await tempDir(t, 'vibe-agy-profiles-');
   // Sibling backup folders are ignored; numbered profile folders are created and reused when free.
   await fs.mkdir(path.join(home, '.antigravity-backup'));
   const dir2 = await createAntigravityProfileFolder(home, () => Promise.resolve(true));
   assert.equal(path.basename(dir2), '.antigravity-2');
   assert.equal(await isSignedInAntigravityProfile(dir2), false);
-
-  const now = Date.parse('2026-10-20T12:00:00Z');
   const tokenDoc = {
-    token: {
-      access_token: 'fixture-access-token',
-      refresh_token: 'fixture-refresh-token',
-      expiry: '2026-10-20T13:00:00Z'
-    },
+    token: { access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token', expiry: '2026-10-20T13:00:00Z' },
     id_token_email: 'Work@Example.com',
     auth_method: 'consumer'
   };
@@ -233,166 +107,134 @@ test('isolated Antigravity profiles discover, read quota from cloudcode-pa and s
   assert.equal(await isSignedInAntigravityProfile(dir2), true);
   assert.equal(parseAntigravityTokenDocument(tokenDoc)?.email, 'work@example.com');
   assert.deepEqual(await antigravityProfileFolders(home), [dir2]);
-
   const dir3 = await createAntigravityProfileFolder(home, async d => !(await isSignedInAntigravityProfile(d)));
   assert.equal(path.basename(dir3), '.antigravity-3');
-
-  const calls: { endpoint: string; body: unknown; headers?: Record<string, string> }[] = [];
-  const postJson: PostJson = (endpoint, options) => {
-    calls.push({ endpoint, body: options?.body, ...(options?.headers ? { headers: options.headers } : {}) });
-    if (endpoint === QUOTA_ENDPOINTS.antigravityLoadCodeAssist)
-      return Promise.resolve({ cloudaicompanionProject: 'proj-123', paidTier: { id: 'g1-pro-tier', name: 'Pro' } });
-    if (endpoint === QUOTA_ENDPOINTS.antigravityQuotaSummary)
-      return Promise.resolve({
-        groups: [group('gemini', 'Gemini Models', [bucket('gemini-5h', '5h', 0.72), bucket('gemini-weekly', 'weekly', 0.88)])]
-      });
-    return Promise.reject(new Error('unexpected endpoint'));
-  };
-
-  // Even when the local app is closed, isolated profiles still discover and fetch quota.
-  const adapter = createAntigravityProvider({
-    home,
-    clock: () => now,
-    postJson,
-    discoverAntigravityServers: () => Promise.reject(new ProviderError('app_closed'))
-  });
-  const discovery = await adapter.discover();
-  assert.ok(!Array.isArray(discovery) && discovery.kind === 'complete');
-  assert.equal(discovery.accounts.length, 1);
-  const [discovered] = discovery.accounts;
-  assert.ok(discovered);
-  assert.equal(discovered.configDir, dir2);
-  assert.equal(discovered.label, 'work@example.com');
-
-  const profileAccount = antigravityProfile(dir2, 'work@example.com');
-  const result = await adapter.fetch(profileAccount);
-  assert.equal(result.plan, 'pro');
-  assert.equal(result.signedInAs, 'work@example.com');
-  assert.equal(result.windows.length, 2);
-  const [firstWindow] = result.windows;
-  assert.ok(firstWindow);
-  assert.equal(firstWindow.remainingPercent, 72);
-  assert.equal(firstWindow.detailKey, undefined, 'cloud readings do not claim local service');
-  assert.deepEqual(
-    calls.map(c => c.endpoint),
-    [QUOTA_ENDPOINTS.antigravityLoadCodeAssist, QUOTA_ENDPOINTS.antigravityQuotaSummary]
-  );
-  assert.match(calls[0]?.headers?.['User-Agent'] ?? '', /^antigravity\//);
-  assert.equal((calls[0]?.body as { metadata?: { ideType?: string } } | undefined)?.metadata?.ideType, 'ANTIGRAVITY');
-
-  // When local server discovery fails transiently, isolated profiles are still returned as unknown (partial) discovery
-  // so pending sign-ins still promote to user accounts without dropping vanished local accounts.
-  const degradedLocal = createAntigravityProvider({
-    home,
-    clock: () => now,
-    postJson,
-    discoverAntigravityServers: () => Promise.reject(new ProviderError('local_service_unavailable'))
-  });
-  const degradedDiscovery = await degradedLocal.discover();
-  assert.ok(!Array.isArray(degradedDiscovery) && degradedDiscovery.kind === 'unknown');
-  assert.equal(degradedDiscovery.accounts.length, 1);
-  assert.equal(degradedDiscovery.accounts[0]?.id, profileAccount.id);
-
-  // Deduplicates a local server running the same e-mail as an isolated profile, and merges extra local quota groups.
-  const mixed = createAntigravityProvider({
-    home,
-    clock: () => now,
-    postJson,
-    discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101])]),
-    requestLocalJson: (_target, _port, method) =>
-      Promise.resolve(
-        method === 'GetUserStatus'
-          ? status('work@example.com')
-          : {
-              groups: [
-                group('claude-gpt', 'Claude and GPT models', [bucket('3p-weekly', 'weekly', 0.95)]),
-                group('gemini', 'Gemini Models', [bucket('gemini-5h', '5h', 0.65)])
-              ]
-            }
-      )
-  });
-  const mixedDiscovery = await mixed.discover();
-  assert.ok(!Array.isArray(mixedDiscovery) && mixedDiscovery.kind === 'complete');
-  assert.equal(mixedDiscovery.accounts.length, 1, 'does not duplicate the same e-mail across local and isolated');
-
-  const mixedReadings = await mixed.fetchAll?.([profileAccount, emailAccount('other@example.com')], {
-    deadline: Date.now() + 30_000,
-    signal: new AbortController().signal
-  });
-  const enriched = mixedReadings?.get(profileAccount.id);
-  assert.ok(enriched && enriched.kind !== 'failed');
-  assert.equal(enriched.result.windows.length, 3, 'merges extra groups from a matching-email local hub');
-  assert.equal(mixedReadings?.get(antigravityAccountId('other@example.com'))?.kind, 'failed');
-
-  // Expired access tokens fail fast with auth_expired so background renewal can run.
-  const expired = createAntigravityProvider({
-    home,
-    clock: () => Date.parse('2026-10-20T13:05:00Z'),
-    postJson
-  });
-  await assert.rejects(expired.fetch(profileAccount), { code: 'auth_expired' });
+  const profile = antigravityProfile(dir2, 'work@example.com');
+  assert.deepEqual([profile.label, profile.email, profile.configDir], ['work@example.com', 'work@example.com', dir2]);
 });
 
-test('an isolated profile is marked as the active login only when the local service runs with its sign-in', async t => {
-  const home = await tempDir(t, 'vibe-agy-active-');
-  const dir = await createAntigravityProfileFolder(home, () => Promise.resolve(true));
-  const now = Date.parse('2026-10-20T12:00:00Z');
-  await fs.writeFile(
-    antigravityTokenPath(dir),
-    JSON.stringify({
-      token: { access_token: 'fixture-access-token', refresh_token: 'fixture-refresh-token', expiry: '2026-10-20T13:00:00Z' },
-      id_token_email: 'work@example.com',
-      auth_method: 'consumer'
-    })
-  );
-  const postJson: PostJson = endpoint =>
-    Promise.resolve(
-      endpoint === QUOTA_ENDPOINTS.antigravityLoadCodeAssist
-        ? { cloudaicompanionProject: 'proj-1' }
-        : { groups: [group('gemini', 'Gemini Models', [bucket('gemini-5h', '5h', 0.5)])] }
-    );
-  const profile = antigravityProfile(dir, 'work@example.com');
-  const context = { deadline: Date.now() + 30_000, signal: new AbortController().signal };
-  const localAs = (email: string | null) =>
-    createAntigravityProvider({
-      home,
-      clock: () => now,
-      postJson,
-      discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101])]),
-      requestLocalJson: (_target, _port, method) =>
-        Promise.resolve(
-          method === 'GetUserStatus' ? status(email) : { groups: [group('gemini', 'Gemini Models', [bucket('gemini-5h', '5h', 0.4)])] }
-        )
-    });
-  const readingOf = async (adapter: ReturnType<typeof createAntigravityProvider>) => {
-    const reading = (await adapter.fetchAll?.([profile], context))?.get(profile.id);
-    assert.ok(reading && reading.kind !== 'failed', 'the cloud reading of the profile still succeeds');
-    // Asking the hub who it is never changes what the profile's quota says: that stays the cloud's 50%.
-    assert.deepEqual(
-      reading.result.windows.map(w => w.remainingPercent),
-      [50]
-    );
-    return reading.result;
-  };
-  const activeOf = async (adapter: ReturnType<typeof createAntigravityProvider>) => (await readingOf(adapter)).activeLogin;
+test('each profile is read with agy usage in its own folder, isolated from the device login', async t => {
+  const home = await tempDir(t, 'vibe-agy-read-');
+  const work = await signedInProfile(home, 'work@example.com');
+  const personal = await signedInProfile(home, 'personal@example.com');
+  const { adapter, calls } = provider(home, dir => Promise.resolve(dir === work ? agyUsage(0) : agyUsage(0.5, '2026-12-13T10:56:05Z')));
 
-  // Only a profile: the hub is still asked who it is signed in as.
-  assert.equal(await activeOf(localAs('Work@Example.com')), true);
-  assert.equal(await activeOf(localAs('someone-else@example.com')), undefined, 'another login is running');
-  assert.equal(await activeOf(localAs(null)), undefined, 'an unidentified service proves nothing');
-  const closed = createAntigravityProvider({
-    home,
-    clock: () => now,
-    postJson,
-    discoverAntigravityServers: () => Promise.reject(new ProviderError('app_closed'))
+  const discovery = await adapter.discover();
+  assert.ok(!Array.isArray(discovery) && discovery.kind === 'complete', 'a closed app does not make discovery partial');
+  assert.deepEqual(
+    discovery.accounts.map(a => `${a.configDir} ${a.email}`).sort(),
+    [`${personal} personal@example.com`, `${work} work@example.com`].sort()
+  );
+
+  const workAccount = antigravityProfile(work, 'work@example.com');
+  const personalAccount = antigravityProfile(personal, 'personal@example.com');
+  const readings = await adapter.fetchAll?.([workAccount, personalAccount], context());
+  const workReading = readings?.get(workAccount.id);
+  const personalReading = readings?.get(personalAccount.id);
+  assert.ok(workReading?.kind === 'complete' && personalReading?.kind === 'complete');
+  const geminiWeekly = (r: typeof workReading) => r.result.windows.find(w => w.scope === 'Gemini Models' && w.labelKey === 'labelWeekly');
+  // A spent weekly limit is read as 0 with its reset, not left out.
+  assert.deepEqual([geminiWeekly(workReading)?.remainingPercent, geminiWeekly(workReading)?.resetsAt], [0, '2026-12-13T04:46:57.000Z']);
+  assert.equal(geminiWeekly(personalReading)?.remainingPercent, 50);
+  assert.deepEqual([workReading.result.signedInAs, workReading.result.plan], ['work@example.com', 'pro']);
+
+  assert.equal(calls.length, 2, 'one agy run per profile');
+  for (const call of calls) {
+    assert.deepEqual(call.args.slice(1), ['usage', '--json']);
+    // File storage: the run never reads or writes the OS keyring the app signs in with.
+    assert.equal(call.env?.WSL_INTEROP, '1');
+    assert.equal(call.env.AGY_CLI_DISABLE_AUTO_UPDATE, '1');
+  }
+  assert.deepEqual(calls.map(c => c.args[0]).sort(), [`--gemini_dir=${personal}`, `--gemini_dir=${work}`].sort());
+});
+
+test('a profile without a sign-in is not run, and a failed agy run fails only its own account', async t => {
+  const home = await tempDir(t, 'vibe-agy-fail-');
+  const broken = await signedInProfile(home, 'broken@example.com');
+  const fine = await signedInProfile(home, 'fine@example.com');
+  const empty = await createAntigravityProfileFolder(home, () => Promise.resolve(false));
+  const { adapter, calls } = provider(home, dir =>
+    dir === broken ? Promise.reject(new ProviderError('process_failed')) : Promise.resolve(agyUsage(0.3))
+  );
+  const accounts = [
+    antigravityProfile(empty),
+    antigravityProfile(broken, 'broken@example.com'),
+    antigravityProfile(fine, 'fine@example.com')
+  ];
+  const readings = await adapter.fetchAll?.(accounts, context());
+  const outcome = (id: string) => {
+    const reading = readings?.get(id);
+    return reading?.kind === 'failed' && reading.error instanceof ProviderError ? reading.error.code : reading?.kind;
+  };
+  assert.deepEqual(
+    accounts.map(a => outcome(a.id)),
+    ['auth_missing', 'process_failed', 'complete']
+  );
+  assert.equal(
+    calls.some(c => c.args[0] === `--gemini_dir=${empty}`),
+    false,
+    'a folder with no sign-in is not handed to agy'
+  );
+});
+
+test('an account without a folder of its own is never read through the app', async t => {
+  const home = await tempDir(t, 'vibe-agy-folderless-');
+  let appAsked = 0;
+  const { adapter, calls } = provider(home, () => Promise.resolve(agyUsage(1)), {
+    discoverAntigravityServers: () => {
+      appAsked++;
+      return Promise.resolve([server(501, 'tok', [5101])]);
+    },
+    requestLocalJson: () => {
+      appAsked++;
+      return Promise.resolve(status('device@example.com'));
+    }
   });
-  assert.equal(await activeOf(closed), undefined, 'no running service, no active login');
-  const broken = createAntigravityProvider({
-    home,
-    clock: () => now,
-    postJson,
+  const folderless = account({ id: 'antigravity:0123456789abcdef', providerId: 'antigravity', email: 'device@example.com' });
+  const reading = (await adapter.fetchAll?.([folderless], context()))?.get(folderless.id);
+  assert.ok(reading?.kind === 'failed' && reading.error instanceof ProviderError);
+  assert.equal(reading.error.code, 'auth_missing', 'it needs a sign-in of its own');
+  assert.deepEqual([calls.length, appAsked], [0, 0]);
+  // Discovery lists folders only: an app signed in as someone else adds no account.
+  const discovery = await adapter.discover();
+  assert.ok(!Array.isArray(discovery));
+  assert.deepEqual(discovery.accounts, []);
+});
+
+test('a profile is marked as the active login only when the app runs with its sign-in', async t => {
+  const home = await tempDir(t, 'vibe-agy-active-');
+  const dir = await signedInProfile(home, 'work@example.com');
+  const profile = antigravityProfile(dir, 'work@example.com');
+  const activeOf = async (extra: Partial<AntigravityProviderOptions>) => {
+    const { adapter } = provider(home, () => Promise.resolve(agyUsage(0.5)), extra);
+    const reading = (await adapter.fetchAll?.([profile], context()))?.get(profile.id);
+    assert.ok(reading?.kind === 'complete', 'the profile reading succeeds whatever the app says');
+    // Asking the app who it is never changes what the profile's quota says.
+    assert.equal(reading.result.windows.find(w => w.labelKey === 'labelWeekly' && w.scope === 'Gemini Models')?.remainingPercent, 50);
+    return reading.result.activeLogin;
+  };
+  const appAs = (email: string | null): Partial<AntigravityProviderOptions> => ({
     discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101])]),
-    requestLocalJson: () => Promise.reject(new ProviderError('local_service_unavailable'))
+    requestLocalJson: () => Promise.resolve(status(email))
   });
-  assert.equal(await activeOf(broken), undefined, 'a failing service leaves the profile reading as it was');
+  assert.equal(await activeOf(appAs('Work@Example.com')), true);
+  assert.equal(await activeOf(appAs('someone-else@example.com')), undefined, 'another login is running');
+  assert.equal(await activeOf(appAs(null)), undefined, 'an unidentified service proves nothing');
+  assert.equal(await activeOf({}), undefined, 'no running service, no active login');
+  assert.equal(
+    await activeOf({
+      discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101]), server(502, 'tok2', [5102])]),
+      requestLocalJson: target => Promise.resolve(status(target.pid === 501 ? 'work@example.com' : null))
+    }),
+    undefined,
+    'one window signed out beside it: the app could be running with anyone'
+  );
+  assert.equal(
+    await activeOf({
+      discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101])]),
+      requestLocalJson: () => Promise.reject(new ProviderError('local_service_unavailable'))
+    }),
+    undefined,
+    'a failing service leaves the profile reading as it was'
+  );
 });

@@ -208,8 +208,6 @@ export const it: Messages = {
   amountRemaining: 'Rimanente: {n}',
   amountBonus: 'Bonus: {n}',
   staleWindowDetail: 'Misurazione precedente; non riportata nell’ultima risposta.',
-  antigravitySourceNote: 'Fonte: servizio Antigravity locale',
-  modelQuotaNoPeriod: 'Quota del modello; periodo non indicato dalla fonte',
   status_auth_missing: 'Nessun accesso trovato su questo dispositivo.',
   status_auth_expired: 'Sessione scaduta; accedi di nuovo presso il provider.',
   status_auth_invalid: 'Impossibile leggere la sessione salvata.',

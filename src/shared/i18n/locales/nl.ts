@@ -207,8 +207,6 @@ export const nl: Messages = {
   amountRemaining: 'Resterend: {n}',
   amountBonus: 'Bonus: {n}',
   staleWindowDetail: 'Eerdere meting; niet gemeld in het laatste antwoord.',
-  antigravitySourceNote: 'Bron: lokale Antigravity-service',
-  modelQuotaNoPeriod: 'Modelquotum; periode niet gemeld door de bron',
   status_auth_missing: 'Geen login gevonden op dit apparaat.',
   status_auth_expired: 'Sessie verlopen; log opnieuw in bij de aanbieder.',
   status_auth_invalid: 'De opgeslagen sessie kon niet worden gelezen.',

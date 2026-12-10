@@ -204,8 +204,6 @@ export const tr: Messages = {
   amountRemaining: 'Kalan: {n}',
   amountBonus: 'Bonus: {n}',
   staleWindowDetail: 'Önceki ölçüm; son yanıtta bu kapsam bildirilmedi.',
-  antigravitySourceNote: 'Kaynak: yerel Antigravity servisi',
-  modelQuotaNoPeriod: 'Model kotası; dönem kaynakta bildirilmedi',
   status_auth_missing: 'Bu cihazda giriş bulunamadı.',
   status_auth_expired: 'Oturum süresi dolmuş; sağlayıcıda yeniden giriş gerekli.',
   status_auth_invalid: 'Kayıtlı oturum okunamadı.',

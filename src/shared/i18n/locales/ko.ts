@@ -203,8 +203,6 @@ export const ko: Messages = {
   amountRemaining: '남음: {n}',
   amountBonus: '보너스: {n}',
   staleWindowDetail: '이전 측정값입니다. 최근 응답에는 포함되지 않았습니다.',
-  antigravitySourceNote: '출처: 로컬 Antigravity 서비스',
-  modelQuotaNoPeriod: '모델 할당량. 출처에서 기간을 제공하지 않음',
   status_auth_missing: '이 기기에서 로그인을 찾을 수 없습니다.',
   status_auth_expired: '세션이 만료되었습니다. 제공업체에 다시 로그인하세요.',
   status_auth_invalid: '저장된 세션을 읽을 수 없습니다.',

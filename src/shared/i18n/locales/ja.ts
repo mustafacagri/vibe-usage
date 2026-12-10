@@ -203,8 +203,6 @@ export const ja: Messages = {
   amountRemaining: '残り: {n}',
   amountBonus: 'ボーナス: {n}',
   staleWindowDetail: '以前の測定値。最新の応答には含まれていません。',
-  antigravitySourceNote: 'ソース: ローカルの Antigravity サービス',
-  modelQuotaNoPeriod: 'モデルのクォータ。期間はソースから報告されていません',
   status_auth_missing: 'この端末にサインイン情報が見つかりません。',
   status_auth_expired: 'セッションの有効期限が切れました。プロバイダーで再度サインインしてください。',
   status_auth_invalid: '保存済みセッションを読み取れませんでした。',

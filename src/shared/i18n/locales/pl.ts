@@ -210,8 +210,6 @@ export const pl: Messages = {
   amountRemaining: 'Pozostało: {n}',
   amountBonus: 'Bonus: {n}',
   staleWindowDetail: 'Poprzedni pomiar; nie zgłoszono w ostatniej odpowiedzi.',
-  antigravitySourceNote: 'Źródło: lokalna usługa Antigravity',
-  modelQuotaNoPeriod: 'Limit modelu; źródło nie podaje okresu',
   status_auth_missing: 'Nie znaleziono logowania na tym urządzeniu.',
   status_auth_expired: 'Sesja wygasła; zaloguj się ponownie u dostawcy.',
   status_auth_invalid: 'Nie można odczytać zapisanej sesji.',

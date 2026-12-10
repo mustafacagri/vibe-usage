@@ -210,8 +210,6 @@ export const es: Messages = {
   amountRemaining: 'Restante: {n}',
   amountBonus: 'Bonificación: {n}',
   staleWindowDetail: 'Medición anterior; no incluida en la última respuesta.',
-  antigravitySourceNote: 'Fuente: servicio local de Antigravity',
-  modelQuotaNoPeriod: 'Cuota del modelo; la fuente no indica el periodo',
   status_auth_missing: 'No se encontró ningún inicio de sesión en este dispositivo.',
   status_auth_expired: 'La sesión caducó; vuelve a iniciar sesión con el proveedor.',
   status_auth_invalid: 'No se pudo leer la sesión guardada.',

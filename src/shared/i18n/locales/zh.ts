@@ -202,8 +202,6 @@ export const zh: Messages = {
   amountRemaining: '剩余：{n}',
   amountBonus: '奖励：{n}',
   staleWindowDetail: '之前的测量值；最新响应中未报告。',
-  antigravitySourceNote: '来源：本地 Antigravity 服务',
-  modelQuotaNoPeriod: '模型配额；来源未报告周期',
   status_auth_missing: '此设备上未找到登录信息。',
   status_auth_expired: '会话已过期，请在服务商处重新登录。',
   status_auth_invalid: '无法读取已保存的会话。',

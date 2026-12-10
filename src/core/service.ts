@@ -30,7 +30,7 @@ import { AppError, ProviderError, providerErrorCode } from './errors.ts';
 import type { SettingsPatch } from '../shared/ipc.ts';
 import { isObject, pathKey, type JsonObject } from './files.ts';
 import { loadMeasurements, measurementOf, saveMeasurements, type SavedMeasurement } from './measurements.ts';
-import { normalizeWindow } from './model.ts';
+import { normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
 
@@ -347,6 +347,26 @@ export async function createService({
     if (successor) successor.primary = true;
   }
 
+  // Antigravity accounts were once read through the Antigravity app, with no folder of their own.
+  // Each is now read from its own profile folder: the folder signed in with the same e-mail
+  // becomes that account's, so it keeps its name, its place and its history, and the folder is
+  // not listed a second time (nor its pending entry, when the sign-in was started from the app).
+  // True when the found account is already taken care of: adopted now, or held by another entry.
+  function adoptFolder(next: Settings, adapter: ProviderAdapter, found: DiscoveredAccount): boolean {
+    if (adapter.id !== 'antigravity' || !found.configDir) return false;
+    const folder = pathKey(found.configDir);
+    if (next.accounts.some(a => a.id !== found.id && a.configDir !== undefined && pathKey(a.configDir) === folder)) return true;
+    const email = found.email ? normalizeEmail(found.email) : undefined;
+    const owner = email
+      ? next.accounts.find(a => a.providerId === 'antigravity' && !a.configDir && a.email && normalizeEmail(a.email) === email)
+      : undefined;
+    if (!owner) return false;
+    owner.configDir = found.configDir;
+    owner.configDirExplicit = true;
+    if (next.accounts.some(a => a.id === found.id)) removeAccount(next, found.id);
+    return true;
+  }
+
   // Merges one adapter's discovery, made from `seenAt`, into `next`; true when anything changed.
   function reconcile(next: Settings, { adapter, found, complete }: NonNullable<DiscoveryResult>, seenAt: number): boolean {
     let modified = false;
@@ -354,6 +374,10 @@ export async function createService({
     const foundIds = new Set(found.map(a => a.id));
     for (const account of found) {
       consecutiveMisses.delete(account.id);
+      if (adoptFolder(next, adapter, account)) {
+        modified = true;
+        continue;
+      }
       const existing = next.accounts.find(a => a.id === account.id);
       // Its sign-in is done: the account the user added is theirs from now on.
       if (existing?.origin === 'pending') {
@@ -491,8 +515,7 @@ export async function createService({
   // accounts are read again and the change announced.
   function renewInBackground(adapter: ProviderAdapter, account: MeasuredAccount, error: unknown): void {
     const renew = renewSignIn?.[account.providerId];
-    const allowed = account.providerId === 'antigravity' ? Boolean(account.configDir) : movesWorkOnItsOwn(settings);
-    if (!renew || !allowed || providerErrorCode(error) !== 'auth_expired' || renewing.has(account.id)) return;
+    if (!renew || !movesWorkOnItsOwn(settings) || providerErrorCode(error) !== 'auth_expired' || renewing.has(account.id)) return;
     if (clock() - (lastRenewal.get(account.id) ?? Number.NEGATIVE_INFINITY) < RENEW_INTERVAL_MS) return;
     lastRenewal.set(account.id, clock());
     renewing.add(account.id);

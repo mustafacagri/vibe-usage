@@ -8,12 +8,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { ProviderError } from '../src/core/errors.ts';
 import {
-  createAntigravityProvider,
   discoverAntigravityServers,
   DISCOVERY_OUTCOMES,
   inspectLinuxProcess,
-  parseAntigravitySummary,
-  parseAntigravityUserStatus,
+  parseAgyUsage,
   parseLinuxListeningPorts,
   parseLinuxProcessList,
   parseListeningPorts,
@@ -25,10 +23,8 @@ import {
 } from '../src/providers/antigravity.ts';
 import { readClaudeKeychain, resolveClaudeKeychainService } from '../src/providers/claude-keychain.ts';
 import { runProcess, windowsPowerShell, type RunOptions, type RunProcess } from '../src/providers/common.ts';
-import { account, windowsOf } from './helpers/fixtures.ts';
 
 const DISCOVERY_SCRIPT = path.join(import.meta.dirname, '../src/launchers/discover-antigravity.ps1');
-const antigravityAccount = account({ id: 'antigravity:current', providerId: 'antigravity' });
 const languageServer = (csrfToken = 'fixture'): LanguageServer => ({ pid: 42, csrfToken, ports: [3333] });
 
 interface FakeResponse extends EventEmitter {
@@ -68,98 +64,91 @@ function fakeRequest(
   };
 }
 
-test('raw Antigravity summary preserves direct/nested/oneof and unknown fractions', () => {
-  const result = parseAntigravitySummary({
-    response: {
-      groups: [
-        {
-          displayName: 'Claude and GPT models',
-          buckets: [
-            { bucketId: 'claude-weekly', window: 'weekly', remainingFraction: 1, resetTime: '2026-10-23T09:50:40Z' },
-            { bucketId: 'claude-session', window: '5h', remaining: { remainingFraction: 0.25 }, resetTime: null },
-            { bucketId: 'unknown', remaining: { case: 'remainingFraction', value: 0 }, disabled: true },
-            { bucketId: 'missing', remaining: { case: 'unknown', value: 1 } }
-          ]
-        }
-      ]
-    },
-    userStatus: { email: 'private-fixture@example.invalid' }
-  });
-  const [, session, disabled, missing] = result.windows;
-  assert.deepEqual(
-    result.windows.map(w => w.remainingPercent),
-    [100, 25, 0, null]
+const agyUsage = (groups: unknown, status = 'SUCCESS'): string => JSON.stringify({ status, command: { name: 'usage', data: { groups } } });
+
+test('agy usage keeps a spent limit with its reset, a disabled one as inactive, and no identity', () => {
+  const windows = parseAgyUsage(
+    agyUsage([
+      {
+        name: 'Gemini Models',
+        buckets: [
+          {
+            id: 'gemini-weekly',
+            name: 'Weekly Limit Remaining',
+            window: 'weekly',
+            remaining_fraction: 0,
+            reset_time: '2026-12-13T04:46:57Z'
+          },
+          { id: 'gemini-5h', name: 'Five Hour Limit Remaining', window: '5h', disabled: true, remaining_fraction: 1 }
+        ]
+      },
+      {
+        name: 'Claude and GPT models',
+        buckets: [{ id: '3p-weekly', name: 'Weekly Limit Remaining', window: 'weekly', remaining_fraction: 0.25 }]
+      }
+    ])
   );
-  assert.deepEqual([session?.labelKey, session?.labelParams], ['labelNHours', { n: 5 }]);
-  assert.equal(disabled?.active, false);
-  assert.equal(missing?.resetsAt, null);
-  assert.equal(result.email, 'private-fixture@example.invalid', 'identity is reported beside the windows');
-  assert.equal(JSON.stringify(result.windows).includes('private-fixture'), false, 'and never inside them');
-  assert.throws(() => parseAntigravitySummary({ code: 16, response: { groups: [] } }), /auth_rejected/);
+  const [weekly, session, claude] = windows;
+  assert.deepEqual(
+    windows.map(w => w.remainingPercent),
+    [0, 100, 25]
+  );
+  assert.equal(weekly?.resetsAt, '2026-12-13T04:46:57.000Z');
+  assert.deepEqual([weekly.labelKey, weekly.scope], ['labelWeekly', 'Gemini Models']);
+  assert.deepEqual([session?.labelKey, session?.labelParams, session?.active], ['labelNHours', { n: 5 }, false]);
+  assert.equal(claude?.resetsAt, null);
+  assert.equal(weekly.detailKey, undefined, 'the reading does not claim to come from the app');
 });
 
-test('model quota fallback emits only actual model windows', () => {
-  const value = parseAntigravityUserStatus({
-    userStatus: {
-      email: 'private',
-      cascadeModelConfigData: {
-        clientModelConfigs: [
-          {
-            label: 'Claude',
-            modelOrAlias: { model: 'claude-model' },
-            quotaInfo: { remainingFraction: 0.2, resetTime: '2026-10-16T14:50:40Z' }
-          },
-          { label: 'Unmeasured', quotaInfo: { resetTime: null } },
-          { label: 'No quota' }
+test('agy usage window ids are the ones the cloud quota summary gave, so history carries over', () => {
+  // Ids measured before the switch to agy (vibe-usage 0.2.18, the same account and limits).
+  const windows = parseAgyUsage(
+    agyUsage([
+      {
+        name: 'Gemini Models',
+        buckets: [
+          { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0 },
+          { id: 'gemini-5h', window: '5h', remaining_fraction: 1 }
+        ]
+      },
+      {
+        name: 'Claude and GPT models',
+        buckets: [
+          { id: '3p-weekly', window: 'weekly', remaining_fraction: 1 },
+          { id: '3p-5h', window: '5h', remaining_fraction: 1 }
         ]
       }
-    }
-  });
-  assert.deepEqual(
-    value.windows.map(w => w.remainingPercent),
-    [20, null]
+    ])
   );
-  assert.equal(JSON.stringify(value).includes('Gemini'), false);
+  assert.deepEqual(
+    windows.map(w => w.id),
+    ['quota:7bc987abb25680b6891d2af5', 'quota:6017a39acdc2fa69ea0b8b5e', 'quota:fcd80d9e221e72171539d8ef', 'quota:3b24cad6d5ef7b9d4cb1b9df']
+  );
 });
 
-test('Antigravity group/bucket IDs survive reordering without misattributing retained quota', () => {
+test('agy usage ids survive reordering, and anything but a successful, understood answer is rejected', () => {
   const claude = {
-    id: 'claude-gpt',
-    displayName: 'Claude and GPT models',
+    name: 'Claude and GPT models',
     buckets: [
-      { bucketId: 'session', window: '5h', remainingFraction: 0.2 },
-      { bucketId: 'weekly', window: 'weekly', remainingFraction: 0.8 }
+      { id: 'session', window: '5h', remaining_fraction: 0.2 },
+      { id: 'weekly', window: 'weekly', remaining_fraction: 0.8 }
     ]
   };
-  const gemini = { displayName: 'Gemini Models', buckets: [{ bucketId: 'session', window: '5h', remainingFraction: 0.9 }] };
-  const first = parseAntigravitySummary({ groups: [claude, gemini] }).windows;
-  const second = parseAntigravitySummary({ groups: [gemini, { ...claude, buckets: [...claude.buckets].reverse() }] }).windows;
-  const byId = (windows: typeof first) =>
-    Object.fromEntries(windows.map(w => [w.id, { scope: w.scope, label: w.label, remaining: w.remainingPercent }]));
-  assert.deepEqual(byId(first), byId(second));
-  assert.equal(new Set(first.map(w => w.id)).size, 3);
-});
-
-test('Antigravity model IDs survive order changes and use source identity over label', () => {
-  const models = [
-    { label: 'Claude', modelOrAlias: { model: 'claude-source' }, quotaInfo: { remainingFraction: 0.4 } },
-    { label: 'Gemini', modelOrAlias: { model: 'gemini-source' }, quotaInfo: { remainingFraction: 0.8 } }
-  ];
-  const ids = (configs: typeof models): string[] =>
-    parseAntigravityUserStatus({ clientModelConfigs: configs })
-      .windows.map(w => w.id)
-      .sort();
-  assert.deepEqual(ids(models), ids([...models].reverse().map(m => ({ ...m, label: `${m.label} updated` }))));
-});
-
-test('Antigravity source success codes accept case-insensitive ok and success', () => {
-  for (const code of [0, '0', 'ok', 'OK', 'success', 'SUCCESS']) {
-    const result = parseAntigravitySummary({
-      code,
-      groups: [{ displayName: 'Actual group', buckets: [{ bucketId: 'actual', remainingFraction: 0.5 }] }]
-    });
-    assert.equal(result.windows[0]?.remainingPercent, 50);
-  }
+  const gemini = { name: 'Gemini Models', buckets: [{ id: 'session', window: '5h', remaining_fraction: 0.9 }] };
+  const byId = (windows: ReturnType<typeof parseAgyUsage>) => Object.fromEntries(windows.map(w => [w.id, [w.scope, w.remainingPercent]]));
+  assert.deepEqual(
+    byId(parseAgyUsage(agyUsage([claude, gemini]))),
+    byId(parseAgyUsage(agyUsage([gemini, { ...claude, buckets: [...claude.buckets].reverse() }])))
+  );
+  for (const output of [
+    '',
+    'Error: Please sign in to view account usage.',
+    agyUsage([claude], 'ERROR'),
+    agyUsage([]),
+    agyUsage([{ name: 'x', buckets: [{ window: '' }] }]),
+    agyUsage([{ name: 'x', buckets: [{ id: 'a' }, { id: 'a' }] }])
+  ])
+    assert.throws(() => parseAgyUsage(output), /invalid_response/, output);
 });
 
 test('Windows discovery invokes built-in Windows PowerShell with only static script argv', async () => {
@@ -523,56 +512,29 @@ test(
   }
 );
 
-test('a closed app is unavailable without any quota requests', async () => {
-  const provider = createAntigravityProvider({
-    platform: 'win32',
-    env: { SystemRoot: 'C:\\Windows' },
-    runProcess: () => Promise.resolve(JSON.stringify({ outcome: 'app_closed', servers: [] })),
-    requestLocalJson: () => Promise.reject(new Error('must_not_call'))
-  });
-  await assert.rejects(provider.fetch(antigravityAccount), /app_closed/);
-});
-
-test('the provider reads the summary from discovered ports only and returns no internal descriptor', async () => {
-  let calls = 0;
-  const provider = createAntigravityProvider({
-    platform: 'win32',
-    env: { SystemRoot: 'C:\\Windows' },
-    runProcess: () =>
-      Promise.resolve(JSON.stringify({ outcome: 'success', servers: [{ pid: 42, csrfToken: 'fixture-secret', ports: [3333] }] })),
-    requestLocalJson: (server, port, method) => {
-      calls++;
-      assert.deepEqual([server.pid, port, method], [42, 3333, 'RetrieveUserQuotaSummary']);
-      return Promise.resolve({
-        groups: [{ displayName: 'Claude and GPT models', buckets: [{ bucketId: 'weekly', remainingFraction: 0.5 }] }]
-      });
-    }
-  });
-  const result = await provider.fetch(antigravityAccount);
-  assert.equal(calls, 1);
-  assert.equal(windowsOf(result)[0]?.remainingPercent, 50);
-  assert.equal(JSON.stringify(result).includes('fixture-secret'), false);
-  assert.equal(JSON.stringify(result).includes('3333'), false);
-});
-
 test('a loopback request fixes host, path and TLS scope and rejects unowned ports and redirects', async () => {
   const server = languageServer('fixture-csrf');
   let called = false;
   const unused = fakeRequest(() => {
     called = true;
   });
-  await assert.rejects(requestLocalJson(server, 3334, 'RetrieveUserQuotaSummary', { request: unused }), /endpoint_not_allowed/);
+  await assert.rejects(requestLocalJson(server, 3334, 'GetUserStatus', { request: unused }), /endpoint_not_allowed/);
+  // The app is never asked for quota: that method is refused before any request.
+  await assert.rejects(
+    requestLocalJson(server, 3333, 'RetrieveUserQuotaSummary' as unknown as 'GetUserStatus', { request: unused }),
+    /endpoint_not_allowed/
+  );
   assert.equal(called, false);
   const redirect = fakeRequest((body, respond, options) => {
     assert.equal(options.hostname, '127.0.0.1');
     assert.equal(options.rejectUnauthorized, false);
     assert.equal(options.method, 'POST');
-    assert.equal(options.path, '/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary');
+    assert.equal(options.path, '/exa.language_server_pb.LanguageServerService/GetUserStatus');
     assert.equal((options.headers as Record<string, string>)['X-Codeium-Csrf-Token'], 'fixture-csrf');
-    assert.deepEqual(JSON.parse(body), { forceRefresh: true });
+    assert.deepEqual(Object.keys(JSON.parse(body) as object), ['metadata'], 'only the identity question is ever asked');
     respond(fakeResponse(302, { location: 'https://evil.example' }));
   });
-  await assert.rejects(requestLocalJson(server, 3333, 'RetrieveUserQuotaSummary', { request: redirect }), /http_rejected/);
+  await assert.rejects(requestLocalJson(server, 3333, 'GetUserStatus', { request: redirect }), /http_rejected/);
 });
 
 test('the loopback response byte limit rejects oversized bodies', async () => {
@@ -581,10 +543,7 @@ test('the loopback response byte limit rejects oversized bodies', async () => {
     respond(response);
     response.emit('data', Buffer.alloc(20));
   });
-  await assert.rejects(
-    requestLocalJson(languageServer(), 3333, 'RetrieveUserQuotaSummary', { request, maxBytes: 10 }),
-    /response_too_large/
-  );
+  await assert.rejects(requestLocalJson(languageServer(), 3333, 'GetUserStatus', { request, maxBytes: 10 }), /response_too_large/);
 });
 
 test('rejected loopback responses destroy both streams and survive late error/abort events', async () => {

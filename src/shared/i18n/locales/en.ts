@@ -210,8 +210,6 @@ export const en = {
   amountRemaining: 'Remaining: {n}',
   amountBonus: 'Bonus: {n}',
   staleWindowDetail: 'Previous measurement; not reported in the latest response.',
-  antigravitySourceNote: 'Source: local Antigravity service',
-  modelQuotaNoPeriod: 'Model quota; period not reported by source',
   status_auth_missing: 'No sign-in found on this device.',
   status_auth_expired: 'Session expired; sign in again with the provider.',
   status_auth_invalid: 'The saved session could not be read.',

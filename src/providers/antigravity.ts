@@ -4,22 +4,14 @@ import type { ClientRequest, IncomingMessage } from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import type { Environment } from '../core/environment.ts';
+import { cleanEnvironment, type Environment } from '../core/environment.ts';
 import { AppError, ProviderError, systemErrorCode } from '../core/errors.ts';
-import { attemptSync, field, isObject, parseJson, type JsonObject } from '../core/files.ts';
+import { attemptSync, field, isObject, parseJson } from '../core/files.ts';
 import { hasControlChars, isoFromUnixSeconds, normalizeEmail, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
-import {
-  accountId,
-  DURATION_MS,
-  durationLabel,
-  isOneOf,
-  MAX_LABEL_LENGTH,
-  MEDIA_TYPE,
-  MINUTES,
-  type PeriodLabel
-} from '../shared/catalog.ts';
+import { accountId, durationLabel, isOneOf, MAX_LABEL_LENGTH, MEDIA_TYPE, MINUTES, type PeriodLabel } from '../shared/catalog.ts';
 import type { Account, QuotaWindow } from '../shared/types.ts';
 import {
+  findCommand,
   isExpired,
   jwtClaims,
   MAX_RESPONSE_BYTES,
@@ -35,7 +27,8 @@ import {
   windowsPowerShell,
   type Clock,
   type PostJson,
-  type RunProcess
+  type RunProcess,
+  type ToolCommand
 } from './common.ts';
 import { isRegularFile } from './profiles.ts';
 import {
@@ -52,34 +45,23 @@ const MAX_SERVERS = 4;
 const MAX_PORTS_PER_SERVER = 4;
 const LOCAL_REQUEST_TIMEOUT_MS = 3000;
 const DISCOVERY_BUDGET_MS = 6000;
-const FETCH_BUDGET_MS = 12000;
+// `agy usage` answers in about three seconds; one stuck run must not hold the whole refresh.
+const AGY_USAGE_TIMEOUT_MS = 20_000;
 // Telling which sign-in the local service runs with is a side question to the quota reads; it never holds them up for longer.
 const HUB_IDENTITY_BUDGET_MS = 6000;
 const WINDOWS_DISCOVERY_TIMEOUT_MS = 12000;
 const MAC_PROCESS_TIMEOUT_MS = 4000;
 const ID_HASH_LENGTH = 24;
-const ACCOUNT_HASH_LENGTH = 16;
-// Two readings whose resets differ by less than this describe the same quota period.
-const SAME_PERIOD_TOLERANCE_MS = DURATION_MS.MINUTE;
-const RPC_METHODS = { quota: 'RetrieveUserQuotaSummary', status: 'GetUserStatus' } as const;
+// The local service is asked only who it is signed in as, never for quota.
+const RPC_METHODS = { status: 'GetUserStatus' } as const;
 type RpcMethod = (typeof RPC_METHODS)[keyof typeof RPC_METHODS];
 const RPC_METHOD_NAMES: ReadonlySet<string> = new Set(Object.values(RPC_METHODS));
 const RPC_PATH_PREFIX = '/exa.language_server_pb.LanguageServerService/';
-// Connect error codes (gRPC numbering) the language server returns in the body.
-const CONNECT_CODES = { UNAUTHENTICATED: 16, RESOURCE_EXHAUSTED: 8 };
-const SUCCESS_CODES: readonly unknown[] = [undefined, null, 0, '0', 'ok', 'success'];
 const FIVE_HOUR_CADENCE = /^(5h|session|5-hour|five hour|five-hour)$/;
 const WEEKLY_CADENCE = 'weekly';
 // What discover-antigravity.ps1 reports as its `outcome`; the script writes the same values.
 export const DISCOVERY_OUTCOMES = ['success', 'app_closed', 'local_service_unavailable'] as const;
 const DISCOVERY_SCRIPT = unpackedPath(path.resolve(import.meta.dirname, '../launchers/discover-antigravity.ps1'));
-
-function checkedCode(value: unknown): void {
-  if (SUCCESS_CODES.includes(typeof value === 'string' ? value.toLowerCase() : value)) return;
-  if (value === CONNECT_CODES.UNAUTHENTICATED || value === 'UNAUTHENTICATED') throw new ProviderError('auth_rejected');
-  if (value === CONNECT_CODES.RESOURCE_EXHAUSTED || value === 'RESOURCE_EXHAUSTED') throw new ProviderError('rate_limited');
-  throw new ProviderError('local_service_unavailable');
-}
 
 // Reset times arrive as an ISO string or as epoch seconds in a decimal string.
 function rawReset(value: unknown): unknown {
@@ -110,24 +92,10 @@ function extractEmail(raw: unknown): string | null {
   return typeof email === 'string' ? normalizeEmail(email) : null;
 }
 
-export interface AntigravityReading {
-  windows: QuotaWindow[];
-  email: string | null;
-}
-
 function cadenceLabel(cadence: string, fallbackName: string): PeriodLabel | { label: string } {
   if (FIVE_HOUR_CADENCE.test(cadence)) return durationLabel(MINUTES.FIVE_HOURS);
   if (cadence === WEEKLY_CADENCE) return durationLabel(MINUTES.WEEK);
   return { label: fallbackName };
-}
-
-// Bucket remaining fraction, in any of the encodings servers have used.
-function bucketRemaining(bucket: JsonObject): unknown {
-  const { remaining } = bucket;
-  const nested = isObject(remaining)
-    ? (remaining.remainingFraction ?? (remaining.case === 'remainingFraction' ? remaining.value : null))
-    : null;
-  return bucket.remainingFraction ?? nested;
 }
 
 // Uniquely identified windows: a repeated identity means the response is not understood.
@@ -137,62 +105,43 @@ function addUnique(ids: Set<string>, id: string): string {
   return id;
 }
 
-export function parseAntigravitySummary(raw: unknown): AntigravityReading {
-  checkedCode(field(raw, 'code'));
-  const groups = field(field(raw, 'response'), 'groups') ?? field(field(raw, 'summary'), 'groups') ?? field(raw, 'groups');
+// The quota `agy usage --json` reports (agy 1.5.28): `{status, command: {data: {groups: [{name,
+// buckets: [{id, name, window, remaining_fraction, reset_time?, disabled?}]}]}}}`. Unlike the
+// cloud's own quota summary, it keeps a group whose weekly limit is spent: 0, with its reset.
+// Window ids hash the same group, bucket and window as before, so a limit keeps its history.
+export function parseAgyUsage(output: string): QuotaWindow[] {
+  let raw: unknown;
+  try {
+    raw = parseJson(output);
+  } catch {
+    throw new ProviderError('invalid_response');
+  }
+  if (field(raw, 'status') !== 'SUCCESS') throw new ProviderError('invalid_response');
+  const groups = field(field(field(raw, 'command'), 'data'), 'groups');
   if (!Array.isArray(groups) || !groups.every(isObject)) throw new ProviderError('invalid_response');
   const windows: QuotaWindow[] = [];
   const ids = new Set<string>();
   for (const group of groups) {
     if (!Array.isArray(group.buckets) || !group.buckets.every(isObject)) throw new ProviderError('invalid_response');
-    const groupKey = sourceKey(group.groupId, group.id, group.displayName, group.name);
+    const groupKey = sourceKey(group.name);
     for (const bucket of group.buckets) {
-      const bucketKey = sourceKey(bucket.bucketId, bucket.id, bucket.window, bucket.displayName, bucket.name);
+      const bucketKey = sourceKey(bucket.id, bucket.window, bucket.name);
       if (!bucketKey) throw new ProviderError('invalid_response');
-      const name = sourceKey(bucket.displayName, bucket.name) || bucketKey;
-      const cadence = safeText(sourceKey(bucket.window, bucket.displayName, bucket.name) || bucketKey).toLowerCase();
+      const cadence = safeText(sourceKey(bucket.window, bucket.name) || bucketKey).toLowerCase();
       windows.push(
         normalizeWindow({
           id: addUnique(ids, stableWindowId('quota', groupKey, bucketKey, sourceKey(bucket.window))),
-          ...cadenceLabel(cadence, safeText(name)),
-          scope: safeText(sourceKey(group.displayName, group.name)),
-          detailKey: 'antigravitySourceNote',
-          remainingPercent: fractionPercent(bucketRemaining(bucket)),
-          resetsAt: rawReset(bucket.resetTime),
+          ...cadenceLabel(cadence, safeText(sourceKey(bucket.name) || bucketKey)),
+          scope: safeText(groupKey),
+          remainingPercent: fractionPercent(bucket.remaining_fraction),
+          resetsAt: rawReset(bucket.reset_time),
           active: typeof bucket.disabled === 'boolean' ? !bucket.disabled : undefined
         })
       );
     }
   }
   if (!windows.length) throw new ProviderError('invalid_response');
-  return { windows, email: extractEmail(raw) };
-}
-
-export function parseAntigravityUserStatus(raw: unknown): AntigravityReading {
-  checkedCode(field(raw, 'code'));
-  const models = field(field(field(raw, 'userStatus'), 'cascadeModelConfigData'), 'clientModelConfigs') ?? field(raw, 'clientModelConfigs');
-  if (!Array.isArray(models) || !models.every(isObject)) throw new ProviderError('invalid_response');
-  const ids = new Set<string>();
-  const windows = models.flatMap(model => {
-    const quota = model.quotaInfo;
-    if (quota !== undefined && quota !== null && !isObject(quota)) throw new ProviderError('invalid_response');
-    if (!isObject(quota)) return [];
-    const modelKey = sourceKey(field(model.modelOrAlias, 'model'), model.modelId, model.label, model.displayName);
-    if (!modelKey) throw new ProviderError('invalid_response');
-    const label = safeText(sourceKey(model.label, model.displayName) || modelKey);
-    return [
-      normalizeWindow({
-        id: addUnique(ids, stableWindowId('model', modelKey)),
-        label,
-        scope: label,
-        detailKey: 'modelQuotaNoPeriod',
-        remainingPercent: fractionPercent(quota.remainingFraction),
-        resetsAt: rawReset(quota.resetTime)
-      })
-    ];
-  });
-  if (!windows.length) throw new ProviderError('invalid_response');
-  return { windows, email: extractEmail(raw) };
+  return windows;
 }
 
 const MAX_TOKEN_LENGTH = 512;
@@ -561,13 +510,9 @@ function isAllowedTarget(server: LanguageServer, port: number, method: string): 
   return isPid(server.pid) && isPort(port) && server.ports.includes(port) && isSafeToken(server.csrfToken) && RPC_METHOD_NAMES.has(method);
 }
 
-function requestBody(method: RpcMethod): string {
-  return JSON.stringify(
-    method === RPC_METHODS.quota
-      ? { forceRefresh: true }
-      : { metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en', ideVersion: 'unknown' } }
-  );
-}
+const STATUS_BODY = JSON.stringify({
+  metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en', ideVersion: 'unknown' }
+});
 
 type HttpsRequest = (options: https.RequestOptions, callback: (response: IncomingMessage) => void) => ClientRequest;
 
@@ -595,7 +540,7 @@ export const requestLocalJson: RequestLocalJson = (server, port, method, options
       return;
     }
     const maxBytes = Math.min(options.maxBytes ?? MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES);
-    const body = requestBody(method);
+    const body = STATUS_BODY;
     const settle = settleOnce<unknown>(resolve, reject, timeoutMs, options.signal);
     try {
       const request = settle.attach(
@@ -632,94 +577,9 @@ export const requestLocalJson: RequestLocalJson = (server, port, method, options
     }
   });
 
-export function antigravityAccountId(email: string): string {
-  return accountId('antigravity', sha256Prefix(normalizeEmail(email), ACCOUNT_HASH_LENGTH));
-}
-
 const timeLeft = (deadline: number): number => remainingTimeout(LOCAL_REQUEST_TIMEOUT_MS, { deadline });
 const asProviderError = (error: unknown): ProviderError =>
   error instanceof ProviderError ? error : new ProviderError('local_service_unavailable', { cause: error });
-
-// Rate limiting is account-wide: retrying another port would only extend the cooldown.
-function rethrowIfRateLimited(error: unknown): void {
-  if (error instanceof ProviderError && error.code === 'rate_limited') throw error;
-}
-
-async function fetchServerWindows(
-  server: LanguageServer,
-  read: RequestLocalJson,
-  context: RefreshContext,
-  needsEmail: boolean
-): Promise<AntigravityReading> {
-  let lastError: ProviderError | null = null;
-  const request = (port: number, method: RpcMethod): Promise<unknown> => {
-    const timeoutMs = remainingTimeout(LOCAL_REQUEST_TIMEOUT_MS, context);
-    return read(server, port, method, { ...context, timeoutMs });
-  };
-  for (const port of server.ports) {
-    remainingTimeout(LOCAL_REQUEST_TIMEOUT_MS, context);
-    let email: string | null = null;
-    let status: unknown = null;
-    if (needsEmail) {
-      // Identity first: with several servers, windows are only usable once tied to an account.
-      try {
-        status = await request(port, RPC_METHODS.status);
-        email = extractEmail(status);
-      } catch (error) {
-        rethrowIfRateLimited(error);
-        lastError = asProviderError(error);
-      }
-      if (!email) continue;
-    }
-    const response = await request(port, RPC_METHODS.quota).then(
-      value => ({ value }),
-      (error: unknown) => ({ error })
-    );
-    if ('value' in response) {
-      const reportedEmail = extractEmail(response.value);
-      // A sign-in may change between the status and quota requests. Check identity before
-      // parsing or falling back: old status data cannot make a conflicting response safe.
-      if (email && reportedEmail && email !== reportedEmail) throw new ProviderError('invalid_response');
-    }
-    try {
-      if ('error' in response) throw response.error;
-      const reading = parseAntigravitySummary(response.value);
-      return { windows: reading.windows, email: email ?? reading.email };
-    } catch (error) {
-      rethrowIfRateLimited(error);
-      // Older servers lack the quota summary; per-model quota from the status call is the fallback.
-      try {
-        const reading = parseAntigravityUserStatus(status ?? (await request(port, RPC_METHODS.status)));
-        return { windows: reading.windows, email: email ?? reading.email };
-      } catch {
-        // The fallback failed as well; the original error is the one worth reporting.
-      }
-      lastError = asProviderError(error);
-    }
-  }
-  throw lastError ?? new ProviderError('local_service_unavailable');
-}
-
-// When the app and the IDE both report a window: a later reset wins (it is the newer period);
-// within the same period the lower remaining value wins, so quota is never overstated.
-function preferIncoming(existing: QuotaWindow, incoming: QuotaWindow): boolean {
-  const resetExisting = Date.parse(existing.resetsAt ?? '');
-  const resetIncoming = Date.parse(incoming.resetsAt ?? '');
-  const bothReset = Number.isFinite(resetIncoming) && Number.isFinite(resetExisting);
-  if (bothReset && Math.abs(resetIncoming - resetExisting) > SAME_PERIOD_TOLERANCE_MS) return resetIncoming > resetExisting;
-  if (Number.isFinite(resetIncoming) !== Number.isFinite(resetExisting)) return Number.isFinite(resetIncoming);
-  if (incoming.remainingPercent === null) return false;
-  return existing.remainingPercent === null || incoming.remainingPercent < existing.remainingPercent;
-}
-
-function mergeWindows(readings: AntigravityReading[]): QuotaWindow[] {
-  const merged = new Map<string, QuotaWindow>();
-  for (const window of readings.flatMap(reading => reading.windows)) {
-    const existing = merged.get(window.id);
-    if (!existing || preferIncoming(existing, window)) merged.set(window.id, window);
-  }
-  return [...merged.values()];
-}
 
 async function resolveServerEmails(servers: LanguageServer[], read: RequestLocalJson): Promise<PromiseSettledResult<string | null>[]> {
   const deadline = Date.now() + DISCOVERY_BUDGET_MS;
@@ -853,6 +713,7 @@ export function antigravityProfile(configDir: string, email?: string): Discovere
     id: antigravityProfileId(resolved),
     providerId: 'antigravity',
     label: (email ?? (suffix || resolved)).slice(0, MAX_LABEL_LENGTH),
+    ...(email ? { email } : {}),
     configDir: resolved,
     configDirExplicit: true,
     primary: false,
@@ -877,63 +738,68 @@ export interface AntigravityProviderOptions extends DiscoveryOptions {
   postJson?: PostJson;
   discoverAntigravityServers?: (options: DiscoveryOptions) => Promise<LanguageServer[]>;
   requestLocalJson?: RequestLocalJson;
+  // Runs `agy` for a profile's quota; separate from `runProcess`, which discovery uses.
+  runAgy?: RunProcess;
+  agyCommand?: () => Promise<ToolCommand>;
 }
 
+// Every account is read from its own profile folder with `agy usage`, never from the Antigravity
+// app: the app holds one sign-in at a time, so reading through it shows at most one account and
+// none while it is signed in as someone else. The app is asked only who it is signed in as.
 export function createAntigravityProvider(options: AntigravityProviderOptions = {}): ProviderAdapter {
   const discoverServers = (context?: RefreshContext): Promise<LanguageServer[]> =>
     (options.discoverAntigravityServers ?? discoverAntigravityServers)({ ...options, ...context });
   const read = options.requestLocalJson ?? requestLocalJson;
   const post = options.postJson ?? defaultPostJson;
+  const runAgy = options.runAgy ?? defaultRunProcess;
+  const agyCommand = options.agyCommand ?? (() => findCommand('agy'));
   const profileHome = options.home ?? (options.discoverAntigravityServers ? undefined : os.homedir());
-  const fetchTimeoutMs = Math.max(WINDOWS_DISCOVERY_TIMEOUT_MS, DISCOVERY_BUDGET_MS) + FETCH_BUDGET_MS;
+  const fetchTimeoutMs = AGY_USAGE_TIMEOUT_MS + HUB_IDENTITY_BUDGET_MS;
 
-  async function fetchProfileAccount(account: Account, context: RefreshContext): Promise<FetchResult> {
-    if (!account.configDir) throw new ProviderError('unsupported_profile');
-    const raw = await readCredentialFile(antigravityTokenPath(account.configDir), context);
-    const token = parseAntigravityTokenDocument(raw);
-    if (!token?.accessToken) throw new ProviderError('auth_missing');
-    if (token.expiryMs !== undefined && isExpired(token.expiryMs, options.clock)) throw new ProviderError('auth_expired');
-    const headers = {
-      Authorization: `Bearer ${token.accessToken}`,
-      'User-Agent': ANTIGRAVITY_CLOUD_USER_AGENT,
-      Accept: MEDIA_TYPE.json
-    };
-    const loadResponse = await post(QUOTA_ENDPOINTS.antigravityLoadCodeAssist, {
+  // The plan is a side detail: the reading stands without it. `agy usage` has just renewed the
+  // folder's access token when it had expired, so the file holds a working one.
+  async function readPlan(configDir: string, context: RefreshContext): Promise<string | undefined> {
+    const token = parseAntigravityTokenDocument(await readCredentialFile(antigravityTokenPath(configDir), context));
+    if (!token?.accessToken || (token.expiryMs !== undefined && isExpired(token.expiryMs, options.clock))) return undefined;
+    const response = await post(QUOTA_ENDPOINTS.antigravityLoadCodeAssist, {
       ...context,
-      headers,
+      headers: { Authorization: `Bearer ${token.accessToken}`, 'User-Agent': ANTIGRAVITY_CLOUD_USER_AGENT, Accept: MEDIA_TYPE.json },
       body: {
         ...(token.projectId ? { cloudaicompanionProject: token.projectId } : {}),
         metadata: { ideType: 'ANTIGRAVITY', platform: 'PLATFORM_UNSPECIFIED', pluginType: 'GEMINI' }
       }
     });
     const project =
-      (typeof field(loadResponse, 'cloudaicompanionProject') === 'string' &&
-        String(field(loadResponse, 'cloudaicompanionProject')).trim()) ||
-      token.projectId ||
-      '';
-    if (!project) throw new ProviderError('invalid_response');
-    const summary = await post(QUOTA_ENDPOINTS.antigravityQuotaSummary, {
+      typeof field(response, 'cloudaicompanionProject') === 'string' ? String(field(response, 'cloudaicompanionProject')) : '';
+    return tierPlan(response, token.authMethod, project || token.projectId);
+  }
+
+  async function fetchProfileAccount(account: Account, context: RefreshContext): Promise<FetchResult> {
+    if (!account.configDir) throw new ProviderError('auth_missing');
+    const configDir = path.resolve(account.configDir);
+    const tokenFile = antigravityTokenPath(configDir);
+    if (!(await isRegularFile(tokenFile))) throw new ProviderError('auth_missing');
+    const token = parseAntigravityTokenDocument(await readCredentialFile(tokenFile, context));
+    if (!token) throw new ProviderError('auth_missing');
+    const command = await agyCommand();
+    const output = await runAgy(command.binary, [...command.args, `--gemini_dir=${configDir}`, 'usage', '--json'], {
       ...context,
-      headers,
-      body: { project }
+      env: cleanEnvironment({ ...ANTIGRAVITY_ISOLATION_ENV }),
+      timeoutMs: AGY_USAGE_TIMEOUT_MS
     });
-    const reading = parseAntigravitySummary(summary);
-    // Cloud readings come from cloudcode-pa rather than the local language server.
-    const windows = reading.windows.map(({ detailKey: _localNote, ...window }) => window);
-    const plan = tierPlan(loadResponse, token.authMethod, project);
-    const signedInAs = token.email ?? reading.email ?? undefined;
+    const windows = parseAgyUsage(output);
+    const plan = await readPlan(configDir, context).catch(() => undefined);
     return {
       windows,
       completeness: 'complete',
       ...(plan ? { plan } : {}),
-      ...(signedInAs ? { signedInAs } : {})
+      ...(token.email ? { signedInAs: token.email } : {})
     };
   }
 
-  async function discoverIsolatedProfiles(): Promise<{ accounts: DiscoveredAccount[]; emails: Set<string>; complete: boolean }> {
-    if (!profileHome) return { accounts: [], emails: new Set(), complete: true };
+  async function discoverIsolatedProfiles(): Promise<{ accounts: DiscoveredAccount[]; complete: boolean }> {
+    if (!profileHome) return { accounts: [], complete: true };
     const accounts: DiscoveredAccount[] = [];
-    const emails = new Set<string>();
     let complete = true;
     for (const dir of await antigravityProfileFolders(profileHome)) {
       try {
@@ -941,69 +807,13 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
         if (!(await isRegularFile(file))) continue;
         const doc = parseAntigravityTokenDocument(await readCredentialFile(file));
         if (!doc) continue;
-        if (doc.email) emails.add(normalizeEmail(doc.email));
         accounts.push(antigravityProfile(dir, doc.email));
       } catch {
         complete = false;
       }
     }
     accounts.sort((a, b) => a.id.localeCompare(b.id));
-    return { accounts, emails, complete };
-  }
-
-  function readingForAccount(account: Account, all: AntigravityReading[]): FetchResult {
-    const accountEmail = account.email === undefined ? undefined : normalizeEmail(account.email);
-    let readings = all;
-    if (accountEmail) {
-      readings = readings.filter(reading => reading.email === accountEmail);
-      if (!readings.length) throw new ProviderError('auth_missing');
-    } else if (new Set(readings.map(reading => reading.email).filter(Boolean)).size > 1) {
-      throw new ProviderError('unsupported_profile');
-    }
-    const windows = mergeWindows(readings);
-    if (!windows.length) throw new ProviderError('invalid_response');
-    return { windows, completeness: 'complete' };
-  }
-
-  async function fetchLocalAccounts(
-    accounts: readonly Account[],
-    context: RefreshContext
-  ): Promise<{ results: Map<string, ProviderReading>; readings: AntigravityReading[] }> {
-    const servers = await discoverServers(context);
-    if (!servers.length) throw new ProviderError('app_closed');
-    const quotaContext = { ...context, deadline: Math.min(context.deadline, Date.now() + FETCH_BUDGET_MS) };
-    const needsEmail = accounts.some(account => Boolean(account.email)) || servers.length > 1 || accounts.length > 1;
-    // Every PID is queried once. The verified identity partitions this refresh's readings;
-    // no credential-bearing cache survives into the next refresh.
-    const queries = await Promise.allSettled(servers.map(server => fetchServerWindows(server, read, quotaContext, needsEmail)));
-    const readings = fulfilled(queries);
-    remainingTimeout(fetchTimeoutMs, context);
-    if (!readings.length) {
-      const rejected = queries.find(query => query.status === 'rejected');
-      throw rejected?.reason instanceof ProviderError ? rejected.reason : new ProviderError('local_service_unavailable');
-    }
-    // An unidentified server could belong to any account; a partial collection is unsafe.
-    if (servers.length > 1 && (readings.length !== servers.length || readings.some(reading => !reading.email)))
-      throw new ProviderError('local_service_unavailable');
-    const results = new Map<string, ProviderReading>(
-      accounts.map((account): [string, ProviderReading] => {
-        try {
-          return [account.id, providerReading(readingForAccount(account, readings))];
-        } catch (error) {
-          return [account.id, { kind: 'failed', error }];
-        }
-      })
-    );
-    return { results, readings };
-  }
-
-  function enrichProfileWithLocal(reading: ProviderReading, localReadings: readonly AntigravityReading[]): ProviderReading {
-    if (reading.kind === 'failed' || !reading.result.signedInAs || !localReadings.length) return reading;
-    const email = normalizeEmail(reading.result.signedInAs);
-    const matching = localReadings.filter(entry => entry.email === email);
-    if (!matching.length) return reading;
-    const windows = mergeWindows([{ windows: reading.result.windows.map(normalizeWindow), email }, ...matching]);
-    return { ...reading, result: { ...reading.result, windows } };
+    return { accounts, complete };
   }
 
   function markActiveLogin(reading: ProviderReading, hubEmails: ReadonlySet<string>): ProviderReading {
@@ -1037,19 +847,14 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     }
   }
 
+  // An account without a profile folder has no sign-in of its own to read: it signs in again into a folder.
   async function fetchAll(accounts: readonly Account[], provided?: RefreshContext): Promise<Map<string, ProviderReading>> {
     const context = provided ?? { deadline: Date.now() + fetchTimeoutMs, signal: new AbortController().signal };
     remainingTimeout(fetchTimeoutMs, context);
     const profileAccounts = accounts.filter(a => Boolean(a.configDir));
-    const localAccounts = accounts.filter(a => !a.configDir);
-    const results = new Map<string, ProviderReading>();
-    const emptyLocal = (): { results: Map<string, ProviderReading>; readings: AntigravityReading[] } => ({
-      results: new Map(),
-      readings: []
-    });
-    const [profileReadings, localOutcome, identified] = await Promise.all([
+    const [readings, hubEmails] = await Promise.all([
       Promise.all(
-        profileAccounts.map(async account => {
+        accounts.map(async account => {
           const reading = await fetchProfileAccount(account, context).then(providerReading, (error: unknown): ProviderReading => ({
             kind: 'failed',
             error
@@ -1057,65 +862,24 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
           return [account.id, reading] as const;
         })
       ),
-      localAccounts.length
-        ? fetchLocalAccounts(localAccounts, context).catch(
-            (error: unknown): { results: Map<string, ProviderReading>; readings: AntigravityReading[] } => ({
-              results: new Map(localAccounts.map(a => [a.id, { kind: 'failed', error }])),
-              readings: []
-            })
-          )
-        : Promise.resolve(emptyLocal()),
-      // With local accounts the hub is read anyway; with only isolated profiles it is asked who it is signed in as.
-      localAccounts.length || !profileAccounts.length ? Promise.resolve(null) : hubSignIns(context)
+      profileAccounts.length ? hubSignIns(context) : Promise.resolve(new Set<string>())
     ]);
-    const hubEmails = identified ?? new Set(localOutcome.readings.flatMap(reading => (reading.email ? [reading.email] : [])));
-    for (const [id, reading] of profileReadings)
-      results.set(id, markActiveLogin(enrichProfileWithLocal(reading, localOutcome.readings), hubEmails));
-    for (const [id, reading] of localOutcome.results) results.set(id, reading);
-    return results;
+    return new Map(readings.map(([id, reading]) => [id, markActiveLogin(reading, hubEmails)]));
   }
 
   return {
     id: 'antigravity',
-    // Finding the servers (PowerShell on Windows), then reading them.
+    // One `agy usage` per profile, run side by side, and the app's sign-in beside them.
     fetchTimeoutMs,
     discover: async (): Promise<Discovery> => {
-      const isolated = await discoverIsolatedProfiles().catch(
-        (): { accounts: DiscoveredAccount[]; emails: Set<string>; complete: boolean } => ({
-          accounts: [],
-          emails: new Set(),
-          complete: false
-        })
-      );
-      let localEmails: string[] = [];
-      let localComplete = true;
-      try {
-        const servers = await discoverServers();
-        if (servers.length) {
-          const queries = await resolveServerEmails(servers, read);
-          const emails = fulfilled(queries);
-          // Fail closed: an unidentified server could belong to any account.
-          if (emails.length !== servers.length || emails.some(email => !email)) throw new ProviderError('local_service_unavailable');
-          localEmails = [...new Set(emails.filter(email => email !== null))];
-        }
-      } catch (error) {
-        if (!(error instanceof ProviderError && error.code === 'app_closed')) localComplete = false;
-      }
-      const localAccounts: DiscoveredAccount[] = localEmails
-        .filter(email => !isolated.emails.has(normalizeEmail(email)))
-        .map(email => ({
-          id: antigravityAccountId(email),
-          providerId: 'antigravity',
-          label: email.slice(0, MAX_LABEL_LENGTH),
-          email,
-          primary: false,
-          enabled: true
-        }));
-      const all = [...localAccounts, ...isolated.accounts];
-      if (!all.length) return { kind: 'unknown', accounts: [] };
-      const [first] = all;
-      if (first && !all.some(a => a.primary)) first.primary = true;
-      return { kind: localComplete && isolated.complete ? 'complete' : 'unknown', accounts: all };
+      const isolated = await discoverIsolatedProfiles().catch((): { accounts: DiscoveredAccount[]; complete: boolean } => ({
+        accounts: [],
+        complete: false
+      }));
+      const [first] = isolated.accounts;
+      if (!first) return { kind: isolated.complete ? 'complete' : 'unknown', accounts: [] };
+      if (!isolated.accounts.some(a => a.primary)) first.primary = true;
+      return { kind: isolated.complete ? 'complete' : 'unknown', accounts: isolated.accounts };
     },
     fetchAll,
     async fetch(account: Account, context?: RefreshContext) {

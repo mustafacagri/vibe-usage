@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { ProviderError } from '../src/core/errors.ts';
 import { createService, SIGN_IN_WINDOW_MS, type Service } from '../src/core/service.ts';
 import { defaultSettings, saveSettings, transactSettings } from '../src/core/settings.ts';
 import { isAccountEligible } from '../src/core/selection.ts';
-import { antigravityAccountId, createAntigravityProvider, type LanguageServer } from '../src/providers/antigravity.ts';
 import { createClaudeProvider } from '../src/providers/claude.ts';
 import type { Clock } from '../src/providers/common.ts';
 import type { DiscoveredAccount, FetchResult, ProviderAdapter, RefreshContext } from '../src/providers/types.ts';
@@ -420,40 +420,103 @@ test('dismissed accounts stay dismissed across restarts', async t => {
   assert.deepEqual(ids(restarted), ['claude:acc1']);
 });
 
-test('e-mail addresses with plus signs and long addresses are accepted', async t => {
-  const plusEmail = 'user+tag@domain.com';
-  const longEmail =
-    'extremely.long.corporate.work.user.email.address.that.exceeds.sixty.seven.characters@very.long.subdomain.enterprise.company.com';
-  const emails: Record<number, string> = { 701: plusEmail, 702: longEmail };
-  const servers: LanguageServer[] = [
-    { pid: 701, csrfToken: 'tok1', ports: [7101] },
-    { pid: 702, csrfToken: 'tok2', ports: [7102] }
-  ];
-  const provider = createAntigravityProvider({
-    platform: 'darwin',
-    discoverAntigravityServers: () => Promise.resolve(servers),
-    requestLocalJson: target => Promise.resolve({ userStatus: { email: emails[target.pid] } })
+test('an Antigravity account once read through the app takes over the folder signed in with its e-mail', async t => {
+  const folder = path.join(os.tmpdir(), 'vibe-adopt', '.antigravity-3');
+  const otherFolder = path.join(os.tmpdir(), 'vibe-adopt', '.antigravity-2');
+  const appRead = (id: string, email: string, primary: boolean) => ({
+    id,
+    providerId: 'antigravity',
+    label: email === 'Main@Example.com' ? 'MAIN' : 'SECOND',
+    email,
+    origin: 'user',
+    primary,
+    enabled: true
   });
-  const discovery = await provider.discover();
-  assert.ok(!Array.isArray(discovery) && discovery.kind === 'complete');
-  const discovered = discovery.accounts;
-  assert.deepEqual(
-    discovered.map(a => a.id),
-    [antigravityAccountId(plusEmail), antigravityAccountId(longEmail)]
-  );
-  for (const entry of discovered) {
-    assert.match(entry.id, /^antigravity:[0-9a-f]{16}$/);
-    assert.ok((entry.label ?? '').length <= 80);
-  }
-  const { service } = await start(t, { providers: [provider] });
-  assert.deepEqual(
-    service.snapshot().settings.accounts.map(a => a.email),
-    [plusEmail, longEmail]
-  );
+  const { service } = await start(t, {
+    stored: {
+      accounts: [
+        appRead('antigravity:aaaaaaaaaaaaaaaa', 'Main@Example.com', true),
+        appRead('antigravity:bbbbbbbbbbbbbbbb', 'second@example.com', false)
+      ],
+      // The user had hidden the folder while it showed the same person twice.
+      dismissedAccountIds: ['antigravity:profile-333333333333']
+    },
+    providers: [
+      adapter('antigravity', () => [
+        found('antigravity:profile-333333333333', {
+          providerId: 'antigravity',
+          label: 'main@example.com',
+          email: 'main@example.com',
+          configDir: folder
+        }),
+        found('antigravity:profile-222222222222', {
+          providerId: 'antigravity',
+          label: 'other@example.com',
+          email: 'other@example.com',
+          configDir: otherFolder
+        })
+      ])
+    ]
+  });
+  await discoverTimes(service, 2);
+  // The account keeps its id (its history), name and place; the folder is not listed again.
+  assert.deepEqual(ids(service), ['antigravity:aaaaaaaaaaaaaaaa', 'antigravity:bbbbbbbbbbbbbbbb', 'antigravity:profile-222222222222']);
+  const main = settingsAccount(service, 'antigravity:aaaaaaaaaaaaaaaa');
+  assert.deepEqual([main?.label, main?.configDir, main?.configDirExplicit, main?.primary], ['MAIN', folder, true, true]);
+  // No folder signed in as the second account: it stays without one, waiting for a sign-in.
+  assert.equal(settingsAccount(service, 'antigravity:bbbbbbbbbbbbbbbb')?.configDir, undefined);
+});
+
+test('a sign-in started for an Antigravity account without a folder becomes that account', async t => {
+  const folder = path.join(os.tmpdir(), 'vibe-adopt', '.antigravity-4');
+  let signedIn = false;
+  const { service } = await start(t, {
+    stored: {
+      accounts: [
+        {
+          id: 'antigravity:bbbbbbbbbbbbbbbb',
+          providerId: 'antigravity',
+          label: 'SECOND',
+          email: 'second@example.com',
+          origin: 'user',
+          primary: true,
+          enabled: true
+        }
+      ]
+    },
+    providers: [
+      adapter('antigravity', () =>
+        signedIn
+          ? [
+              found('antigravity:profile-444444444444', {
+                providerId: 'antigravity',
+                label: 'second@example.com',
+                email: 'second@example.com',
+                configDir: folder
+              })
+            ]
+          : []
+      )
+    ]
+  });
+  await service.addPendingAccount({
+    id: 'antigravity:profile-444444444444',
+    providerId: 'antigravity',
+    labelKey: 'newAccount',
+    configDir: folder,
+    enabled: true
+  });
+  assert.equal(ids(service).length, 2);
+  signedIn = true;
+  await discoverTimes(service, 1);
+  assert.deepEqual(ids(service), ['antigravity:bbbbbbbbbbbbbbbb'], 'the pending folder entry is folded into the account');
+  assert.equal(settingsAccount(service, 'antigravity:bbbbbbbbbbbbbbbb')?.configDir, folder);
+  await discoverTimes(service, 2);
+  assert.deepEqual(ids(service), ['antigravity:bbbbbbbbbbbbbbbb'], 'a folder an account holds is never listed twice');
 });
 
 test('servers with unreadable identity never delete existing accounts', async t => {
-  const targetId = antigravityAccountId('dev@company.com');
+  const targetId = 'antigravity:0123456789abcdef';
   const { service } = await start(t, {
     stored: {
       intervalSeconds: 60,

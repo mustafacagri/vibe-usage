@@ -227,7 +227,6 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
               id: 'g:w',
               labelKey: 'labelWeekly',
               scope: 'Gemini Models',
-              detailKey: 'antigravitySourceNote',
               remainingPercent: 76,
               usedPercent: 24,
               resetsAt: at(4.2 * DAY)
@@ -237,7 +236,6 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
               labelKey: 'labelNHours',
               labelParams: { n: 5 },
               scope: 'Gemini Models',
-              detailKey: 'antigravitySourceNote',
               remainingPercent: 60,
               usedPercent: 40,
               resetsAt: at(42 * MINUTE)
@@ -246,7 +244,6 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
               id: 'c:m',
               label: 'claude-opus',
               scope: 'Claude and GPT models',
-              detailKey: 'modelQuotaNoPeriod',
               remainingPercent: 100,
               usedPercent: 0,
               resetsAt: at(5 * HOUR)

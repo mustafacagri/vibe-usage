@@ -30,7 +30,6 @@ import { removeAbandonedWrites } from '../core/files.ts';
 import { createQuotaWatch, describeAlert, describeNotice, trayTool, trayTooltip, type QuotaAlert } from '../core/glance.ts';
 import { createHistory } from '../core/history.ts';
 import { createTokenUsage } from '../core/token-usage.ts';
-import { renewAntigravitySignIn } from '../core/antigravity-renew.ts';
 import { hasAntigravityBackup, restoreAntigravityBackup, switchAntigravityAccount } from '../core/antigravity-switch.ts';
 import { renewClaudeSignIn } from '../core/claude-renew.ts';
 import { loginShellPath, mergePath } from '../core/shell-path.ts';
@@ -359,8 +358,7 @@ async function start(): Promise<void> {
     settingsPath: settingsPath(dataDir),
     measurementsPath: path.join(dataDir, MEASUREMENTS_FILE),
     renewSignIn: {
-      claude: account => renewClaudeSignIn(account, { dataDir, home: homeDir }),
-      antigravity: account => renewAntigravitySignIn(account)
+      claude: account => renewClaudeSignIn(account, { dataDir, home: homeDir })
     }
   });
   const history = await createHistory({ dataDir });
