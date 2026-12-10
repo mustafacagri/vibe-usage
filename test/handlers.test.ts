@@ -647,6 +647,29 @@ test('adding an Antigravity account creates an isolated profile folder and runs 
   assert.ok(content.includes(`exec '${binary}' '--gemini_dir=${folder}'`));
 });
 
+test('signing in an Antigravity account with no folder of its own signs in into a new folder, not the app', async t => {
+  const binary = path.join(await tempDir(t, 'vibe-agy-bin-'), 'agy');
+  await fs.writeFile(binary, '');
+  process.env.VIBE_AGY_BINARY = binary;
+  t.after(() => {
+    delete process.env.VIBE_AGY_BINARY;
+  });
+  const { context, log, home } = await harness(t);
+  const appRead = account({ id: 'antigravity:0123456789abcdef', providerId: 'antigravity', email: 'second@example.com', primary: true });
+  await context.service.updateSettings({ accounts: [appRead] });
+  await createHandlers(context).signIn('antigravity', appRead.id);
+  const folder = path.join(home, '.antigravity-2');
+  const pending = context.service.snapshot().settings.accounts.find(a => a.origin === 'pending');
+  assert.deepEqual([pending?.providerId, pending?.configDir], ['antigravity', folder]);
+  assert.equal(
+    log.spawned.some(args => args.includes('Antigravity')),
+    false,
+    'the Antigravity app is not opened'
+  );
+  const script = await fs.readFile(log.spawned[0]?.at(-1) ?? '', 'utf8');
+  assert.ok(script.includes(`exec '${binary}' '--gemini_dir=${folder}'`));
+});
+
 test('switching and restoring the active Antigravity sign-in require explicit confirmation and refresh quota', async t => {
   const { context, log, home } = await harness(t);
   const isolated = account({

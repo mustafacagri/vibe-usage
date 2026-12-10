@@ -49,6 +49,11 @@ test('signing in is offered when the source asks for it or a read keeps failing,
   assert.equal(never('pending'), false);
   assert.equal(needsSignIn(reading({ status: 'stale', windows: [limit('five_hour', 50)] })), false);
   assert.equal(
+    needsSignIn(reading({ status: 'stale', messageCode: 'auth_missing', windows: [limit('five_hour', 50)] })),
+    true,
+    'a past reading of an account signed out now still offers its sign-in'
+  );
+  assert.equal(
     needsSignIn(reading({ status: 'no_limits_reported', plan: 'free', windows: [] })),
     false,
     'a verified Free account is already signed in'

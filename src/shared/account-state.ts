@@ -64,12 +64,13 @@ const WAITING_STATUSES: ReadonlySet<AccountStatus> = new Set([
   'local_service_unavailable'
 ]);
 
-// Signing in helps when the source said so, or when an account was never read for a reason
-// that does not pass by itself.
+// Signing in helps when the source said so (also beside a past reading: it shows, but the
+// account is signed out now), or when an account was never read for a reason that does not
+// pass by itself.
 export const needsSignIn = (account: MeasuredAccount): boolean =>
   !toolCannotStart(account) &&
   !HEALTHY_STATUSES.has(account.status) &&
-  (SIGN_IN_STATUSES.has(account.status) || (!account.windows.length && !WAITING_STATUSES.has(account.status)));
+  (SIGN_IN_STATUSES.has(account.status) || isSignedOut(account) || (!account.windows.length && !WAITING_STATUSES.has(account.status)));
 
 export type KnownWindow = QuotaWindow & { remainingPercent: number };
 

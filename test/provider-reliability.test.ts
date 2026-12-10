@@ -253,7 +253,7 @@ test('four Antigravity profiles: one agy run each, one look at the app, nothing 
     agyCommand: () => Promise.resolve({ binary: '/opt/agy', args: [] }),
     runAgy: (_binary, args) => {
       runs++;
-      const n = folders.indexOf(args[0]?.slice('--gemini_dir='.length) ?? '') + 1;
+      const n = folders.indexOf(args.find(arg => arg.startsWith('--gemini_dir='))?.slice('--gemini_dir='.length) ?? '') + 1;
       return Promise.resolve(
         JSON.stringify({
           status: 'SUCCESS',

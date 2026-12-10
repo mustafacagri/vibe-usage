@@ -140,12 +140,17 @@ test('each profile is read with agy usage in its own folder, isolated from the d
 
   assert.equal(calls.length, 2, 'one agy run per profile');
   for (const call of calls) {
-    assert.deepEqual(call.args.slice(1), ['usage', '--json']);
+    assert.deepEqual(call.args.slice(-2), ['usage', '--json']);
+    // No log file per read piles up in the profile folder.
+    if (process.platform !== 'win32') assert.ok(call.args.includes('--log-file=/dev/null'));
     // File storage: the run never reads or writes the OS keyring the app signs in with.
     assert.equal(call.env?.WSL_INTEROP, '1');
     assert.equal(call.env.AGY_CLI_DISABLE_AUTO_UPDATE, '1');
   }
-  assert.deepEqual(calls.map(c => c.args[0]).sort(), [`--gemini_dir=${personal}`, `--gemini_dir=${work}`].sort());
+  assert.deepEqual(
+    calls.map(c => c.args.find(arg => arg.startsWith('--gemini_dir='))).sort(),
+    [`--gemini_dir=${personal}`, `--gemini_dir=${work}`].sort()
+  );
 });
 
 test('a profile without a sign-in is not run, and a failed agy run fails only its own account', async t => {
@@ -171,7 +176,7 @@ test('a profile without a sign-in is not run, and a failed agy run fails only it
     ['auth_missing', 'process_failed', 'complete']
   );
   assert.equal(
-    calls.some(c => c.args[0] === `--gemini_dir=${empty}`),
+    calls.some(c => c.args.includes(`--gemini_dir=${empty}`)),
     false,
     'a folder with no sign-in is not handed to agy'
   );

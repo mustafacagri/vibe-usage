@@ -47,6 +47,10 @@ const LOCAL_REQUEST_TIMEOUT_MS = 3000;
 const DISCOVERY_BUDGET_MS = 6000;
 // `agy usage` answers in about three seconds; one stuck run must not hold the whole refresh.
 const AGY_USAGE_TIMEOUT_MS = 20_000;
+// agy writes a log file per run into the profile folder and never removes old ones: a read every
+// two minutes would leave hundreds a day. The null device takes them (verified with agy 1.5.28 on
+// Linux; on Windows `NUL` is untried, so agy keeps its own log there).
+const AGY_QUIET_LOG: readonly string[] = process.platform === 'win32' ? [] : [`--log-file=${os.devNull}`];
 // Telling which sign-in the local service runs with is a side question to the quota reads; it never holds them up for longer.
 const HUB_IDENTITY_BUDGET_MS = 6000;
 const WINDOWS_DISCOVERY_TIMEOUT_MS = 12000;
@@ -782,7 +786,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     const token = parseAntigravityTokenDocument(await readCredentialFile(tokenFile, context));
     if (!token) throw new ProviderError('auth_missing');
     const command = await agyCommand();
-    const output = await runAgy(command.binary, [...command.args, `--gemini_dir=${configDir}`, 'usage', '--json'], {
+    const output = await runAgy(command.binary, [...command.args, ...AGY_QUIET_LOG, `--gemini_dir=${configDir}`, 'usage', '--json'], {
       ...context,
       env: cleanEnvironment({ ...ANTIGRAVITY_ISOLATION_ENV }),
       timeoutMs: AGY_USAGE_TIMEOUT_MS
