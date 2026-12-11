@@ -104,6 +104,11 @@ test('only a good reading is kept, without what was carried over or forecast', a
   assert.ok(!text.includes('private-account@example.com'), 'source binding adds no raw account email to disk');
   // The sign-in is kept so the account keeps its name after a restart, before it is read again.
   assert.equal((await loadMeasurements(file, NOW)).get('claude:a')?.signedInAs, 'me@example.com');
+  assert.equal(
+    measurementOf({ ...reading, id: 'codex:a', providerId: 'codex', accountKey: 'a'.repeat(64) })?.signedInAs,
+    undefined,
+    'a Codex reading is never restored, so its sign-in is not kept'
+  );
   assert.match(kept.sourceKey ?? '', /^[a-f0-9]{64}$/);
   assert.deepEqual(
     (await loadMeasurements(file, NOW)).get('claude:a')?.windows.map(w => w.remainingPercent),

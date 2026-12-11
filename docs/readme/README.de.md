@@ -94,8 +94,7 @@ Wähle eine Sitzung aus Claude Code, Codex, Cursor Agent oder Antigravity. `VIBE
 Claude, Codex und Antigravity speichern eine Anmeldung pro Profilordner. **Konto hinzufügen** legt einen neuen Ordner an
 und öffnet dort die Anmeldung des Tools (`~/.claude-*`, `~/.codex-*` sowie isolierte `~/.antigravity-*`-Profile über
 `agy --gemini_dir`); selbst angelegte Ordner werden automatisch gefunden. Jedes Konto wird mit seinem Namen angezeigt:
-dem, den Sie ihm geben, sonst seiner E-Mail-Adresse bis zum @ (die vollständige Adresse bleibt in den Einstellungen
-und im Tooltip des Namens sichtbar).
+dem, den Sie ihm geben, sonst seiner E-Mail-Adresse bis zum @ (die Adresse selbst wird nie angezeigt).
 Für Antigravity lässt sich die aktive Geräteanmeldung manuell auf ein isoliertes Profil umstellen:
 Die vorherige Anmeldung im Anmeldeinformationsspeicher wird zuerst gesichert und bleibt jederzeit wiederherstellbar,
 `agy --hub` startet neu, und ein Neustart der IDE übernimmt das neue Konto; Vorschläge zum Weitermachen erfordern immer

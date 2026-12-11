@@ -111,7 +111,8 @@ export function measurementOf(account: MeasuredAccount, holdsMs?: number): Saved
     configDir: account.configDir ?? null,
     sourceKey: accountSourceKey(account),
     ...(account.accountKey ? { accountKey: account.accountKey } : {}),
-    ...(account.signedInAs ? { signedInAs: account.signedInAs } : {}),
+    // Codex readings are never restored (service.ts), so its sign-in is not kept either.
+    ...(account.signedInAs && account.providerId !== 'codex' ? { signedInAs: account.signedInAs } : {}),
     fetchedAt: account.fetchedAt,
     ...(holdsMs === undefined ? {} : { nextReadAt: new Date(Date.parse(account.fetchedAt) + holdsMs).toISOString() }),
     ...(account.plan ? { plan: account.plan } : {}),

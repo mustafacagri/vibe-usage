@@ -1339,7 +1339,11 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
   });
   // Each part stays whole; a part that does not fit moves to the next line instead of being cut.
   const sub = element('div', when.warn ? 'compact-other warn' : 'compact-other');
-  sub.append(...[inUse ? `● ${t('inUseNote')}` : '', when.text, ...others].filter(Boolean).map(part => element('span', '', part)));
+  // The lead's model group, when the others name a different one: "5H 70%" alone would not say whose.
+  const leadGroup = lead.scope && line.others.some(w => w.scope !== lead.scope) ? lead.scope : '';
+  sub.append(
+    ...[inUse ? `● ${t('inUseNote')}` : '', leadGroup, when.text, ...others].filter(Boolean).map(part => element('span', '', part))
+  );
   segment.append(top, quotaBar(lead.remainingPercent, view.label), sub);
   const freshness = line.stale ? formatFreshness(line.account.fetchedAt, 'stale', format()) : '';
   segment.title = [
