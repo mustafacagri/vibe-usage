@@ -130,10 +130,10 @@ Each account can be read less often than the refresh interval (Settings › Acco
 24 hours); one whose
 shown limits are all spent is read hourly on its own, and at once when its limit resets. Accounts read together start a
 few seconds apart. A 5-hour window that has not started says **Not started** instead of counting down: it starts at the
-account's first use. The app starts such a window of a Claude, Codex or Antigravity account as soon as it sees one (per
-model group; a group you hid only when Settings asks for it; not while that group's limit is spent) with a one-line
+account's first use. The app starts such a window of a Claude, Codex or Antigravity account as soon as it sees one (each
+Antigravity model group on its own; a group you hid only when Settings asks for it; not while that group's limit is spent) with a one-line
 request in the lightest model the account lists (`claude -p` / `codex exec` / `agy -p`, not kept in their history). The
-clock then runs while nobody works, so when you sit down the window resets sooner; Settings → General turns this off.
+clock then runs while nobody works, so when you sit down the window resets sooner; Settings → Automation turns this off.
 
 </td>
 <td valign="top">
@@ -234,7 +234,7 @@ fallback target: the app starts nothing in it.
   renewals above go through Claude Code and `agy`). Every five minutes the app reads the status pages of Claude, OpenAI, Cursor and GitHub (public
   JSON, no sign-in sent); Settings → General turns this off. Codex is read locally; starting an idle Claude, Codex or
 Antigravity account's 5-hour window sends one short request through `claude -p`, `codex exec` or `agy -p` (Settings →
-General turns this off). Once a day the app asks GitHub for its latest release (Settings → General
+Automation turns this off). Once a day the app asks GitHub for its latest release (Settings → General
   turns this off). An installed Windows copy then downloads a new version itself, only from this repository's
   releases, checks it against the release's SHA-512 checksums (and, for a signed release, its publisher), and installs
   it only when you click **Restart to update**.

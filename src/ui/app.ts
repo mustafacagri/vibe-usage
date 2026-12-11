@@ -2135,7 +2135,7 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
     renderAccounts();
   });
   header.append(element('span', 'account-item-spacer'));
-  if (provider.acceptsModel && !hidden) {
+  if (provider.acceptsModel) {
     const select = preferredModelSelect(provider);
     const label = element('label', 'model-label', t('modelLabel'));
     label.htmlFor = select.id;
@@ -2145,7 +2145,7 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   }
   header.append(move(-1), move(1), toggle);
   card.append(header);
-  if (hidden) return card;
+  // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
   rows.append(...owned.map(account => accountRow(provider, account)));
   card.append(rows);
@@ -2163,6 +2163,11 @@ function renderAccounts(): void {
   const { settings } = current();
   const order = displayOrder(settings);
   const open = ui.accountSettings.querySelector<HTMLDetailsElement>('details.hidden-tools')?.open ?? false;
+  // An account's menu stays open through the change made in it, with the focus where it was.
+  const openMenu = ui.accountSettings.querySelector<HTMLDetailsElement>('details.account-menu[open]');
+  const menuAccount = openMenu?.closest<HTMLElement>('.account-item')?.dataset.account;
+  const focused =
+    openMenu && document.activeElement && openMenu.contains(document.activeElement) ? document.activeElement.tagName : undefined;
   const shown = order.filter(id => !settings.hiddenProviders.includes(id)).map(id => toolCard(providerById(id), order));
   const hiddenIds = order.filter(id => settings.hiddenProviders.includes(id));
   ui.accountSettings.replaceChildren(...shown);
@@ -2174,6 +2179,14 @@ function renderAccounts(): void {
       ...hiddenIds.map(id => toolCard(providerById(id), order))
     );
     ui.accountSettings.append(fold);
+  }
+  if (menuAccount) {
+    const item = [...ui.accountSettings.querySelectorAll<HTMLElement>('.account-item')].find(row => row.dataset.account === menuAccount);
+    const menu = item?.querySelector<HTMLDetailsElement>('details.account-menu');
+    if (menu) {
+      menu.open = true;
+      if (focused) menu.querySelector<HTMLElement>(`.account-menu-panel ${focused.toLowerCase()}`)?.focus();
+    }
   }
   const { dismissedAccountIds } = settings;
   ui.restoreAccounts.replaceChildren();
@@ -2257,10 +2270,20 @@ for (const [index, tab] of ui.settingsTabs.entries()) {
   });
   // Arrow keys move along the tabs, as in any tab list.
   tab.addEventListener('keydown', event => {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (!step) return;
+    const count = ui.settingsTabs.length;
+    const target =
+      event.key === 'ArrowRight'
+        ? (index + 1) % count
+        : event.key === 'ArrowLeft'
+          ? (index - 1 + count) % count
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? count - 1
+              : -1;
+    if (target < 0) return;
     event.preventDefault();
-    const next = ui.settingsTabs[(index + step + ui.settingsTabs.length) % ui.settingsTabs.length];
+    const next = ui.settingsTabs[target];
     if (next) showSettingsTab(next.id.slice('tab-'.length), true);
   });
 }
@@ -2288,7 +2311,10 @@ onChange(ui.notifications, () => saveSettings({ notifications: ui.notifications.
 onChange(ui.compareAccounts, () => saveSettings({ compareAccounts: ui.compareAccounts.checked }));
 onChange(ui.checkUpdates, () => saveSettings({ checkUpdates: ui.checkUpdates.checked }));
 onChange(ui.checkServiceStatus, () => saveSettings({ checkServiceStatus: ui.checkServiceStatus.checked }));
-onChange(ui.startIdleWindows, () => saveSettings({ startIdleWindows: ui.startIdleWindows.checked }));
+onChange(ui.startIdleWindows, () => {
+  ui.startHiddenGroups.disabled = !ui.startIdleWindows.checked;
+  return saveSettings({ startIdleWindows: ui.startIdleWindows.checked });
+});
 onChange(ui.startHiddenGroups, () => saveSettings({ startHiddenGroups: ui.startHiddenGroups.checked }));
 onChange(ui.lowQuota, () => saveSettings({ lowQuotaPercent: Number(ui.lowQuota.value) }));
 // Quiet hours are saved once both times are valid and different; the inputs keep the choice.

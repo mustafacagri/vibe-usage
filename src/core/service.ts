@@ -622,8 +622,9 @@ export async function createService({
     const injected = startWindowFor?.[adapter.id];
     const startWindow = adapter.startWindow?.bind(adapter) ?? (injected ? (account: Account) => injected(account) : undefined);
     if (!startWindow || startingWindows.has(adapter.id)) return;
-    // A start passed in knows no model groups: it starts the window outside any.
-    const startsGroups = 'startWindow' in adapter;
+    // Only a tool that starts a chosen model group starts groups: another one's request lands in the
+    // group of the model it picked (Codex's Spark, say), so it starts the window outside any.
+    const startsGroups = adapter.startsGroupWindows === true;
     const readable = provider.accounts.filter(account => account.status === 'ok' && !account.awaitingRead);
     const idle = readable.flatMap(account =>
       [...groups(account)]

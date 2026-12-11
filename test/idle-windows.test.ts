@@ -176,7 +176,9 @@ test('the lightest model is the fast tier’s, else the balanced one’s, at its
 });
 
 // Two accounts of a tool with model groups: `work` works in some, `spare` is idle in all.
-async function groupStarts(t: TestContext, stored: object, injected = false): Promise<string[]> {
+// `starter`: the tool's own start that knows groups, its own start that does not, or one passed in.
+async function groupStarts(t: TestContext, stored: object, starter: 'groups' | 'plain' | 'injected' = 'groups'): Promise<string[]> {
+  const injected = starter === 'injected';
   const settingsPath = path.join(await tempDir(t, 'vibe-idle-groups-'), 'settings.json');
   await fs.writeFile(
     settingsPath,
@@ -211,7 +213,8 @@ async function groupStarts(t: TestContext, stored: object, injected = false): Pr
             ? [...group('Main models', 40), ...group('Hidden models', 40), ...group('Quiet models', 0), ...weeklyOnly(30)]
             : [...group('Main models', 0), ...group('Hidden models', 0), ...group('Quiet models', 0), ...weeklyOnly(0)]
       }),
-    ...(injected ? {} : { startWindow: (a, _context, scope) => start(a, scope) })
+    ...(injected ? {} : { startWindow: (a, _context, scope) => start(a, scope) }),
+    ...(starter === 'groups' ? { startsGroupWindows: true as const } : {})
   };
   const service = await createService({
     settingsPath,
@@ -231,5 +234,6 @@ test('groups are started on their own: short windows only, hidden ones when aske
   const shown = ['claude:spare Main models', 'claude:spare Quiet models', 'claude:work Quiet models'];
   assert.deepEqual(await groupStarts(t, {}), shown, 'not a hidden group, nor a weekly-only one');
   assert.deepEqual(await groupStarts(t, { startHiddenGroups: true }), ['claude:spare Hidden models', ...shown].sort());
-  assert.deepEqual(await groupStarts(t, {}, true), [], 'a start passed in knows no groups: only a window outside any');
+  assert.deepEqual(await groupStarts(t, {}, 'plain'), [], 'a start that picks no group: only a window outside any');
+  assert.deepEqual(await groupStarts(t, {}, 'injected'), [], 'a start passed in knows no groups: only a window outside any');
 });
