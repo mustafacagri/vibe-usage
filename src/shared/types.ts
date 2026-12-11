@@ -245,6 +245,11 @@ export interface MeasuredAccount extends Account {
   // From the latest reading; kept with the last reading (measurements.json), never in the
   // settings file. Only its part before the @ is shown, and only when the account has no name.
   signedInAs?: string;
+  // Memory only: the reading shown is the one kept from before the app started, not read yet.
+  awaitingRead?: true;
+  // Memory only: whether the tool's app was asked which account it runs with since this account
+  // was listed. Until then nobody knows whether this is the one, so it offers no switch to it.
+  activeLoginKnown?: true;
   // Memory only: set only when the local service verifiably runs with this account.
   activeLogin?: true;
   accountKey?: string;

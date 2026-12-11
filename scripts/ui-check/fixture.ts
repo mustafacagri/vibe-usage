@@ -221,6 +221,7 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
       provider('antigravity', 'ok', [
         measured('antigravity:a', {
           status: 'ok',
+          activeLoginKnown: true,
           fetchedAt,
           windows: [
             {

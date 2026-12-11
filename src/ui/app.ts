@@ -703,6 +703,7 @@ const canSwitchAntigravity = (provider: Provider, account: MeasuredAccount): boo
   provider.id === 'antigravity' &&
   (vibe.platform === 'win32' || vibe.platform === 'darwin' || vibe.platform === 'linux') &&
   Boolean(account.configDir) &&
+  account.activeLoginKnown === true &&
   !account.activeLogin &&
   !needsSignIn(account) &&
   account.status !== 'pending';
@@ -1498,15 +1499,19 @@ function providerCard(state: ProviderState): HTMLElement {
   if (charted.length) panels.push(historySection(provider.id, charted));
   if (isProfileProvider(provider.id) && inView.length) panels.push(tokensSection(provider.id, inView));
 
-  const footerState = shown ?? state;
+  // Compared, the card speaks for its accounts: while all of them only hold the readings kept
+  // from before the start, they are being read; and it shows their latest reading.
+  const awaiting = accounts.length > 0 && accounts.every(a => a.awaitingRead === true || a.status === 'pending');
+  const footerState = shown ?? { status: state.status, ...(awaiting ? { awaitingRead: true as const } : {}) };
   const status = footerState.status;
-  const stale = status === 'stale' && !(shown && isSignedOut(shown));
+  const stale = status === 'stale' && !footerState.awaitingRead && !(shown && isSignedOut(shown));
+  const latest = accounts.map(a => a.fetchedAt).reduce<string | undefined>((a, b) => (b && (!a || b > a) ? b : a), undefined);
   const footer = element('div', 'provider-status');
   const statusKey = statusTextKey(footerState);
   const freshness = element(
     'span',
     stale ? 'freshness stale' : 'freshness',
-    [formatFreshness(shown ? shown.fetchedAt : state.fetchedAt, status, format()), statusKey ? t(statusKey) : '']
+    [formatFreshness(shown ? shown.fetchedAt : (state.fetchedAt ?? latest), status, format()), statusKey ? t(statusKey) : '']
       .filter(Boolean)
       .join(' · ')
   );

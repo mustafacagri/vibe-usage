@@ -143,10 +143,12 @@ test('after a restart the last good reading shows as stale until a fresh one, an
   assert.equal(before.status, 'stale');
   assert.equal(first(before.windows).remainingPercent, 56);
   assert.equal(before.signedInAs, 'me@example.com', 'it keeps its name until it is read again');
+  assert.equal(before.awaitingRead, true, 'it is being read: nothing failed yet');
   await restarted.refresh();
   const after = first(first(restarted.snapshot().providers).accounts);
   assert.equal(after.status, 'stale', 'still the last known reading');
   assert.equal(after.messageCode, 'rate_limited');
+  assert.equal(after.awaitingRead, undefined, 'once read, a failure is a failure');
   assert.equal(first(after.windows).remainingPercent, 56);
   assert.equal(isAccountEligible(after, { now }), false, 'a remembered number is no quota to act on');
 
@@ -174,4 +176,52 @@ test('a legacy cached reading without source identity is not restored into an ac
   const service = await createService({ settingsPath, measurementsPath, providers: [provider], clock: () => NOW });
   assert.deepEqual(first(first(service.snapshot().providers).accounts).windows, []);
   assert.equal(first(first(service.snapshot().providers).accounts).status, 'pending');
+});
+
+test('after a restart the account the app runs with is known before the slow quota read ends', async t => {
+  const dir = await tempDir(t, 'vibe-measurements-active-');
+  const settingsPath = path.join(dir, 'settings.json');
+  const measurementsPath = path.join(dir, 'measurements.json');
+  const configDir = path.resolve(dir, 'profile-a');
+  await fs.writeFile(
+    settingsPath,
+    JSON.stringify({
+      pinned: false,
+      intervalSeconds: 120,
+      accounts: [{ ...account({ id: 'antigravity:a', providerId: 'antigravity', configDir, primary: true }), configDirExplicit: true }]
+    })
+  );
+  let release: () => void = () => undefined;
+  let slow = false;
+  const agy: ProviderAdapter = {
+    id: 'antigravity',
+    discover: () => Promise.resolve([]),
+    fetch: () =>
+      (slow ? new Promise<void>(resolve => (release = resolve)) : Promise.resolve()).then(() => ({
+        signedInAs: 'me@example.com',
+        windows: [{ id: 'w', remainingPercent: 40 }]
+      })),
+    activeSignIns: () => Promise.resolve(new Set(['me@example.com']))
+  };
+  await (await createService({ settingsPath, measurementsPath, providers: [agy], clock: () => NOW })).refresh();
+
+  slow = true;
+  let told: () => void = () => undefined;
+  const changed = new Promise<void>(resolve => (told = resolve));
+  const restarted = await createService({
+    settingsPath,
+    measurementsPath,
+    providers: [agy],
+    clock: () => NOW,
+    onChange: () => {
+      told();
+    }
+  });
+  const reading = restarted.refresh();
+  await changed;
+  const early = first(first(restarted.snapshot().providers).accounts);
+  assert.deepEqual([early.awaitingRead, early.activeLogin, early.activeLoginKnown], [true, true, true], 'known while still being read');
+  release();
+  await reading;
+  assert.equal(first(first(restarted.snapshot().providers).accounts).awaitingRead, undefined);
 });
