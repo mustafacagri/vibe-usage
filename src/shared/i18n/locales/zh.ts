@@ -101,7 +101,7 @@ export const zh: Messages = {
   suggestionReopenBody: '在 {target} 上重新打开 {project}',
   checkUpdatesLabel: '在 GitHub 上检查新版本',
   checkServiceStatusLabel: '查看工具的状态页以发现故障',
-  startIdleWindowsLabel: '在使用另一个 Codex 账户时，启动空闲账户的 5 小时窗口',
+  startIdleWindowsLabel: '在使用另一个账户时，启动空闲账户的 5 小时窗口（Codex、Antigravity）',
   appVersionLabel: '版本 {version}',
   serviceIssue: '服务商报告了问题：服务{state}。',
   serviceDegraded: '性能下降',

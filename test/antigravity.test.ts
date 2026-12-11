@@ -10,6 +10,7 @@ import {
   createAntigravityProfileFolder,
   createAntigravityProvider,
   isSignedInAntigravityProfile,
+  parseAgyGroupFamilies,
   parseAgyModels,
   parseAntigravityTokenDocument,
   type AntigravityProviderOptions,
@@ -346,4 +347,67 @@ test('a changed plan lists the models again at once; output of another shape giv
   assert.deepEqual(parseAgyModels('model-a\tA\nModel B (new)\tB\n'), []);
   assert.deepEqual(parseAgyModels('{"models":["model-a"]}'), []);
   assert.deepEqual(parseAgyModels(''), []);
+});
+
+const CONVERSATION = '65fe8af4-d9b6-4386-bb71-cbf64afef804';
+const describedUsage = (): string => {
+  const usage = JSON.parse(agyUsage(0.5)) as { command: { data: { groups: { description?: string }[] } } };
+  const [gemini, other] = usage.command.data.groups;
+  if (gemini) gemini.description = 'Models within this group: Gemini 4 Neon, Gemini 4 Hydrogen, Orchestrator (Neon)';
+  if (other) other.description = 'Models within this group: Claude Opus 5.5, Claude Sonnet 5.5';
+  return JSON.stringify(usage);
+};
+
+test('a group lists its model families from its description', () => {
+  assert.deepEqual(
+    [...parseAgyGroupFamilies(describedUsage())],
+    [
+      ['Gemini Models', ['gemini-4-neon', 'gemini-4-hydrogen', 'orchestrator-neon']],
+      ['Claude and GPT models', ['claude-opus-5-5', 'claude-sonnet-5-5']]
+    ]
+  );
+  assert.deepEqual([...parseAgyGroupFamilies(agyUsage(0.5))], [], 'no description, no families');
+  assert.deepEqual([...parseAgyGroupFamilies('not json')], []);
+});
+
+test('an idle group window is started with its lightest model, from an empty folder, and its conversation is deleted', async t => {
+  const home = await tempDir(t, 'vibe-agy-start-');
+  const dir = await signedInProfile(home, 'work@example.com');
+  const brain = path.join(dir, 'antigravity-cli', 'brain', CONVERSATION);
+  const prompts: { args: readonly string[]; cwd: string | undefined }[] = [];
+  const cleaned: string[] = [];
+  const { adapter } = provider(home, () => Promise.resolve(describedUsage()), {
+    runAgy: async (_binary: string, args: readonly string[], options?: RunOptions) => {
+      if (args.includes('models'))
+        return 'Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\ngemini-pro-orchestrator-neon\tOrchestrator (Neon)\nclaude-sonnet-5-5-low\tClaude Sonnet 5.5 (Low)\n';
+      if (args.includes('-p')) {
+        prompts.push({ args, cwd: options?.cwd });
+        assert.deepEqual(await fs.readdir(options?.cwd ?? ''), [], 'an empty folder');
+        await fs.mkdir(brain, { recursive: true });
+        return JSON.stringify({ status: 'SUCCESS', conversation_id: CONVERSATION, response: 'OK' });
+      }
+      if (args.includes('conversations')) {
+        cleaned.push(args.slice(args.indexOf('conversations')).join(' '));
+        return '';
+      }
+      return describedUsage();
+    }
+  });
+  const discovery = await adapter.discover();
+  const [profile] = Array.isArray(discovery) ? discovery : discovery.accounts;
+  const startWindow = adapter.startWindow?.bind(adapter);
+  assert.ok(profile && startWindow);
+  const context = { deadline: Date.now() + 60_000, signal: AbortSignal.timeout(60_000) };
+  await assert.rejects(startWindow(profile, context, 'Gemini Models'), 'no reading yet: its models are unknown');
+  await adapter.fetch(profile, context);
+  await startWindow(profile, context, 'Gemini Models');
+  const [prompt] = prompts;
+  assert.ok(prompt);
+  assert.equal(prompt.args[prompt.args.indexOf('--model') + 1], 'gemini-4-hydrogen-low', 'the lightest model of the group');
+  assert.equal(prompt.args[prompt.args.indexOf('--mode') + 1], 'plan');
+  assert.ok(prompt.args.includes(`--gemini_dir=${dir}`));
+  await assert.rejects(fs.stat(prompt.cwd ?? ''), 'its folder is removed');
+  assert.deepEqual(cleaned, [`conversations clean --yes ${CONVERSATION}`]);
+  await assert.rejects(fs.stat(brain), 'the brain folder agy leaves is removed');
+  await assert.rejects(startWindow(profile, context, 'Unknown group'), 'a group without known models is not started');
 });

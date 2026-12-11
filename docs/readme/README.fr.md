@@ -153,7 +153,7 @@ Les identifiants existants sont lus en mémoire ; leurs documents peuvent conten
 
 Les réglages, noms de comptes, chemins, historique des quotas et dernières mesures restent sur le disque local. Continuer sur un autre compte copie la conversation complète. `VIBE_HANDOVER.md` contient du contexte expurgé ; tous les formats de secrets ne peuvent pas être reconnus. Vérifiez l’aperçu avant le transfert. Un fichier déjà suivi par Git ou un échec d’exclusion bloque le transfert. Cursor conserve ses propres demandes de confiance.
 
-Les quotas utilisent les points d’accès des fournisseurs, les versions sont vérifiées sur GitHub. Pendant qu’un compte Codex travaille, l’app démarre la fenêtre de 5 heures des comptes inactifs par une requête d’une ligne via `codex exec` (Réglages → Général permet de le désactiver). Le téléchargement et l’installation sont deux actions distinctes de l’utilisateur. Consultez [Confidentialité et données locales](../PRIVACY.md).
+Les quotas utilisent les points d’accès des fournisseurs, les versions sont vérifiées sur GitHub. Pendant qu’un compte Codex ou Antigravity travaille, l’app démarre la fenêtre de 5 heures des comptes inactifs par une requête d’une ligne via `codex exec` ou `agy -p` (Réglages → Général permet de le désactiver). Le téléchargement et l’installation sont deux actions distinctes de l’utilisateur. Consultez [Confidentialité et données locales](../PRIVACY.md).
 
 ## Installation
 

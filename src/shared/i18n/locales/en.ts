@@ -104,7 +104,7 @@ export const en = {
   suggestionReopenBody: 'Reopen {project} on {target}',
   checkUpdatesLabel: 'Check GitHub for new versions',
   checkServiceStatusLabel: "Check the tools' status pages for outages",
-  startIdleWindowsLabel: "Start idle Codex accounts' 5-hour window while another one is in use",
+  startIdleWindowsLabel: "Start idle accounts' 5-hour window while another one is in use (Codex, Antigravity)",
   appVersionLabel: 'Version {version}',
   serviceIssue: 'The provider reports a problem: its service is {state}.',
   serviceDegraded: 'running degraded',

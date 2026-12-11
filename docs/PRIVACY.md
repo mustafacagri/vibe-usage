@@ -42,10 +42,17 @@ release-page route.
 Every five minutes the app also reads the public status pages of Claude, OpenAI, Cursor and GitHub (JSON, no sign-in
 or account data sent) to tell when a tool's service has a problem. Settings → General turns this off.
 
-While one Codex account works, the app starts the 5-hour window of the idle ones: it runs `codex exec` once for each,
-signed in as that account, with the one-line prompt "Reply with the single word OK." (ephemeral, so no session is kept,
-without the user's Codex config, read-only, from an empty temporary folder that is removed afterwards). The request goes
-to OpenAI like any Codex request and uses a very small part of that account's quota. Settings → General turns this off.
+While one Codex or Antigravity account works, the app starts the 5-hour window of the idle ones (Antigravity: of the
+same model group, never of a group hidden in Settings). It sends one request for each, signed in as that account, with
+the one-line prompt "Reply with the single word OK." and the lightest model the account lists, from an empty temporary
+folder that is removed afterwards:
+
+- Codex: `codex exec`, ephemeral (no session is kept), without the user's Codex config and rules, read-only.
+- Antigravity: `agy -p` in plan mode; agy saves every conversation, so the app deletes this one right after
+  (`agy conversations clean`, then its folder under `brain/`).
+
+The request goes to OpenAI or Google like any request of that tool and uses a very small part of that account's quota.
+Settings → General turns this off.
 
 ## What is written locally
 

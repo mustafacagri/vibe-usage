@@ -154,7 +154,7 @@ Vorhandene Anmeldedaten werden im Speicher gelesen; die Dokumente können Zugrif
 
 Einstellungen, Kontobezeichnungen, Pfade, Kontingentverlauf und letzte Messungen bleiben lokal auf der Festplatte. Beim Kontowechsel wird das vollständige Gespräch kopiert. `VIBE_HANDOVER.md` enthält bereinigten Gesprächskontext; unbekannte Geheimnisformate können unerkannt bleiben. Prüfe die Vorschau vor der Übergabe. Bereits von Git verfolgte Dateien oder ein fehlgeschlagener Git-Ausschluss stoppen die Übergabe. Cursor behält seine Vertrauensabfragen.
 
-Kontingentabfragen nutzen die Anbieter-Endpunkte, Versionsprüfungen GitHub. Solange ein Codex-Konto arbeitet, startet die App das 5-Stunden-Fenster ungenutzter Konten mit einer einzeiligen Anfrage über `codex exec` (Einstellungen → Allgemein schaltet das ab). Download und Installation eines Updates sind getrennte Benutzeraktionen. Einzelheiten stehen unter [Datenschutz und lokale Daten](../PRIVACY.md).
+Kontingentabfragen nutzen die Anbieter-Endpunkte, Versionsprüfungen GitHub. Solange ein Codex- oder Antigravity-Konto arbeitet, startet die App das 5-Stunden-Fenster ungenutzter Konten mit einer einzeiligen Anfrage über `codex exec` bzw. `agy -p` (Einstellungen → Allgemein schaltet das ab). Download und Installation eines Updates sind getrennte Benutzeraktionen. Einzelheiten stehen unter [Datenschutz und lokale Daten](../PRIVACY.md).
 
 ## Installation
 

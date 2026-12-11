@@ -103,7 +103,7 @@ export const de: Messages = {
   suggestionReopenBody: '{project} bei {target} wieder öffnen',
   checkUpdatesLabel: 'Auf GitHub nach neuen Versionen suchen',
   checkServiceStatusLabel: 'Statusseiten der Tools auf Störungen prüfen',
-  startIdleWindowsLabel: '5-Stunden-Fenster ungenutzter Codex-Konten starten, während ein anderes genutzt wird',
+  startIdleWindowsLabel: '5-Stunden-Fenster ungenutzter Konten starten, während ein anderes genutzt wird (Codex, Antigravity)',
   appVersionLabel: 'Version {version}',
   serviceIssue: 'Der Anbieter meldet ein Problem: Der Dienst ist {state}.',
   serviceDegraded: 'eingeschränkt',

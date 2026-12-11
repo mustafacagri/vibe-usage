@@ -105,7 +105,7 @@ export const ru: Messages = {
   suggestionReopenBody: 'Открыть {project} снова в {target}',
   checkUpdatesLabel: 'Проверять новые версии на GitHub',
   checkServiceStatusLabel: 'Проверять страницы статуса инструментов на сбои',
-  startIdleWindowsLabel: 'Запускать 5-часовое окно простаивающих аккаунтов Codex, пока используется другой',
+  startIdleWindowsLabel: 'Запускать 5-часовое окно простаивающих аккаунтов, пока используется другой (Codex, Antigravity)',
   appVersionLabel: 'Версия {version}',
   serviceIssue: 'Провайдер сообщает о проблеме: статус сервиса — {state}.',
   serviceDegraded: 'снижение производительности',

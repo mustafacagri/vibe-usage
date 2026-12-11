@@ -153,7 +153,23 @@ test('an idle window is started with one ephemeral, read-only request from an em
     })
   );
   await startCodexWindow(configDir, context, options);
+  assert.ok(!calls[0]?.args.includes('--model'), 'no model list: the account’s default model');
+  await fs.writeFile(
+    path.join(configDir, 'models_cache.json'),
+    JSON.stringify({
+      models: [
+        { slug: 'gpt-6.2-sol', visibility: 'list', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
+        { slug: 'gpt-6-luna', visibility: 'list', supported_reasoning_levels: [{ effort: 'medium' }, { effort: 'minimal' }] },
+        { slug: 'gpt-hidden-nano', visibility: 'hide' }
+      ]
+    })
+  );
+  calls.length = 0;
+  await startCodexWindow(configDir, context, options);
   const [call] = calls;
+  assert.ok(call);
+  assert.equal(call.args[call.args.indexOf('--model') + 1], 'gpt-6-luna', 'the lightest listed model');
+  assert.ok(call.args.includes('model_reasoning_effort="minimal"'), 'at its lowest effort');
   assert.ok(call);
   for (const flag of ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check'])
     assert.ok(call.args.includes(flag), flag);

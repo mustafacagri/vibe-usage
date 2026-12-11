@@ -103,7 +103,7 @@ export const it: Messages = {
   suggestionReopenBody: 'Riapri {project} su {target}',
   checkUpdatesLabel: 'Cerca nuove versioni su GitHub',
   checkServiceStatusLabel: 'Controlla le pagine di stato degli strumenti',
-  startIdleWindowsLabel: 'Avvia la finestra di 5 ore degli account Codex inattivi mentre un altro è in uso',
+  startIdleWindowsLabel: 'Avvia la finestra di 5 ore degli account inattivi mentre un altro è in uso (Codex, Antigravity)',
   appVersionLabel: 'Versione {version}',
   serviceIssue: 'Il provider segnala un problema: il servizio è {state}.',
   serviceDegraded: 'degradato',

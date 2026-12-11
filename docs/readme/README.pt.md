@@ -153,7 +153,7 @@ As credenciais existentes são lidas na memória; os documentos podem conter tok
 
 Configurações, nomes de contas, caminhos, histórico de cotas e últimas medições ficam no disco local. Continuar em outra conta copia a conversa inteira. `VIBE_HANDOVER.md` contém contexto com informações sensíveis ocultadas, mas não é possível garantir a detecção de todos os formatos de segredos. Confira a prévia antes da transferência. Um arquivo já rastreado pelo Git ou uma falha de exclusão do Git impede a transferência. O Cursor mantém suas próprias perguntas de confiança.
 
-As cotas usam os endpoints dos provedores e a verificação de versões usa o GitHub. Enquanto uma conta Codex trabalha, o app inicia a janela de 5 horas das ociosas com um pedido de uma linha via `codex exec` (desative em Configurações → Geral). Baixar e instalar uma atualização são ações separadas do usuário. Veja [Privacidade e dados locais](../PRIVACY.md).
+As cotas usam os endpoints dos provedores e a verificação de versões usa o GitHub. Enquanto uma conta Codex ou Antigravity trabalha, o app inicia a janela de 5 horas das ociosas com um pedido de uma linha via `codex exec` ou `agy -p` (desative em Configurações → Geral). Baixar e instalar uma atualização são ações separadas do usuário. Veja [Privacidade e dados locais](../PRIVACY.md).
 
 ## Instalação
 

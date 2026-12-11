@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { isUnstarted } from '../src/core/model.ts';
+import { lightestModel } from '../src/providers/common.ts';
 import { createService, type Service } from '../src/core/service.ts';
 import type { FetchResult, ProviderAdapter } from '../src/providers/types.ts';
 import type { Account, MeasuredAccount } from '../src/shared/types.ts';
@@ -142,4 +143,62 @@ test('a failed start is not tried again within the hour', async t => {
   await settle();
   assert.deepEqual(starts, ['codex:spare']);
   assert.equal(session(spare(service))?.startsOnUse, true, 'still not started');
+});
+
+test('the lightest model is picked by the words the tools name their light families with, then the lowest effort', () => {
+  assert.equal(lightestModel(['gpt-6.2-sol', 'gpt-6-luna', 'gpt-5.6-luna']), 'gpt-6-luna', 'the tool’s order breaks a tie');
+  assert.equal(
+    lightestModel(['gemini-4-neon-low', 'gemini-pro-orchestrator-neon', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-low']),
+    'gemini-4-hydrogen-low'
+  );
+  assert.equal(lightestModel(['claude-opus-5-5-low', 'claude-sonnet-5-5-medium', 'claude-sonnet-5-5-low']), 'claude-sonnet-5-5-low');
+  assert.equal(lightestModel(['gemini-4-carbon-high', 'gemini-4-carbon-low']), 'gemini-4-carbon-low', '"gemini" is not "mini"');
+  assert.equal(lightestModel(['new-model-x', 'new-model-y']), 'new-model-x', 'unknown names: the tool’s first');
+  assert.equal(lightestModel([]), undefined);
+});
+
+test('groups are started on their own: only where another account works in that group, never a hidden one', async t => {
+  const settingsPath = path.join(await tempDir(t, 'vibe-idle-groups-'), 'settings.json');
+  await fs.writeFile(
+    settingsPath,
+    JSON.stringify({ pinned: false, intervalSeconds: 120, accounts: [], hiddenLimitGroups: ['antigravity:Hidden models'] })
+  );
+  const group = (scope: string, used: number): FetchResult['windows'] => [
+    { id: `${scope}-5h`, scope, remainingPercent: 100 - used, resetsAt: used ? at(2 * HOUR) : null, durationMinutes: 300 },
+    { id: `${scope}-week`, scope, remainingPercent: 70, resetsAt: at(90 * HOUR), durationMinutes: 10080 }
+  ];
+  const starts: string[] = [];
+  let notify: () => void = () => undefined;
+  const told = new Promise<void>(resolve => (notify = resolve));
+  const service = await createService({
+    settingsPath,
+    clock: () => NOW,
+    onChange: () => {
+      notify();
+    },
+    providers: [
+      {
+        id: 'antigravity',
+        discover: () =>
+          Promise.resolve([
+            account({ id: 'antigravity:work', providerId: 'antigravity', label: 'work', primary: true }),
+            account({ id: 'antigravity:spare', providerId: 'antigravity', label: 'spare', primary: false })
+          ]),
+        fetch: a =>
+          Promise.resolve({
+            windows:
+              a.id === 'antigravity:work'
+                ? [...group('Gemini Models', 40), ...group('Hidden models', 40), ...group('Quiet models', 0)]
+                : [...group('Gemini Models', 0), ...group('Hidden models', 0), ...group('Quiet models', 0)]
+          }),
+        startWindow: (a, _context, scope) => {
+          starts.push(`${a.id} ${scope ?? ''}`);
+          return Promise.resolve();
+        }
+      }
+    ]
+  });
+  await service.refresh();
+  await told;
+  assert.deepEqual(starts, ['antigravity:spare Gemini Models']);
 });

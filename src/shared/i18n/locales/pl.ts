@@ -105,7 +105,7 @@ export const pl: Messages = {
   suggestionReopenBody: 'Otwórz ponownie {project} na {target}',
   checkUpdatesLabel: 'Sprawdzaj nowe wersje na GitHubie',
   checkServiceStatusLabel: 'Sprawdzaj strony statusu narzędzi pod kątem awarii',
-  startIdleWindowsLabel: 'Uruchamiaj 5-godzinne okno nieużywanych kont Codex, gdy inne jest w użyciu',
+  startIdleWindowsLabel: 'Uruchamiaj 5-godzinne okno nieużywanych kont, gdy inne jest w użyciu (Codex, Antigravity)',
   appVersionLabel: 'Wersja {version}',
   serviceIssue: 'Dostawca zgłasza problem: usługa — {state}.',
   serviceDegraded: 'obniżona wydajność',

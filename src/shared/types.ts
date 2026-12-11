@@ -222,7 +222,7 @@ export interface Settings {
   // Ask the tools' status pages whether their service has a problem.
   checkServiceStatus: boolean;
   // While one account of a tool is in use, start the 5-hour window of its idle accounts with a
-  // one-line request, so the window resets sooner once work moves there (tools that can: Codex).
+  // one-line request, so the window resets sooner once work moves there (tools that can: Codex, Antigravity).
   startIdleWindows: boolean;
   projectPreferences: ProjectPreference[];
   // The headroom at or below which an account counts as running low.

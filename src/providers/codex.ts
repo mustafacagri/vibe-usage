@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { cleanEnvironment, type Environment } from '../core/environment.ts';
 import { ProviderError } from '../core/errors.ts';
-import { attemptSync, isObject } from '../core/files.ts';
+import { attemptSync, isObject, parseJson } from '../core/files.ts';
+import { MODEL_ID } from '../core/measurements.ts';
 import { isoFromUnixSeconds, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
 import type { QuotaWindow } from '../shared/types.ts';
 import { accountId, APP_NAME, APP_SLUG, DEFAULT_ACCOUNT_KEY, durationLabel, PROFILE_ENV } from '../shared/catalog.ts';
@@ -18,8 +19,11 @@ import {
   MAX_RESPONSE_BYTES,
   processStartError,
   readCredentialFile,
+  EFFORT_ORDER,
+  lightestModel,
   remainingTimeout,
   runProcess as defaultRunProcess,
+  START_WINDOW_PROMPT,
   type BinaryLocation,
   type RunProcess,
   type Clock,
@@ -340,14 +344,34 @@ export interface CodexProviderOptions extends BinaryLocation {
 
 // The one-line request that starts an idle account's window: `codex exec`, kept out of the
 // account's session history (--ephemeral), without the user's config and rules (no MCP servers or
-// hooks start), read-only, at the lowest reasoning effort, from an empty folder of its own. Its
-// answer is not read; the next reading shows the window running.
-const START_WINDOW_PROMPT = 'Reply with the single word OK.';
+// hooks start), read-only, from an empty folder of its own, with the lightest model the account
+// lists at its lowest reasoning effort. Its answer is not read; the next reading shows the window
+// running.
 const START_WINDOW_TIMEOUT_MS = 120_000;
+const DEFAULT_START_EFFORT = 'low';
+
+// The lightest model in the account's own model list (`models_cache.json`, the ones its picker
+// lists) and that model's lowest reasoning effort; none when the list cannot be read.
+export async function lightestCodexModel(configDir: string): Promise<{ model?: string; effort: string }> {
+  const raw = await fs.readFile(path.join(configDir, 'models_cache.json'), 'utf8').catch(() => '');
+  const listed = attemptSync(() => parseJson(raw));
+  const models = (isObject(listed) && Array.isArray(listed.models) ? listed.models : []).filter(
+    (m): m is Record<string, unknown> => isObject(m) && m.visibility === 'list' && typeof m.slug === 'string' && MODEL_ID.test(m.slug)
+  );
+  const model = lightestModel(models.map(m => String(m.slug)));
+  const levels: unknown = models.find(m => m.slug === model)?.supported_reasoning_levels;
+  const efforts = (Array.isArray(levels) ? levels : [])
+    .map((level: unknown): unknown => (isObject(level) ? level.effort : level))
+    .filter((effort): effort is string => typeof effort === 'string' && EFFORT_ORDER.includes(effort))
+    .sort((p, q) => EFFORT_ORDER.indexOf(p) - EFFORT_ORDER.indexOf(q));
+  return { ...(model ? { model } : {}), effort: efforts[0] ?? DEFAULT_START_EFFORT };
+}
+
 export async function startCodexWindow(configDir: string, context: RefreshContext, options: CodexProviderOptions = {}): Promise<void> {
   const signIn = await readLocalSignIn(configDir, options.clock, context);
   if (!signIn.key) throw new ProviderError('auth_missing');
   const command = await findCommand('codex', options);
+  const { model, effort } = await lightestCodexModel(configDir);
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), `${APP_SLUG}-start-`));
   try {
     await (options.runProcess ?? defaultRunProcess)(
@@ -363,8 +387,9 @@ export async function startCodexWindow(configDir: string, context: RefreshContex
         'read-only',
         '--cd',
         folder,
+        ...(model ? ['--model', model] : []),
         '--config',
-        'model_reasoning_effort="low"',
+        `model_reasoning_effort="${effort}"`,
         '--config',
         'approval_policy="never"',
         '--config',
