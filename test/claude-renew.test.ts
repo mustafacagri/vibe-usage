@@ -172,6 +172,13 @@ test('the service renews an expired sign-in beside the refresh, once in a while,
 
 test('an idle profile’s window is started with the renewal’s one-word request, from an empty folder that is removed', async t => {
   const dir = await tempDir(t, 'vibe-claude-start-');
+  // A stand-in for Claude Code, so the test does not depend on one being installed.
+  const binary = path.join(dir, 'claude');
+  await fs.writeFile(binary, '');
+  process.env.VIBE_CLAUDE_BINARY = binary;
+  t.after(() => {
+    delete process.env.VIBE_CLAUDE_BINARY;
+  });
   const profile = account({ id: 'claude:work', providerId: 'claude', configDir: dir, configDirExplicit: true });
   let seen: { args: readonly string[]; cwd: string; profileDir: string | undefined } | undefined;
   await startClaudeWindow(profile, {

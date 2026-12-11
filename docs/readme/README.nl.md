@@ -116,12 +116,12 @@ Een aanmelding die niet binnen tien minuten klaar is, haalt het account weer weg
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Algemeen:</b> openen bij aanmelden, meldingen bij je lage-quotumgrens, stille uren, accounts naast elkaar en de updatecontrole.</td>
 <td valign="top"><b>Als een limiet op is:</b> alleen voorstellen, doorgaan op de andere accounts van de tool, of daarna op de andere tools in reservevolgorde; ook per project.</td>
-<td valign="top"><b>Volgorde en modellen:</b> hoe tools worden getoond, welke het daarna overneemt, met welk model elk start en hoe vaak het quotum wordt gelezen.</td>
+<td valign="top"><b>Gegevens:</b> overdrachtsgeschiedenis, diagnose, instellingen exporteren en importeren, verwijderde accounts terugzetten en resetten.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -153,7 +153,7 @@ Bestaande aanmeldgegevens worden in het geheugen gelezen; de documenten kunnen t
 
 Instellingen, accountlabels, paden, quotumgeschiedenis en laatste metingen blijven op de lokale schijf. Doorgaan met een ander account kopieert het volledige gesprek. `VIBE_HANDOVER.md` bevat opgeschoonde gesprekscontext; niet elk geheim formaat kan worden herkend. Bekijk de voorvertoning vóór de overdracht. Een bestand dat Git al volgt of een mislukte Git-uitsluiting stopt de overdracht. Cursor behoudt zijn eigen vertrouwensvragen.
 
-Quotumverzoeken gaan naar de aanbieder en versiecontroles naar GitHub. De app start niet-gestarte 5-uursvensters van Claude-, Codex- en Antigravity-accounts met een verzoek van één regel via `claude -p`, `codex exec` of `agy -p` (uit te zetten in Instellingen → Algemeen). Downloaden en installeren zijn afzonderlijke gebruikersacties. Zie [Privacy en lokale gegevens](../PRIVACY.md).
+Quotumverzoeken gaan naar de aanbieder en versiecontroles naar GitHub. De app start niet-gestarte 5-uursvensters van Claude-, Codex- en Antigravity-accounts met een verzoek van één regel via `claude -p`, `codex exec` of `agy -p` (uit te zetten in Instellingen → Automatisering). Downloaden en installeren zijn afzonderlijke gebruikersacties. Zie [Privacy en lokale gegevens](../PRIVACY.md).
 
 ## Installatie
 

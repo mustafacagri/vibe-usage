@@ -116,12 +116,12 @@ Une connexion non terminée en dix minutes retire de nouveau le compte, et le co
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Général :</b> ouverture à la connexion, notifications à votre seuil de quota bas, heures calmes, comptes côte à côte et recherche de mises à jour.</td>
 <td valign="top"><b>Quand une limite est atteinte :</b> seulement le suggérer, continuer sur les autres comptes de l’outil, ou ensuite sur les autres outils par ordre de relais ; aussi par projet.</td>
-<td valign="top"><b>Ordre et modèles :</b> l’ordre d’affichage des outils, celui qui prend le relais, le modèle de départ de chacun et la fréquence de lecture du quota.</td>
+<td valign="top"><b>Données :</b> historique des transferts, diagnostic, export et import des réglages, comptes retirés à rétablir et réinitialisation.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -153,7 +153,7 @@ Les identifiants existants sont lus en mémoire ; leurs documents peuvent conten
 
 Les réglages, noms de comptes, chemins, historique des quotas et dernières mesures restent sur le disque local. Continuer sur un autre compte copie la conversation complète. `VIBE_HANDOVER.md` contient du contexte expurgé ; tous les formats de secrets ne peuvent pas être reconnus. Vérifiez l’aperçu avant le transfert. Un fichier déjà suivi par Git ou un échec d’exclusion bloque le transfert. Cursor conserve ses propres demandes de confiance.
 
-Les quotas utilisent les points d’accès des fournisseurs, les versions sont vérifiées sur GitHub. L’app démarre les fenêtres de 5 heures pas encore commencées des comptes Claude, Codex et Antigravity par une requête d’une ligne via `claude -p`, `codex exec` ou `agy -p` (Réglages → Général permet de le désactiver). Le téléchargement et l’installation sont deux actions distinctes de l’utilisateur. Consultez [Confidentialité et données locales](../PRIVACY.md).
+Les quotas utilisent les points d’accès des fournisseurs, les versions sont vérifiées sur GitHub. L’app démarre les fenêtres de 5 heures pas encore commencées des comptes Claude, Codex et Antigravity par une requête d’une ligne via `claude -p`, `codex exec` ou `agy -p` (Réglages → Automatisation permet de le désactiver). Le téléchargement et l’installation sont deux actions distinctes de l’utilisateur. Consultez [Confidentialité et données locales](../PRIVACY.md).
 
 ## Installation
 

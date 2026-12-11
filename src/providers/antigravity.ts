@@ -1077,6 +1077,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     fetchAll,
     activeSignIns: hubSignIns,
     startWindow: startProfileWindow,
+    startsGroupWindows: true,
     async fetch(account: Account, context?: RefreshContext) {
       const reading = (await fetchAll([account], context)).get(account.id);
       if (!reading) throw new ProviderError('invalid_response');

@@ -97,12 +97,12 @@ Claude、Codex、Antigravity はプロファイルフォルダーごとに 1 つ
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>一般:</b> ログイン時に起動、残量が少ないときの通知、通知しない時間帯、アカウントの横並び表示、更新の確認。</td>
 <td valign="top"><b>上限に達したとき:</b> 提案のみ、同じツールの別アカウントで続行、さらにフォールバック順で他のツールへ。プロジェクトごとにも設定できます。</td>
-<td valign="top"><b>順序とモデル:</b> ツールの表示順、次に引き継ぐツール、各ツールが起動時に使うモデル、クォータを読む間隔。</td>
+<td valign="top"><b>データ:</b> 引き継ぎ履歴、診断、設定のエクスポートとインポート、削除したアカウントの復元、リセット。</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -133,7 +133,7 @@ Claude、Codex、Antigravity はプロファイルフォルダーごとに 1 つ
 
 設定、アカウント名、パス、クォータ履歴と最新の測定値はローカルディスクに保存されます。別アカウントで続行すると会話全体がコピーされます。`VIBE_HANDOVER.md` は機密情報を伏せた会話の文脈を含みますが、すべての秘密情報の形式を検出できる保証はありません。引き継ぐ前にプレビューを確認してください。Git が追跡中のファイルや Git からの除外失敗は引き継ぎを停止します。Cursor 独自の信頼確認は維持されます。
 
-クォータは提供元のエンドポイント、バージョン確認は GitHub を利用します。アプリは Claude、Codex、Antigravity アカウントの未開始の 5 時間枠を `claude -p`、`codex exec` または `agy -p` による 1 行のリクエストで開始します（設定 → 一般でオフにできます）。更新のダウンロードとインストールは別々のユーザー操作です。詳しくは[プライバシーとローカルデータ](../PRIVACY.md)をご覧ください。
+クォータは提供元のエンドポイント、バージョン確認は GitHub を利用します。アプリは Claude、Codex、Antigravity アカウントの未開始の 5 時間枠を `claude -p`、`codex exec` または `agy -p` による 1 行のリクエストで開始します（設定 → 自動化でオフにできます）。更新のダウンロードとインストールは別々のユーザー操作です。詳しくは[プライバシーとローカルデータ](../PRIVACY.md)をご覧ください。
 
 ## インストール
 

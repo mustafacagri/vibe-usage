@@ -17,13 +17,13 @@ const WIDTH = 430;
 const HEIGHT = 860;
 // The compact view's rows hold an account's name, bar, reset and next limit side by side.
 const COMPACT_WIDTH = 500;
-// Settings, by the element its screenshot starts at: the general options, what happens when a
-// limit runs out, the orders and models, and the accounts (several of each tool, the primary marked).
+// Settings, a screenshot per tab: the general options, what runs on its own, the data tools, and
+// the accounts (several of each tool, the main one starred).
 const SETTINGS_PARTS = [
-  ['settings-general', '#language-select'],
-  ['settings-continue', '#auto-continue'],
-  ['settings-order', '#home-order'],
-  ['settings', '.connected-accounts-section']
+  ['settings-general', '#tab-general'],
+  ['settings-continue', '#tab-automation'],
+  ['settings-data', '#tab-data'],
+  ['settings', '#tab-accounts']
 ] as const;
 // Screenshot, the button that opens it and its dialog.
 const SETTINGS_DIALOGS = [
@@ -105,23 +105,14 @@ async function screenshots(win: BrowserWindow): Promise<void> {
     )
   );
   await run(win, "document.querySelector('#handover-dialog').close()");
-  // Settings, part by part, each scrolled to the top of the dialog.
+  // Settings, tab by tab.
   await press(win, '#settings-button');
-  for (const [name, selector] of SETTINGS_PARTS) {
-    await run(
-      win,
-      `(() => {
-        const dialog = document.querySelector('#settings-dialog');
-        const part = dialog.querySelector(${JSON.stringify(selector)});
-        const section = part.closest('.settings-card') ?? part;
-        const top = dialog.querySelector('.dialog-top').getBoundingClientRect().bottom;
-        dialog.scrollTop += section.getBoundingClientRect().top - top - 12;
-      })()`
-    );
+  for (const [name, tab] of SETTINGS_PARTS) {
+    await run(win, `document.querySelector(${JSON.stringify(tab)}).click()`);
     await screenshot(win, name);
   }
-  // Next time Settings opens at its top, as the walkthrough expects.
-  await run(win, "(() => { const dialog = document.querySelector('#settings-dialog'); dialog.scrollTop = 0; dialog.close(); })()");
+  // Next time Settings opens on its first tab, as the walkthrough expects.
+  await run(win, "(() => { document.querySelector('#tab-general').click(); document.querySelector('#settings-dialog').close(); })()");
   await quiet(win);
   // The handover history and the diagnostics, which Settings opens.
   for (const [name, button, dialog] of SETTINGS_DIALOGS) {

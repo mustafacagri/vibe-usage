@@ -76,8 +76,8 @@ test('plural keys use only the categories each language distinguishes', () => {
       assert.ok(categories.includes(key.slice(baseKey(key).length + 1)), `${language}.${key} is not a ${language} plural category`);
     }
   }
-  assert.equal(translate('ru', 'accountCount', { n: 5 }), '5 аккаунтов');
-  assert.equal(translate('ru', 'accountCount', { n: 3 }), '3 аккаунта');
+  assert.equal(translate('ru', 'servicesOnDevice', { n: 5 }), '5 инструментов · это устройство');
+  assert.equal(translate('ru', 'servicesOnDevice', { n: 3 }), '3 инструмента · это устройство');
   assert.equal(translate('en', 'labelNHours', { n: 1 }), '1 hour');
   assert.equal(translate('ja', 'labelNHours', { n: 1 }), '1時間');
 });

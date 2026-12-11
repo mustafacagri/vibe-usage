@@ -116,12 +116,12 @@ Um login não concluído em dez minutos remove a conta outra vez, e a próxima c
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Geral:</b> abrir ao iniciar sessão, avisos no seu limite de cota baixa, horas de silêncio, contas lado a lado e a verificação de atualizações.</td>
 <td valign="top"><b>Quando um limite acaba:</b> só sugerir, continuar nas outras contas da ferramenta ou depois nas outras ferramentas pela ordem de reserva; também por projeto.</td>
-<td valign="top"><b>Ordem e modelos:</b> como as ferramentas são listadas, qual assume em seguida, com que modelo cada uma começa e a frequência de leitura da cota.</td>
+<td valign="top"><b>Dados:</b> histórico de transferências, diagnóstico, exportar e importar as configurações, recuperar contas removidas e redefinir.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -153,7 +153,7 @@ As credenciais existentes são lidas na memória; os documentos podem conter tok
 
 Configurações, nomes de contas, caminhos, histórico de cotas e últimas medições ficam no disco local. Continuar em outra conta copia a conversa inteira. `VIBE_HANDOVER.md` contém contexto com informações sensíveis ocultadas, mas não é possível garantir a detecção de todos os formatos de segredos. Confira a prévia antes da transferência. Um arquivo já rastreado pelo Git ou uma falha de exclusão do Git impede a transferência. O Cursor mantém suas próprias perguntas de confiança.
 
-As cotas usam os endpoints dos provedores e a verificação de versões usa o GitHub. O app inicia as janelas de 5 horas não iniciadas das contas Claude, Codex e Antigravity com um pedido de uma linha via `claude -p`, `codex exec` ou `agy -p` (desative em Configurações → Geral). Baixar e instalar uma atualização são ações separadas do usuário. Veja [Privacidade e dados locais](../PRIVACY.md).
+As cotas usam os endpoints dos provedores e a verificação de versões usa o GitHub. O app inicia as janelas de 5 horas não iniciadas das contas Claude, Codex e Antigravity com um pedido de uma linha via `claude -p`, `codex exec` ou `agy -p` (desative em Configurações → Automação). Baixar e instalar uma atualização são ações separadas do usuário. Veja [Privacidade e dados locais](../PRIVACY.md).
 
 ## Instalação
 

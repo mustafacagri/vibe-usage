@@ -69,7 +69,9 @@ export interface ProviderAdapter {
   // The e-mails (normalized) the tool's own app is signed in with now, asked on every refresh,
   // also one that reads no account: it is local and cheap, and it changes when the user switches.
   activeSignIns?(): Promise<ReadonlySet<string>>;
-  // Starts the account's idle 5-hour window with a one-line request (of the model group `scope`
-  // names, where the tool has groups); it resolves once the request was answered.
+  // Starts the account's idle 5-hour window with a one-line request; it resolves once the request
+  // was answered. With `startsGroupWindows` it starts the model group `scope` names; without, it
+  // starts only the window outside any group (a request picks its own group, which may be another).
   startWindow?(account: Account, context: RefreshContext, scope?: string): Promise<void>;
+  startsGroupWindows?: true;
 }

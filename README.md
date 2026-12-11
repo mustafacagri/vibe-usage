@@ -126,18 +126,19 @@ to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is back
 and `agy --hub` restarts automatically. Pick the primary account, launch Claude Code with a specific account, and set the fallback
 order and the preferred model per tool.
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
-Each account can be read less often than the refresh interval (Settings, per account: 5 minutes to 24 hours); one whose
+Each account can be read less often than the refresh interval (Settings › Accounts, the account's ⋯ menu: 5 minutes to
+24 hours); one whose
 shown limits are all spent is read hourly on its own, and at once when its limit resets. Accounts read together start a
 few seconds apart. A 5-hour window that has not started says **Not started** instead of counting down: it starts at the
-account's first use. The app starts such a window of a Claude, Codex or Antigravity account as soon as it sees one (per
-model group; a group you hid only when Settings asks for it; not while that group's limit is spent) with a one-line
+account's first use. The app starts such a window of a Claude, Codex or Antigravity account as soon as it sees one (each
+Antigravity model group on its own; a group you hid only when Settings asks for it; not while that group's limit is spent) with a one-line
 request in the lightest model the account lists (`claude -p` / `codex exec` / `agy -p`, not kept in their history). The
-clock then runs while nobody works, so when you sit down the window resets sooner; Settings → General turns this off.
+clock then runs while nobody works, so when you sit down the window resets sooner; Settings → Automation turns this off.
 
 </td>
 <td valign="top">
 
-<img src="docs/media/settings.png" width="100%" alt="Settings: connected accounts, two each for Claude and Codex" />
+<img src="docs/media/settings.png" width="100%" alt="Settings, Accounts tab: each tool with its accounts on one line each, its default model and the limits it shows" />
 
 </td>
 </tr>
@@ -147,14 +148,14 @@ clock then runs while nobody works, so when you sit down the window resets soone
 
 <table>
 <tr>
-<td width="33%" valign="top"><img src="docs/media/settings-general.png" width="100%" alt="Settings: language, open at login, notifications with a low-quota line, quiet hours and the update check" /></td>
-<td width="33%" valign="top"><img src="docs/media/settings-continue.png" width="100%" alt="Settings: what happens when a limit runs out, and a project's own tool, model, account and continuation" /></td>
-<td width="33%" valign="top"><img src="docs/media/settings-order.png" width="100%" alt="Settings: the order tools appear in, the fallback priority and the preferred model per tool" /></td>
+<td width="33%" valign="top"><img src="docs/media/settings-general.png" width="100%" alt="Settings, General tab: notifications, quiet hours, the window and the app" /></td>
+<td width="33%" valign="top"><img src="docs/media/settings-continue.png" width="100%" alt="Settings, Automation tab: when a limit runs out, the fallback order, the main account, restarts, idle windows and projects" /></td>
+<td width="33%" valign="top"><img src="docs/media/settings-data.png" width="100%" alt="Settings, Data tab: handover history, diagnostics, export, import, restore and reset" /></td>
 </tr>
 <tr>
 <td valign="top"><b>General:</b> open at login, notifications at your low-quota line, quiet hours, accounts side by side and the update check.</td>
 <td valign="top"><b>When a limit runs out:</b> only suggest, continue on the tool's other accounts, or then on the other tools in fallback order; per project as well.</td>
-<td valign="top"><b>Order and models:</b> how tools are listed, which one takes over next, the model each one starts with, and how often quota is read.</td>
+<td valign="top"><b>Data:</b> handover history, diagnostics, export and import of the settings, removed accounts back, and a reset.</td>
 </tr>
 </table>
 
@@ -162,11 +163,12 @@ clock then runs while nobody works, so when you sit down the window resets soone
   the other tools, in fallback order*. **When the main account has quota again**, work that moved off it can go back
   (off, ask, or on its own once the session is idle). **When the computer goes down**, open Claude Code sessions can
   open again where they left off.
-- **Home order and fallback priority** are separate: one is how tools are listed in the window and the tray, the other
-  which tool takes over next. **Preferred models** set the model Smart Launch and handover start each tool with; left at
-  *Default*, Smart Launch uses the tool's own default and handover the closest match to the session's model.
-  The eye beside each tool in Home order hides it: it leaves the window and the tray, its quota is no longer read and it
-  raises no alerts. Handover and the command line still use it. One tool always stays visible.
+- **Home order and fallback order** are separate: the order of the tool cards in Settings › Accounts (moved with their
+  arrows) is how tools are listed in the window and the tray; the fallback order in Settings › Automation is which tool
+  takes over next. A card's **Model** sets the model Smart Launch and handover start that tool with; left at *Default*,
+  Smart Launch uses the tool's own default and handover the closest match to the session's model.
+  The eye on each card hides the tool: it leaves the window and the tray, its quota is no longer read and it raises no
+  alerts. Handover and the command line still use it. One tool always stays visible.
 - **Project preferences** (Settings): give a folder its own tool, model, account and automatic continuation. They narrow
   what Smart Launch and continuation pick, never replace the verified-quota check, and a project set to *off* stays off
   even when continuation is on globally.
@@ -232,7 +234,7 @@ fallback target: the app starts nothing in it.
   renewals above go through Claude Code and `agy`). Every five minutes the app reads the status pages of Claude, OpenAI, Cursor and GitHub (public
   JSON, no sign-in sent); Settings → General turns this off. Codex is read locally; starting an idle Claude, Codex or
 Antigravity account's 5-hour window sends one short request through `claude -p`, `codex exec` or `agy -p` (Settings →
-General turns this off). Once a day the app asks GitHub for its latest release (Settings → General
+Automation turns this off). Once a day the app asks GitHub for its latest release (Settings → General
   turns this off). An installed Windows copy then downloads a new version itself, only from this repository's
   releases, checks it against the release's SHA-512 checksums (and, for a signed release, its publisher), and installs
   it only when you click **Restart to update**.
