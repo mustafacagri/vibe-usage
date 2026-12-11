@@ -286,6 +286,7 @@ export async function createService({
                 status: 'stale',
                 windows: structuredClone(last.windows),
                 fetchedAt: last.fetchedAt,
+                ...(last.signedInAs ? { signedInAs: last.signedInAs } : {}),
                 ...(last.plan ? { plan: last.plan } : {}),
                 ...(last.models ? { models: [...last.models] } : {})
               }

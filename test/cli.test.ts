@@ -80,6 +80,36 @@ test('status output renders every kind of window in the chosen language', () => 
   assert.match(english, /Rate limited; waiting before retrying\./);
 });
 
+test('status says why a paused limit has no number instead of reading it as full', () => {
+  const now = Date.parse('2026-10-16T20:00:00Z');
+  const state = snapshot('en', now);
+  const agy = state.providers.find(p => p.id === 'antigravity')?.accounts[0];
+  assert.ok(agy);
+  agy.windows = [
+    {
+      id: 'g:w',
+      labelKey: 'labelWeekly',
+      scope: 'Gemini',
+      remainingPercent: 0,
+      usedPercent: 100,
+      resetsAt: new Date(now + 3_600_000).toISOString()
+    },
+    {
+      id: 'g:5',
+      labelKey: 'labelNHours',
+      labelParams: { n: 5 },
+      scope: 'Gemini',
+      active: false,
+      remainingPercent: 100,
+      usedPercent: 0,
+      resetsAt: null
+    }
+  ];
+  const output = renderSnapshot(state, { t: translator('en'), locale: 'en', now });
+  assert.match(output, /5 hours \/ Gemini: Paused until the Weekly limit resets/);
+  assert.doesNotMatch(output, /5 hours \/ Gemini: 100% left/);
+});
+
 test('help, status and JSON status succeed; unknown commands and flags fail in words', async t => {
   assert.match((await cli(t, ['--help'])).out, /^Vibe Usage: AI subscription usage/);
   const status = await cli(t, []);

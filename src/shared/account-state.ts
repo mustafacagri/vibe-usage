@@ -130,9 +130,11 @@ function limits(account: MeasuredAccount): Pick<CompactLine, 'window' | 'other' 
   const shortest = Math.min(...pool.map(cadenceMinutes));
   const window = tightest(pool.filter(w => cadenceMinutes(w) === shortest));
   // The other limit may be one model's or part of the account's: spent, it stops that work, so
-  // it is shown. Only a limit on the whole account runs the account out first, though.
+  // it is shown. Only a limit over the same work runs it out first, though: one model's limit
+  // (Claude's Fable) never leads the account's own.
   const other = window ? tightest(known.filter(w => w !== window)) : null;
-  const tighter = window && other && !other.partial && other.remainingPercent < window.remainingPercent ? other : null;
+  const rival = window ? tightest(pool.filter(w => w !== window && !w.partial && w.scope === window.scope)) : null;
+  const tighter = window && rival && rival.remainingPercent < window.remainingPercent ? rival : null;
   const lead = tighter ?? window;
   return { window, other, tighter, others: orderWindowsByCadence(known.filter(w => w !== lead)) };
 }

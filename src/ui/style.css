@@ -345,6 +345,8 @@ main {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  /* Its width sets how many compared accounts go on a line. */
+  container: card / inline-size;
   box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
@@ -491,6 +493,42 @@ main {
   display: grid;
   grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
   gap: 8px;
+}
+
+/* Compared accounts take fewer columns in a narrower card (compareGrid in app.ts). Where the
+   columns wrap, each box names its account. */
+.quota-account {
+  display: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.compare-grid.wraps-wide .quota-account {
+  display: block;
+}
+
+@container card (max-width: 520px) {
+  .compare-grid {
+    grid-template-columns: repeat(var(--columns-mid, 1), minmax(0, 1fr));
+  }
+
+  .compare-grid.wraps-mid .quota-account {
+    display: block;
+  }
+}
+
+@container card (max-width: 360px) {
+  .compare-grid {
+    grid-template-columns: repeat(var(--columns-narrow, 1), minmax(0, 1fr));
+  }
+
+  .compare-grid.wraps-narrow .quota-account {
+    display: block;
+  }
 }
 
 .quota {

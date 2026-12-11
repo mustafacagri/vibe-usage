@@ -23,6 +23,9 @@ export interface SavedMeasurement {
   // Older readings have no source proof and are not restored into a configured account.
   sourceKey?: string;
   accountKey?: string;
+  // Who the account was signed in as: it names the account until the next reading, by the part
+  // before the @ (the address itself is never shown).
+  signedInAs?: string;
   fetchedAt: string;
   // When the app reads the account again (read-schedule.ts): until then this reading is its
   // latest word, even when it is older than the refresh interval. Written for other readers of
@@ -33,6 +36,9 @@ export interface SavedMeasurement {
   models?: string[];
   windows: QuotaWindow[];
 }
+
+// An address is at most 320 characters (RFC 5321); anything longer is not one.
+const MAX_SIGNED_IN_AS = 320;
 
 // A message key from the file counts only when it is one the app knows.
 const isKnownKey = (value: unknown): value is MessageKey => typeof value === 'string' && hasKey(value);
@@ -86,6 +92,7 @@ export async function loadMeasurements(file: string, now = Date.now()): Promise<
       configDir: typeof entry.configDir === 'string' ? entry.configDir : null,
       ...(typeof entry.sourceKey === 'string' && /^[a-f0-9]{64}$/.test(entry.sourceKey) ? { sourceKey: entry.sourceKey } : {}),
       ...(typeof entry.accountKey === 'string' && /^[a-f0-9]{64}$/.test(entry.accountKey) ? { accountKey: entry.accountKey } : {}),
+      ...(typeof entry.signedInAs === 'string' && entry.signedInAs.length <= MAX_SIGNED_IN_AS ? { signedInAs: entry.signedInAs } : {}),
       fetchedAt: new Date(at).toISOString(),
       ...(typeof entry.plan === 'string' ? { plan: entry.plan } : {}),
       ...savedModels(entry.models),
@@ -104,6 +111,7 @@ export function measurementOf(account: MeasuredAccount, holdsMs?: number): Saved
     configDir: account.configDir ?? null,
     sourceKey: accountSourceKey(account),
     ...(account.accountKey ? { accountKey: account.accountKey } : {}),
+    ...(account.signedInAs ? { signedInAs: account.signedInAs } : {}),
     fetchedAt: account.fetchedAt,
     ...(holdsMs === undefined ? {} : { nextReadAt: new Date(Date.parse(account.fetchedAt) + holdsMs).toISOString() }),
     ...(account.plan ? { plan: account.plan } : {}),

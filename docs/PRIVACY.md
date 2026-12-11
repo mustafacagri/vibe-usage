@@ -54,7 +54,7 @@ the app does not save credentials there. The main files are:
 | `settings.json.lock.sqlite` | A local process lock for settings transactions; no credential store |
 | `history.json` | Quota percentages over the last week |
 | `token-usage.json` | Token counts per response read from Claude Code's and Codex's logs (time, model name, counts) with the log files' paths and read positions; no conversation text |
-| `measurements.json` | Last known limits, percentages, reset times and plan, the model ids an Antigravity account may use, and when each is read next; unverified after restart |
+| `measurements.json` | Last known limits, percentages, reset times and plan, the address each account was signed in as (only its part before the @ is ever shown), the model ids an Antigravity account may use, and when each is read next; unverified after restart |
 | `continuity.json` | Project/tool/account/session identifiers, process evidence and transition outcomes |
 | Project `VIBE_HANDOVER.md` | A redacted, bounded conversation summary and local project metadata |
 

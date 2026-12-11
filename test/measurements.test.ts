@@ -101,8 +101,9 @@ test('only a good reading is kept, without what was carried over or forecast', a
   const file = path.join(await tempDir(t, 'vibe-measurements-save-'), 'measurements.json');
   await saveMeasurements(file, new Map([['claude:a', kept]]));
   const text = await fs.readFile(file, 'utf8');
-  assert.ok(!text.includes('me@example.com'), 'no email on disk');
   assert.ok(!text.includes('private-account@example.com'), 'source binding adds no raw account email to disk');
+  // The sign-in is kept so the account keeps its name after a restart, before it is read again.
+  assert.equal((await loadMeasurements(file, NOW)).get('claude:a')?.signedInAs, 'me@example.com');
   assert.match(kept.sourceKey ?? '', /^[a-f0-9]{64}$/);
   assert.deepEqual(
     (await loadMeasurements(file, NOW)).get('claude:a')?.windows.map(w => w.remainingPercent),
@@ -121,7 +122,8 @@ test('after a restart the last good reading shows as stale until a fresh one, an
     accounts: [{ ...account({ id: 'claude:a', configDir, primary: true }), configDirExplicit: true }]
   };
   await fs.writeFile(settingsPath, JSON.stringify(stored));
-  let result: () => Promise<FetchResult> = () => Promise.resolve({ windows: [{ id: 'five_hour', remainingPercent: 56 }] });
+  let result: () => Promise<FetchResult> = () =>
+    Promise.resolve({ signedInAs: 'me@example.com', windows: [{ id: 'five_hour', remainingPercent: 56 }] });
   const claude: ProviderAdapter = { id: 'claude', discover: () => Promise.resolve([]), fetch: () => result() };
   let now = NOW;
   const initial = await createService({ settingsPath, measurementsPath, providers: [claude], clock: () => now });
@@ -135,6 +137,7 @@ test('after a restart the last good reading shows as stale until a fresh one, an
   const before = first(first(restarted.snapshot().providers).accounts);
   assert.equal(before.status, 'stale');
   assert.equal(first(before.windows).remainingPercent, 56);
+  assert.equal(before.signedInAs, 'me@example.com', 'it keeps its name until it is read again');
   await restarted.refresh();
   const after = first(first(restarted.snapshot().providers).accounts);
   assert.equal(after.status, 'stale', 'still the last known reading');

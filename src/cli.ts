@@ -12,7 +12,7 @@ import { launchPlan, launchWarnings, projectDirectory } from './core/launch.ts';
 import { selectAccount } from './core/selection.ts';
 import { createService, type Service } from './core/service.ts';
 import { appDataDir, settingsPath } from './core/settings.ts';
-import { orderWindowsByCadence, visibleAccountWindows } from './shared/account-state.ts';
+import { orderWindowsByCadence, pausedBy, visibleAccountWindows } from './shared/account-state.ts';
 import { AUTO, isProviderId, providerById } from './shared/catalog.ts';
 import {
   describeAccountMessage,
@@ -65,7 +65,12 @@ export function renderSnapshot(snapshot: Snapshot, context: FormatContext): stri
       for (const window of [...byScope.values()].flatMap(orderWindowsByCadence)) {
         const view = describeWindow(window, context);
         const scope = window.scope ? ` / ${window.scope}` : '';
-        lines.push(`    ${view.label}${scope}: ${[view.value, view.reset, view.detail].filter(Boolean).join(' · ')}`);
+        // A limit paused while its group's week is spent reads full; it says why instead.
+        const spent = pausedBy(window, account.windows);
+        const text = spent
+          ? t('pausedUntilReset', { label: describeWindow(spent, context).label })
+          : [view.value, view.reset, view.detail].filter(Boolean).join(' · ');
+        lines.push(`    ${view.label}${scope}: ${text}`);
       }
       const note = describeAccountMessage(account, provider.accounts, t);
       if (note) lines.push(`    ${note}`);
