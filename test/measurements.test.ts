@@ -69,6 +69,22 @@ test('saved readings are read back checked: unknown keys, old or future readings
       { id: 'odd', usedPercent: 90, remainingPercent: 10, resetsAt: null, detailKey: 'cursorApiLimitNote', partial: true }
     ]
   });
+  await fs.writeFile(
+    file,
+    JSON.stringify({
+      accounts: {
+        'codex:a': {
+          fetchedAt: fresh,
+          windows: [{ id: 'five', remainingPercent: 100, resetsAt: null, durationMinutes: 300, startsOnUse: true }]
+        }
+      }
+    })
+  );
+  assert.equal(
+    (await loadMeasurements(file, NOW)).get('codex:a')?.windows[0]?.startsOnUse,
+    true,
+    'a window not started keeps saying so after a restart'
+  );
   await fs.writeFile(file, '{ not json');
   assert.equal((await loadMeasurements(file, NOW)).size, 0);
   assert.equal((await loadMeasurements(path.join(path.dirname(file), 'missing.json'), NOW)).size, 0);

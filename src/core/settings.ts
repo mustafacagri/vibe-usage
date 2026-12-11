@@ -31,11 +31,11 @@ import { isObject, parseJson, pathKey, samePath, writeFileAtomic, type JsonObjec
 import { hasControlChars, normalizeEmail } from './model.ts';
 import { withSettingsLock } from './settings-lock.ts';
 
-// 2: model groups hidden per tool (hiddenLimitGroups). A version-1 reader refuses that key as
-// unknown and would call the file damaged; the higher version tells it the file is a newer
-// version's, which it then leaves alone. A version-1 file reads here unchanged.
-const SETTINGS_SCHEMA_VERSION = 2;
-const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, SETTINGS_SCHEMA_VERSION];
+// 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows. An older reader
+// refuses a key it does not know and would call the file damaged; the higher version tells it the
+// file is a newer version's, which it then leaves alone. Older files read here unchanged.
+const SETTINGS_SCHEMA_VERSION = 3;
+const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, 2, SETTINGS_SCHEMA_VERSION];
 const SETTINGS_FILE = 'settings.json';
 // The last document that validated before it was replaced.
 const BACKUP_SUFFIX = '.bak';
@@ -70,6 +70,7 @@ const SETTINGS_KEYS = [
   'compact',
   'checkUpdates',
   'checkServiceStatus',
+  'startIdleWindows',
   'projectPreferences',
   'lowQuotaPercent',
   'quietHours'
@@ -112,6 +113,7 @@ export function defaultSettings(): Settings {
     compact: false,
     checkUpdates: true,
     checkServiceStatus: true,
+    startIdleWindows: true,
     projectPreferences: [],
     lowQuotaPercent: LOW_QUOTA_PERCENT
   };
@@ -368,7 +370,8 @@ export function validateSettings(document: unknown): Settings {
     reopenAfterRestart,
     compact,
     checkUpdates,
-    checkServiceStatus
+    checkServiceStatus,
+    startIdleWindows
   } = input;
   check(typeof pinned === 'boolean', 'invalid_pinned');
   check(isOptionalBoolean(notifications), 'invalid_notifications');
@@ -376,7 +379,13 @@ export function validateSettings(document: unknown): Settings {
   check(autoContinue === undefined || isOneOf(AUTO_CONTINUE, autoContinue), 'invalid_auto_continue');
   check(returnToPrimary === undefined || isOneOf(AUTOMATION_MODES, returnToPrimary), 'invalid_settings');
   check(reopenAfterRestart === undefined || isOneOf(AUTOMATION_MODES, reopenAfterRestart), 'invalid_settings');
-  check(isOptionalBoolean(compact) && isOptionalBoolean(checkUpdates) && isOptionalBoolean(checkServiceStatus), 'invalid_settings');
+  check(
+    isOptionalBoolean(compact) &&
+      isOptionalBoolean(checkUpdates) &&
+      isOptionalBoolean(checkServiceStatus) &&
+      isOptionalBoolean(startIdleWindows),
+    'invalid_settings'
+  );
   check(
     typeof intervalSeconds === 'number' &&
       Number.isInteger(intervalSeconds) &&
@@ -426,6 +435,7 @@ export function validateSettings(document: unknown): Settings {
     compact: compact ?? defaults.compact,
     checkUpdates: checkUpdates ?? defaults.checkUpdates,
     checkServiceStatus: checkServiceStatus ?? defaults.checkServiceStatus,
+    startIdleWindows: startIdleWindows ?? defaults.startIdleWindows,
     projectPreferences:
       input.projectPreferences === undefined ? defaults.projectPreferences : validateProjectPreferences(input.projectPreferences),
     lowQuotaPercent: lowQuotaPercent ?? defaults.lowQuotaPercent,

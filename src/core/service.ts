@@ -25,12 +25,12 @@ import {
   type ProviderId
 } from '../shared/catalog.ts';
 import { profileFolders } from '../providers/profiles.ts';
-import type { Account, MeasuredAccount, ProviderState, Settings, SettingsNotice, Snapshot } from '../shared/types.ts';
+import type { Account, MeasuredAccount, ProviderState, QuotaWindow, Settings, SettingsNotice, Snapshot } from '../shared/types.ts';
 import { AppError, ProviderError, providerErrorCode } from './errors.ts';
 import type { SettingsPatch } from '../shared/ipc.ts';
 import { isObject, pathKey, type JsonObject } from './files.ts';
 import { loadMeasurements, measurementOf, saveMeasurements, type SavedMeasurement } from './measurements.ts';
-import { normalizeEmail, normalizeWindow } from './model.ts';
+import { isUnstarted, normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
 import { isDue, readEveryMs } from './read-schedule.ts';
@@ -212,6 +212,8 @@ export async function createService({
   const renewing = new Set<string>();
   let pendingSave: Promise<unknown> = Promise.resolve();
   const cooldownUntil = new Map<string, number>();
+  // When the app last started an idle account's window (startIdleWindows), by account id.
+  const windowStartedAt = new Map<string, number>();
   // Providers whose running refresh is a background one, which reads only the accounts due.
   const dueOnly = new Set<ProviderId>();
   const inFlight = new Map<ProviderId, Promise<void>>();
@@ -498,7 +500,7 @@ export async function createService({
 
   function applyResult(target: MeasuredAccount, result: FetchResult, fetchedAt: string): void {
     delete target.awaitingRead;
-    const windows = result.windows.map(normalizeWindow);
+    const windows = result.windows.map(normalizeWindow).map(window => markUnstarted(window, target.id, Date.parse(fetchedAt)));
     if (!windows.length && result.status !== 'no_limits_reported') throw new ProviderError('invalid_response');
     if (result.plan) target.plan = result.plan;
     // A list counts for the reading that brought it: none now is unknown, not the last one.
@@ -524,6 +526,17 @@ export async function createService({
     // including on a first read or after a restart with no previous window to carry forward.
     Object.assign(target, { windows, status: result.completeness === 'partial' ? 'stale' : 'ok', fetchedAt });
     delete target.messageCode;
+  }
+
+  // A window whose clock has not started has no reset to count down to: it starts at the next use.
+  // One the app just started reads like an unstarted one for a moment (its reset is a whole
+  // window away), so a start of the app's own within that window counts as its start.
+  function markUnstarted(window: QuotaWindow, accountId: string, fetchedAtMs: number): QuotaWindow {
+    if (!isUnstarted(window, fetchedAtMs)) return window;
+    const started = windowStartedAt.get(accountId);
+    if (started !== undefined && window.resetsAt && window.durationMinutes && fetchedAtMs - started < window.durationMinutes * 60_000)
+      return window;
+    return { ...window, resetsAt: null, startsOnUse: true };
   }
 
   function applyFailure(target: MeasuredAccount, error: unknown, attemptedAt: number): void {
@@ -566,6 +579,63 @@ export async function createService({
         onChange?.();
       })
       .finally(() => renewing.delete(account.id));
+  }
+
+  // An idle account's 5-hour window is started while another account of the tool works: its
+  // 5-hour window runs and part of it is spent. The idle one's has not started, and none of its
+  // limits is spent. Started now, it resets sooner once work moves there; started at first use,
+  // a full 5 hours later. A window is started once; a failed start waits an hour.
+  const START_WINDOW_BUDGET_MS = 150_000;
+  const START_RETRY_MS = 60 * 60_000;
+  const startFailedAt = new Map<string, number>();
+  const startingWindows = new Set<ProviderId>();
+  const wholeWindows = (account: MeasuredAccount): QuotaWindow[] =>
+    account.windows.filter(w => !w.scope && !w.partial && w.section !== 'details' && !w.stale);
+  const sessionWindow = (account: MeasuredAccount): QuotaWindow | undefined =>
+    wholeWindows(account)
+      .filter(w => w.durationMinutes)
+      .sort((p, q) => (p.durationMinutes ?? 0) - (q.durationMinutes ?? 0))[0];
+  function isWorking(account: MeasuredAccount): boolean {
+    const session = sessionWindow(account);
+    return account.status === 'ok' && Boolean(session?.resetsAt) && !session?.startsOnUse && (session?.usedPercent ?? 0) > 0;
+  }
+  function isIdle(account: MeasuredAccount, now: number): boolean {
+    const session = sessionWindow(account);
+    if (account.status !== 'ok' || !session?.startsOnUse) return false;
+    if (wholeWindows(account).some(w => (w.remainingPercent ?? 0) <= 0)) return false;
+    if (now - (startFailedAt.get(account.id) ?? Number.NEGATIVE_INFINITY) < START_RETRY_MS) return false;
+    const started = windowStartedAt.get(account.id);
+    return started === undefined || now - started >= (session.durationMinutes ?? 0) * 60_000;
+  }
+  async function startIdleWindows(adapter: ProviderAdapter, provider: ProviderState): Promise<void> {
+    const startWindow = adapter.startWindow?.bind(adapter);
+    if (!startWindow || startingWindows.has(adapter.id) || !provider.accounts.some(isWorking)) return;
+    const idle = provider.accounts.filter(account => isIdle(account, clock()));
+    if (!idle.length) return;
+    startingWindows.add(adapter.id);
+    let started = false;
+    try {
+      for (const account of idle) {
+        if (disposed) return;
+        try {
+          await startWindow(account, {
+            deadline: Date.now() + START_WINDOW_BUDGET_MS,
+            signal: AbortSignal.timeout(START_WINDOW_BUDGET_MS)
+          });
+          windowStartedAt.set(account.id, clock());
+          started = true;
+        } catch {
+          startFailedAt.set(account.id, clock());
+        }
+      }
+      // Read again, so the window shows running.
+      if (started && !disposed) {
+        await startRefresh(adapter, true).catch(() => undefined);
+        onChange?.();
+      }
+    } finally {
+      startingWindows.delete(adapter.id);
+    }
   }
 
   async function readWithinBudget<T>(
@@ -699,6 +769,8 @@ export async function createService({
 
     await early;
     await markActiveSignIns(adapter, provider);
+    if (settings.startIdleWindows && adapter.startWindow && !settings.hiddenProviders.includes(adapter.id))
+      void startIdleWindows(adapter, provider);
     const { accounts } = provider;
     provider.status = aggregateProviderStatus(accounts);
     if (accounts.some(isHealthy)) provider.fetchedAt = stamp();

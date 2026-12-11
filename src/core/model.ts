@@ -83,6 +83,21 @@ function safeAmounts(input: unknown): Amounts | undefined {
 
 // A window with only contract fields. Unknown numbers and resets stay unknown; a used or a
 // remaining percentage implies the other.
+// How far a reported reset may be from "a whole window after the reading" for the window to count
+// as not started: the time the read itself took.
+const UNSTARTED_TOLERANCE_MS = 60_000;
+
+// Whether a window's clock has not started yet: full, and either without a reset (Antigravity) or
+// with one a whole window after the reading (Codex reports "now + 5 hours" until the first use).
+// A window paused by the source (active: false) is not waiting for use.
+export function isUnstarted(window: QuotaWindow, fetchedAtMs: number): boolean {
+  if (window.remainingPercent !== 100 || window.active === false || window.stale) return false;
+  if (!window.durationMinutes || window.section === 'details') return false;
+  if (!window.resetsAt) return true;
+  const ahead = Date.parse(window.resetsAt) - fetchedAtMs;
+  return Math.abs(ahead - window.durationMinutes * 60_000) <= UNSTARTED_TOLERANCE_MS;
+}
+
 export function normalizeWindow(input: WindowInput): QuotaWindow {
   let usedPercent = percent(input.usedPercent);
   let remainingPercent = percent(input.remainingPercent);

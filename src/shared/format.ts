@@ -105,8 +105,13 @@ export function describeWindow(window: QuotaWindow, context: FormatContext): Win
   const hasReset = resetDate !== null && isNumber(resetMs);
   const stale = window.stale === true || account?.status === 'stale';
   const expired = stale && hasReset && resetMs <= now;
-  const reset =
-    hasReset && !expired ? (resetMs - now <= 0 ? t('resetsNow') : t('resetsIn', { time: formatDuration(resetMs - now, locale) })) : '';
+  const reset = window.startsOnUse
+    ? t('startsOnUse')
+    : hasReset && !expired
+      ? resetMs - now <= 0
+        ? t('resetsNow')
+        : t('resetsIn', { time: formatDuration(resetMs - now, locale) })
+      : '';
   const freshness = account?.status === 'stale' ? formatFreshness(account.fetchedAt, 'stale', context) : '';
   const note = windowDetail(window, t, locale);
   return {

@@ -153,7 +153,7 @@ Le credenziali esistenti vengono lette in memoria; i documenti possono contenere
 
 Impostazioni, etichette degli account, percorsi, cronologia delle quote e ultime misurazioni restano sul disco locale. Continuare su un altro account copia l’intera conversazione. `VIBE_HANDOVER.md` contiene contesto ripulito, ma non è possibile riconoscere ogni formato di segreto. Controlla l’anteprima prima del trasferimento. Un file già tracciato da Git o un’esclusione fallita bloccano il trasferimento. Cursor conserva le proprie richieste di fiducia.
 
-Le quote usano gli endpoint del fornitore e le versioni vengono controllate su GitHub. Download e installazione sono azioni separate dell’utente. Vedi [Privacy e dati locali](../PRIVACY.md).
+Le quote usano gli endpoint del fornitore e le versioni vengono controllate su GitHub. Mentre un account Codex lavora, l’app avvia la finestra di 5 ore di quelli inattivi con una richiesta di una riga tramite `codex exec` (si disattiva in Impostazioni → Generali). Download e installazione sono azioni separate dell’utente. Vedi [Privacy e dati locali](../PRIVACY.md).
 
 ## Installazione
 

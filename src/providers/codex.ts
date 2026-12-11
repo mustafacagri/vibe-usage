@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
+import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { cleanEnvironment, type Environment } from '../core/environment.ts';
@@ -18,7 +19,9 @@ import {
   processStartError,
   readCredentialFile,
   remainingTimeout,
+  runProcess as defaultRunProcess,
   type BinaryLocation,
+  type RunProcess,
   type Clock,
   type ToolCommand
 } from './common.ts';
@@ -332,6 +335,47 @@ export async function resetCodexQuota(configDir: string, accountKey: string, ide
 export interface CodexProviderOptions extends BinaryLocation {
   clock?: Clock;
   spawnProcess?: SpawnAppServer;
+  runProcess?: RunProcess;
+}
+
+// The one-line request that starts an idle account's window: `codex exec`, kept out of the
+// account's session history (--ephemeral), without the user's config and rules (no MCP servers or
+// hooks start), read-only, at the lowest reasoning effort, from an empty folder of its own. Its
+// answer is not read; the next reading shows the window running.
+const START_WINDOW_PROMPT = 'Reply with the single word OK.';
+const START_WINDOW_TIMEOUT_MS = 120_000;
+export async function startCodexWindow(configDir: string, context: RefreshContext, options: CodexProviderOptions = {}): Promise<void> {
+  const signIn = await readLocalSignIn(configDir, options.clock, context);
+  if (!signIn.key) throw new ProviderError('auth_missing');
+  const command = await findCommand('codex', options);
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), `${APP_SLUG}-start-`));
+  try {
+    await (options.runProcess ?? defaultRunProcess)(
+      command.binary,
+      [
+        ...command.args,
+        'exec',
+        '--ephemeral',
+        '--ignore-user-config',
+        '--ignore-rules',
+        '--skip-git-repo-check',
+        '--sandbox',
+        'read-only',
+        '--cd',
+        folder,
+        '--config',
+        'model_reasoning_effort="low"',
+        '--config',
+        'approval_policy="never"',
+        '--config',
+        'cli_auth_credentials_store="file"',
+        START_WINDOW_PROMPT
+      ],
+      { ...context, env: cleanEnvironment({ [PROFILE_ENV.codex]: configDir }), timeoutMs: START_WINDOW_TIMEOUT_MS }
+    );
+  } finally {
+    await fs.rm(folder, { recursive: true, force: true });
+  }
 }
 
 export function createCodexProvider(options: CodexProviderOptions = {}): ProviderAdapter {
@@ -342,6 +386,7 @@ export function createCodexProvider(options: CodexProviderOptions = {}): Provide
     id: 'codex',
     fetchTimeoutMs: PROBE_REQUESTS * RPC_TIMEOUT_MS + SHUTDOWN_GRACE_MS,
     discover: () => discoverCodexAccounts(home, env).catch((): Discovery => ({ kind: 'unknown', accounts: [] })),
+    startWindow: (account, context) => startCodexWindow(account.configDir ?? defaultConfigDir, context, options),
     async fetch(account, context) {
       const configDir = account.configDir ?? defaultConfigDir;
       const before = await readLocalSignIn(configDir, options.clock, context);

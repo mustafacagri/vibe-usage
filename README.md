@@ -128,7 +128,10 @@ order and the preferred model per tool.
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
 Each account can be read less often than the refresh interval (Settings, per account: 5 minutes to 24 hours); one whose
 shown limits are all spent is read hourly on its own, and at once when its limit resets. Accounts read together start a
-few seconds apart.
+few seconds apart. A 5-hour window that has not started says **Not started** instead of counting down: it starts at the
+account's first use. While one Codex account works, the app starts the 5-hour window of the idle ones with a one-line
+request (`codex exec`, not kept in their history), so the window resets sooner once work moves there; Settings →
+General turns this off.
 
 </td>
 <td valign="top">
@@ -226,7 +229,8 @@ fallback target: the app starts nothing in it.
 - **Few endpoints.** Quota requests go only to the Anthropic, Cursor and GitHub Copilot usage endpoints, with TLS
   verification on; Antigravity quota is read by `agy` itself, and its plan name from `cloudcode-pa.googleapis.com` (the
   renewals above go through Claude Code and `agy`). Every five minutes the app reads the status pages of Claude, OpenAI, Cursor and GitHub (public
-  JSON, no sign-in sent); Settings → General turns this off. Codex is read locally. Once a day the app asks GitHub for its latest release (Settings → General
+  JSON, no sign-in sent); Settings → General turns this off. Codex is read locally; starting an idle Codex account's
+5-hour window sends one short request through `codex exec` (Settings → General turns this off). Once a day the app asks GitHub for its latest release (Settings → General
   turns this off). An installed Windows copy then downloads a new version itself, only from this repository's
   releases, checks it against the release's SHA-512 checksums (and, for a signed release, its publisher), and installs
   it only when you click **Restart to update**.

@@ -272,6 +272,7 @@ const ui = {
   checkUpdates: $('#check-updates', HTMLInputElement),
   appVersion: $('#app-version', HTMLElement),
   checkServiceStatus: $('#check-service-status', HTMLInputElement),
+  startIdleWindows: $('#start-idle-windows', HTMLInputElement),
   lowQuota: $('#low-quota', HTMLSelectElement),
   quietHours: $('#quiet-hours', HTMLInputElement),
   quietHoursTimes: $('#quiet-hours-times', HTMLElement),
@@ -571,6 +572,11 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
   if (view.reset && resetMs > 0) {
     const reset = element('span', 'quota-reset', formatDuration(resetMs, language));
     reset.title = [view.reset, view.resetAt].filter(Boolean).join(' · ');
+    line.append(reset);
+  } else if (window.startsOnUse) {
+    // Not started: its clock runs from the account's next use, so there is nothing to count down.
+    const reset = element('span', 'quota-reset', t('notStarted'));
+    reset.title = view.reset;
     line.append(reset);
   }
   cell.append(line);
@@ -1286,8 +1292,10 @@ function shortLimit(window: QuotaWindow): string {
 }
 
 // When a limit comes back: spent, when it resets; else when it runs out at this pace, or resets;
-// a limit not started yet shows its length (a fresh 5-hour window reads "5h").
+// a limit whose clock has not started says it starts at first use; one without a reset shows its
+// length.
 function compactWhen(window: KnownWindow): { text: string; warn: boolean } {
+  if (window.startsOnUse) return { text: t('startsOnUse'), warn: false };
   const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
   const outMs = window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
   if (window.remainingPercent <= 0 && resetMs > 0)
@@ -2140,6 +2148,7 @@ async function renderSettings(): Promise<void> {
   ui.compareAccounts.checked = settings.compareAccounts;
   ui.checkUpdates.checked = settings.checkUpdates;
   ui.checkServiceStatus.checked = settings.checkServiceStatus;
+  ui.startIdleWindows.checked = settings.startIdleWindows;
   const { appVersion } = current();
   ui.appVersion.hidden = !appVersion;
   ui.appVersion.textContent = appVersion ? t('appVersionLabel', { version: appVersion }) : '';
@@ -2175,6 +2184,7 @@ onChange(ui.notifications, () => saveSettings({ notifications: ui.notifications.
 onChange(ui.compareAccounts, () => saveSettings({ compareAccounts: ui.compareAccounts.checked }));
 onChange(ui.checkUpdates, () => saveSettings({ checkUpdates: ui.checkUpdates.checked }));
 onChange(ui.checkServiceStatus, () => saveSettings({ checkServiceStatus: ui.checkServiceStatus.checked }));
+onChange(ui.startIdleWindows, () => saveSettings({ startIdleWindows: ui.startIdleWindows.checked }));
 onChange(ui.lowQuota, () => saveSettings({ lowQuotaPercent: Number(ui.lowQuota.value) }));
 // Quiet hours are saved once both times are valid and different; the inputs keep the choice.
 function saveQuietHours(): Promise<void> {

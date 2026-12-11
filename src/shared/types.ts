@@ -124,6 +124,9 @@ export interface QuotaWindow {
   amounts?: Amounts;
   // Kept from an earlier reading because the latest response no longer reported it.
   stale?: boolean;
+  // Its clock has not started: it starts at the account's next use, and has no reset until then
+  // (see isUnstarted).
+  startsOnUse?: true;
   // When the window runs out at the recent pace, if that comes before it resets.
   exhaustsAt?: string;
 }
@@ -218,6 +221,9 @@ export interface Settings {
   checkUpdates: boolean;
   // Ask the tools' status pages whether their service has a problem.
   checkServiceStatus: boolean;
+  // While one account of a tool is in use, start the 5-hour window of its idle accounts with a
+  // one-line request, so the window resets sooner once work moves there (tools that can: Codex).
+  startIdleWindows: boolean;
   projectPreferences: ProjectPreference[];
   // The headroom at or below which an account counts as running low.
   lowQuotaPercent: number;
