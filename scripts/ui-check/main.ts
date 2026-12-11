@@ -22,14 +22,18 @@ const SAVED_SNAPSHOT = option('snapshot');
 const VIEWS: { name: string; buttons?: string[]; dialog?: string; after?: string[] }[] = [
   { name: 'main' },
   { name: 'compact', buttons: ['#compact-button'], after: ['#compact-button'] },
-  { name: 'settings', buttons: ['#settings-button'], dialog: '#settings-dialog' },
+  { name: 'settings', buttons: ['#settings-button', '#tab-general'], dialog: '#settings-dialog' },
+  { name: 'settings-accounts', buttons: ['#settings-button', '#tab-accounts'], dialog: '#settings-dialog' },
+  { name: 'settings-account-menu', buttons: ['#settings-button', '#tab-accounts', '.account-menu > summary'], dialog: '#settings-dialog' },
+  { name: 'settings-automation', buttons: ['#settings-button', '#tab-automation'], dialog: '#settings-dialog' },
+  { name: 'settings-data', buttons: ['#settings-button', '#tab-data'], dialog: '#settings-dialog' },
   { name: 'transitions', buttons: ['#transitions-button'], dialog: '#transitions-dialog' },
   { name: 'diagnostics', buttons: ['#diagnostics-button'], dialog: '#diagnostics-dialog' },
   { name: 'handover', buttons: ['#handover-btn', '#handover-preview-btn'], dialog: '#handover-dialog' },
   { name: 'smart-launch', buttons: ['#smart-launch-btn'], dialog: '#smart-launch-dialog' }
 ];
 const INITIAL_HEIGHT = 900;
-// The settings dialog needs a little over 4000px at the narrowest width.
+// Tall enough for the longest dialog at the narrowest width.
 const MAX_HEIGHT = 6000;
 const TIMEOUT_MS = 3 * 60 * 1000;
 const KEYS = Object.keys(LOCALES.en);
@@ -46,8 +50,8 @@ const isPageReport = (value: unknown): value is PageReport =>
 // Runs in the page: visible text that is an i18n key, quota values and buttons that wrapped,
 // and selects too narrow for their chosen option.
 function inspectPage(keys: string[]): PageReport {
-  const visible = (node: Element): boolean =>
-    (node instanceof HTMLElement && node.offsetParent !== null) || node.closest('dialog[open]') !== null;
+  // Shown on the page: not in a closed dialog, tab or menu (whose content keeps a box but no room).
+  const visible = (node: Element): boolean => node.checkVisibility();
   const texts = [...document.querySelectorAll('body *')]
     .filter(node => node.children.length === 0 && visible(node))
     .map(node => node.textContent.trim());

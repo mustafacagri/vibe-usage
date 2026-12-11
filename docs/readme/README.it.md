@@ -116,12 +116,12 @@ Un accesso non completato entro dieci minuti rimuove di nuovo l'account, e l'acc
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Generale:</b> avvio all’accesso, notifiche alla tua soglia di quota bassa, ore silenziose, account affiancati e controllo degli aggiornamenti.</td>
 <td valign="top"><b>Quando un limite si esaurisce:</b> solo suggerirlo, continuare sugli altri account dello strumento o poi sugli altri strumenti in ordine di riserva; anche per progetto.</td>
-<td valign="top"><b>Ordine e modelli:</b> come sono elencati gli strumenti, quale subentra dopo, con quale modello parte ciascuno e ogni quanto si legge la quota.</td>
+<td valign="top"><b>Dati:</b> cronologia dei passaggi, diagnostica, esportazione e importazione delle impostazioni, account rimossi da ripristinare e reset.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>

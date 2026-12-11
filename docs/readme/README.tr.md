@@ -115,12 +115,12 @@ On dakika içinde tamamlanmayan bir giriş hesabı yeniden kaldırır; sonraki h
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Genel:</b> oturum açınca başlatma, düşük kota sınırında bildirim, sessiz saatler, hesapları yan yana gösterme ve güncelleme kontrolü.</td>
 <td valign="top"><b>Limit dolunca:</b> sadece öner, aracın diğer hesaplarında devam et ya da yedek sırasıyla diğer araçlara geç; proje bazında da ayarlanır.</td>
-<td valign="top"><b>Sıra ve modeller:</b> araçların listelenme sırası, sıradaki yedek araç, her aracın başlayacağı model ve kotanın ne sıklıkla okunacağı.</td>
+<td valign="top"><b>Veri:</b> görev devir geçmişi, tanılama, ayarları dışa ve içe aktarma, kaldırılan hesapları geri alma ve sıfırlama.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>

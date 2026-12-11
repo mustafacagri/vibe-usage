@@ -117,12 +117,12 @@ Antigravity можно вручную переключить активный в
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Общие:</b> запуск при входе, уведомления на вашем пороге малой квоты, тихие часы, аккаунты рядом и проверка обновлений.</td>
 <td valign="top"><b>Когда лимит исчерпан:</b> только предложить, продолжить на других аккаунтах инструмента или затем на других инструментах по резервному порядку; также для каждого проекта.</td>
-<td valign="top"><b>Порядок и модели:</b> как перечислены инструменты, какой подхватывает следующим, с какой моделью стартует каждый и как часто читается квота.</td>
+<td valign="top"><b>Данные:</b> история передач, диагностика, экспорт и импорт настроек, возврат удалённых аккаунтов и сброс.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>

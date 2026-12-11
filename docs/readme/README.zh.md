@@ -97,12 +97,12 @@ Claude、Codex 和 Antigravity 每个配置文件文件夹保存一个登录。*
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>常规：</b>登录时启动、在你设定的低额度线发出通知、免打扰时段、账户并排显示以及检查更新。</td>
 <td valign="top"><b>额度用完时：</b>仅提示、在该工具的其他账户上继续，或再按备用顺序交给其他工具；也可按项目设置。</td>
-<td valign="top"><b>顺序与模型：</b>工具的显示顺序、下一个接手的工具、每个工具启动时使用的模型，以及读取额度的频率。</td>
+<td valign="top"><b>数据：</b>交接记录、诊断、导出和导入设置、恢复已移除的账户以及重置。</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>

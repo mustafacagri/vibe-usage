@@ -97,12 +97,12 @@ Claude, Codex, Antigravity는 프로필 폴더마다 하나의 로그인을 보�
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>일반:</b> 로그인 시 실행, 할당량이 낮을 때 알림, 방해 금지 시간, 계정 나란히 보기, 업데이트 확인.</td>
 <td valign="top"><b>한도에 도달하면:</b> 제안만 하기, 도구의 다른 계정에서 계속하기, 또는 대체 순서대로 다른 도구로 넘기기. 프로젝트별로도 설정할 수 있습니다.</td>
-<td valign="top"><b>순서와 모델:</b> 도구 표시 순서, 다음에 이어받을 도구, 각 도구가 시작할 모델, 할당량을 읽는 주기.</td>
+<td valign="top"><b>데이터:</b> 인계 기록, 진단, 설정 내보내기·가져오기, 제거한 계정 복원, 초기화.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>

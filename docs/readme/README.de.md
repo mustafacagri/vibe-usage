@@ -117,12 +117,12 @@ Eine Anmeldung, die nicht innerhalb von zehn Minuten abgeschlossen ist, entfernt
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Allgemein:</b> Start bei der Anmeldung, Benachrichtigung an deiner Knapp-Grenze, Ruhezeiten, Konten nebeneinander und die Update-Prüfung.</td>
 <td valign="top"><b>Wenn ein Limit erreicht ist:</b> nur vorschlagen, auf den anderen Konten des Tools weitermachen oder danach mit den anderen Tools in Ausweichreihenfolge; auch pro Projekt.</td>
-<td valign="top"><b>Reihenfolge und Modelle:</b> wie die Tools aufgelistet werden, welches als Nächstes übernimmt, mit welchem Modell jedes startet und wie oft das Kontingent gelesen wird.</td>
+<td valign="top"><b>Daten:</b> Übergabeverlauf, Diagnose, Export und Import der Einstellungen, entfernte Konten zurückholen und Zurücksetzen.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
