@@ -2201,11 +2201,19 @@ body.compact main {
 
 /* When the limit comes back or runs out, then the account's other limits. */
 .compact-other {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
   font-size: 10px;
   color: var(--text-muted);
+}
+
+.compact-other > span {
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.compact-other > span:not(:last-child)::after {
+  content: ' ·';
 }
 
 .compact-other.warn {

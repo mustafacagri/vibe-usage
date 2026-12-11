@@ -1273,7 +1273,7 @@ function compactWhen(window: KnownWindow): { text: string; warn: boolean } {
   if (window.remainingPercent <= 0 && resetMs > 0)
     return { text: t('compactBackIn', { time: formatDuration(resetMs, language) }), warn: false };
   if (outMs > 0) return { text: t('forecastOutIn', { time: formatDuration(outMs, language) }), warn: true };
-  if (resetMs > 0) return { text: formatDuration(resetMs, language), warn: false };
+  if (resetMs > 0) return { text: t('resetsIn', { time: formatDuration(resetMs, language) }), warn: false };
   return { text: window.durationMinutes ? formatDuration(window.durationMinutes * DURATION_MS.MINUTE, language) : '', warn: false };
 }
 
@@ -1309,21 +1309,25 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
     element('span', 'quota-value', formatPercent(lead.remainingPercent, language))
   );
   const when = compactWhen(lead);
-  const others = line.others.map(
-    w => `${w.scope ?? (shortLimit(w).toLowerCase() || limitLabel(w))} ${formatPercent(w.remainingPercent, language)}`
-  );
-  const sub = element(
-    'div',
-    when.warn ? 'compact-other warn' : 'compact-other',
-    [inUse ? `● ${t('inUseNote')}` : '', when.text, ...others].filter(Boolean).join(' · ')
-  );
+  // Each other limit carries its own reset, so no time on the line is left without its limit.
+  const others = line.others.map(w => {
+    const name = `${w.scope ?? (shortLimit(w).toLowerCase() || limitLabel(w))} ${formatPercent(w.remainingPercent, language)}`;
+    const resetMs = w.resetsAt ? Date.parse(w.resetsAt) - Date.now() : NaN;
+    return resetMs > 0 && w.remainingPercent < 100 ? `${name} (${formatDuration(resetMs, language)})` : name;
+  });
+  // Each part stays whole; a part that does not fit moves to the next line instead of being cut.
+  const sub = element('div', when.warn ? 'compact-other warn' : 'compact-other');
+  sub.append(...[inUse ? `● ${t('inUseNote')}` : '', when.text, ...others].filter(Boolean).map(part => element('span', '', part)));
   segment.append(top, quotaBar(lead.remainingPercent, view.label), sub);
   const freshness = line.stale ? formatFreshness(line.account.fetchedAt, 'stale', format()) : '';
   segment.title = [
     accountName(line.account),
     `${limitLabel(lead)}: ${view.value}`,
     view.reset,
-    ...line.others.map(w => `${limitLabel(w)}: ${describeWindow(w, format()).value}`),
+    ...line.others.map(w => {
+      const other = describeWindow(w, format());
+      return [`${limitLabel(w)}: ${other.value}`, other.reset].filter(Boolean).join(' · ');
+    }),
     freshness
   ]
     .filter(Boolean)
