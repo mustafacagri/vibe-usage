@@ -60,6 +60,7 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
       checkUpdates: true,
       checkServiceStatus: true,
       startIdleWindows: true,
+      startHiddenGroups: false,
       // A project with every choice made, one of them an account that has since been removed.
       projectPreferences: [
         {

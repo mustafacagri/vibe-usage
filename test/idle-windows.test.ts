@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { isUnstarted } from '../src/core/model.ts';
-import { lightestModel } from '../src/providers/common.ts';
+import { lightestModel } from '../src/core/model-families.ts';
 import { createService, type Service } from '../src/core/service.ts';
 import type { FetchResult, ProviderAdapter } from '../src/providers/types.ts';
 import type { Account, MeasuredAccount } from '../src/shared/types.ts';
@@ -20,7 +20,10 @@ test('a window is not started while it is full and has no reset, or one a whole 
   assert.equal(isUnstarted({ ...fiveHours, resetsAt: at(5 * HOUR - 2_000) }, NOW), true, 'Codex: now + 5 hours until first use');
   assert.equal(isUnstarted({ ...fiveHours, resetsAt: at(4 * HOUR) }, NOW), false, 'started an hour ago, nothing spent yet');
   assert.equal(isUnstarted({ ...fiveHours, usedPercent: 1, remainingPercent: 99, resetsAt: null }, NOW), false, 'in use');
-  assert.equal(isUnstarted({ ...fiveHours, resetsAt: null, active: false }, NOW), false, 'paused by the source');
+  const spentWeek = { id: 'week', scope: 'Gemini', usedPercent: 100, remainingPercent: 0, resetsAt: at(40 * HOUR), durationMinutes: 10080 };
+  const paused = { ...fiveHours, scope: 'Gemini', resetsAt: null, active: false };
+  assert.equal(isUnstarted(paused, NOW, [paused, spentWeek]), false, 'Antigravity pauses it while the week is spent');
+  assert.equal(isUnstarted({ ...fiveHours, resetsAt: null, active: false }, NOW), true, 'Claude marks a limit that does not bind inactive');
   assert.equal(
     isUnstarted({ id: 'monthly', usedPercent: 0, remainingPercent: 100, resetsAt: null }, NOW),
     false,
@@ -145,7 +148,7 @@ test('a failed start is not tried again within the hour', async t => {
   assert.equal(session(spare(service))?.startsOnUse, true, 'still not started');
 });
 
-test('the lightest model is picked by the words the tools name their light families with, then the lowest effort', () => {
+test('the lightest model is the fast tier’s, else the balanced one’s, at its lowest effort; else the tool’s first', () => {
   assert.equal(lightestModel(['gpt-6.2-sol', 'gpt-6-luna', 'gpt-5.6-luna']), 'gpt-6-luna', 'the tool’s order breaks a tie');
   assert.equal(
     lightestModel(['gemini-4-neon-low', 'gemini-pro-orchestrator-neon', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-low']),
@@ -157,48 +160,60 @@ test('the lightest model is picked by the words the tools name their light famil
   assert.equal(lightestModel([]), undefined);
 });
 
-test('groups are started on their own: only where another account works in that group, never a hidden one', async t => {
+// Two accounts of a tool with model groups: `work` works in some, `spare` is idle in all.
+async function groupStarts(t: TestContext, stored: object, injected = false): Promise<string[]> {
   const settingsPath = path.join(await tempDir(t, 'vibe-idle-groups-'), 'settings.json');
   await fs.writeFile(
     settingsPath,
-    JSON.stringify({ pinned: false, intervalSeconds: 120, accounts: [], hiddenLimitGroups: ['antigravity:Hidden models'] })
+    JSON.stringify({ pinned: false, intervalSeconds: 120, accounts: [], hiddenLimitGroups: ['claude:Hidden models'], ...stored })
   );
   const group = (scope: string, used: number): FetchResult['windows'] => [
     { id: `${scope}-5h`, scope, remainingPercent: 100 - used, resetsAt: used ? at(2 * HOUR) : null, durationMinutes: 300 },
     { id: `${scope}-week`, scope, remainingPercent: 70, resetsAt: at(90 * HOUR), durationMinutes: 10080 }
   ];
+  // A group with a weekly limit only (Claude's Fable): nothing short to start.
+  const weeklyOnly = (used: number): FetchResult['windows'] => [
+    { id: 'fable-week', scope: 'Fable', remainingPercent: 100 - used, resetsAt: used ? at(90 * HOUR) : null, durationMinutes: 10080 }
+  ];
   const starts: string[] = [];
+  const start = (a: Account, scope?: string): Promise<void> => {
+    starts.push(`${a.id} ${scope ?? ''}`.trim());
+    return Promise.resolve();
+  };
   let notify: () => void = () => undefined;
   const told = new Promise<void>(resolve => (notify = resolve));
+  const adapter: ProviderAdapter = {
+    id: 'claude',
+    discover: () =>
+      Promise.resolve([
+        account({ id: 'claude:work', providerId: 'claude', label: 'work', primary: true }),
+        account({ id: 'claude:spare', providerId: 'claude', label: 'spare', primary: false })
+      ]),
+    fetch: a =>
+      Promise.resolve({
+        windows:
+          a.id === 'claude:work'
+            ? [...group('Main models', 40), ...group('Hidden models', 40), ...group('Quiet models', 0), ...weeklyOnly(30)]
+            : [...group('Main models', 0), ...group('Hidden models', 0), ...group('Quiet models', 0), ...weeklyOnly(0)]
+      }),
+    ...(injected ? {} : { startWindow: (a, _context, scope) => start(a, scope) })
+  };
   const service = await createService({
     settingsPath,
     clock: () => NOW,
     onChange: () => {
       notify();
     },
-    providers: [
-      {
-        id: 'antigravity',
-        discover: () =>
-          Promise.resolve([
-            account({ id: 'antigravity:work', providerId: 'antigravity', label: 'work', primary: true }),
-            account({ id: 'antigravity:spare', providerId: 'antigravity', label: 'spare', primary: false })
-          ]),
-        fetch: a =>
-          Promise.resolve({
-            windows:
-              a.id === 'antigravity:work'
-                ? [...group('Gemini Models', 40), ...group('Hidden models', 40), ...group('Quiet models', 0)]
-                : [...group('Gemini Models', 0), ...group('Hidden models', 0), ...group('Quiet models', 0)]
-          }),
-        startWindow: (a, _context, scope) => {
-          starts.push(`${a.id} ${scope ?? ''}`);
-          return Promise.resolve();
-        }
-      }
-    ]
+    providers: [adapter],
+    ...(injected ? { startWindow: { claude: (a: Account) => start(a) } } : {})
   });
   await service.refresh();
-  await told;
-  assert.deepEqual(starts, ['antigravity:spare Gemini Models']);
+  await Promise.race([told, settle().then(settle)]);
+  return starts.sort();
+}
+
+test('groups are started on their own: only where another account works, short windows only, hidden ones when asked', async t => {
+  assert.deepEqual(await groupStarts(t, {}), ['claude:spare Main models'], 'not a hidden group, nor a weekly-only one');
+  assert.deepEqual(await groupStarts(t, { startHiddenGroups: true }), ['claude:spare Hidden models', 'claude:spare Main models']);
+  assert.deepEqual(await groupStarts(t, {}, true), ['claude:spare'], 'a tool whose start the app passes in');
 });

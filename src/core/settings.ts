@@ -31,7 +31,7 @@ import { isObject, parseJson, pathKey, samePath, writeFileAtomic, type JsonObjec
 import { hasControlChars, normalizeEmail } from './model.ts';
 import { withSettingsLock } from './settings-lock.ts';
 
-// 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows. An older reader
+// 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows, startHiddenGroups. An older reader
 // refuses a key it does not know and would call the file damaged; the higher version tells it the
 // file is a newer version's, which it then leaves alone. Older files read here unchanged.
 const SETTINGS_SCHEMA_VERSION = 3;
@@ -71,6 +71,7 @@ const SETTINGS_KEYS = [
   'checkUpdates',
   'checkServiceStatus',
   'startIdleWindows',
+  'startHiddenGroups',
   'projectPreferences',
   'lowQuotaPercent',
   'quietHours'
@@ -114,6 +115,7 @@ export function defaultSettings(): Settings {
     checkUpdates: true,
     checkServiceStatus: true,
     startIdleWindows: true,
+    startHiddenGroups: false,
     projectPreferences: [],
     lowQuotaPercent: LOW_QUOTA_PERCENT
   };
@@ -371,7 +373,8 @@ export function validateSettings(document: unknown): Settings {
     compact,
     checkUpdates,
     checkServiceStatus,
-    startIdleWindows
+    startIdleWindows,
+    startHiddenGroups
   } = input;
   check(typeof pinned === 'boolean', 'invalid_pinned');
   check(isOptionalBoolean(notifications), 'invalid_notifications');
@@ -383,7 +386,8 @@ export function validateSettings(document: unknown): Settings {
     isOptionalBoolean(compact) &&
       isOptionalBoolean(checkUpdates) &&
       isOptionalBoolean(checkServiceStatus) &&
-      isOptionalBoolean(startIdleWindows),
+      isOptionalBoolean(startIdleWindows) &&
+      isOptionalBoolean(startHiddenGroups),
     'invalid_settings'
   );
   check(
@@ -436,6 +440,7 @@ export function validateSettings(document: unknown): Settings {
     checkUpdates: checkUpdates ?? defaults.checkUpdates,
     checkServiceStatus: checkServiceStatus ?? defaults.checkServiceStatus,
     startIdleWindows: startIdleWindows ?? defaults.startIdleWindows,
+    startHiddenGroups: startHiddenGroups ?? defaults.startHiddenGroups,
     projectPreferences:
       input.projectPreferences === undefined ? defaults.projectPreferences : validateProjectPreferences(input.projectPreferences),
     lowQuotaPercent: lowQuotaPercent ?? defaults.lowQuotaPercent,

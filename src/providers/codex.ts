@@ -8,6 +8,7 @@ import { cleanEnvironment, type Environment } from '../core/environment.ts';
 import { ProviderError } from '../core/errors.ts';
 import { attemptSync, isObject, parseJson } from '../core/files.ts';
 import { MODEL_ID } from '../core/measurements.ts';
+import { EFFORT_ORDER, lightestModel } from '../core/model-families.ts';
 import { isoFromUnixSeconds, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
 import type { QuotaWindow } from '../shared/types.ts';
 import { accountId, APP_NAME, APP_SLUG, DEFAULT_ACCOUNT_KEY, durationLabel, PROFILE_ENV } from '../shared/catalog.ts';
@@ -19,8 +20,6 @@ import {
   MAX_RESPONSE_BYTES,
   processStartError,
   readCredentialFile,
-  EFFORT_ORDER,
-  lightestModel,
   remainingTimeout,
   runProcess as defaultRunProcess,
   START_WINDOW_PROMPT,

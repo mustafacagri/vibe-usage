@@ -153,7 +153,7 @@ Las credenciales existentes se leen en memoria; sus documentos pueden contener t
 
 Los ajustes, etiquetas de cuentas, rutas, historial de cuota y últimas mediciones se guardan localmente. Continuar en otra cuenta copia la conversación completa. `VIBE_HANDOVER.md` contiene contexto con datos sensibles ocultos; no se garantiza detectar todos los formatos de secretos. Revisa la vista previa antes de transferir. Un archivo ya rastreado por Git o una exclusión fallida impiden la transferencia. Cursor conserva sus propias preguntas de confianza.
 
-Las cuotas usan los endpoints del proveedor y la comprobación de versiones usa GitHub. Mientras una cuenta de Codex o Antigravity trabaja, la app inicia la ventana de 5 horas de las inactivas con una petición de una línea mediante `codex exec` o `agy -p` (se desactiva en Ajustes → General). Descargar e instalar son acciones separadas del usuario. Consulta [Privacidad y datos locales](../PRIVACY.md).
+Las cuotas usan los endpoints del proveedor y la comprobación de versiones usa GitHub. Mientras una cuenta de Claude, Codex o Antigravity trabaja, la app inicia la ventana de 5 horas de las inactivas con una petición de una línea mediante `claude -p`, `codex exec` o `agy -p` (se desactiva en Ajustes → General). Descargar e instalar son acciones separadas del usuario. Consulta [Privacidad y datos locales](../PRIVACY.md).
 
 ## Instalación
 

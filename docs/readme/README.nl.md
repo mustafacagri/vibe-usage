@@ -153,7 +153,7 @@ Bestaande aanmeldgegevens worden in het geheugen gelezen; de documenten kunnen t
 
 Instellingen, accountlabels, paden, quotumgeschiedenis en laatste metingen blijven op de lokale schijf. Doorgaan met een ander account kopieert het volledige gesprek. `VIBE_HANDOVER.md` bevat opgeschoonde gesprekscontext; niet elk geheim formaat kan worden herkend. Bekijk de voorvertoning vóór de overdracht. Een bestand dat Git al volgt of een mislukte Git-uitsluiting stopt de overdracht. Cursor behoudt zijn eigen vertrouwensvragen.
 
-Quotumverzoeken gaan naar de aanbieder en versiecontroles naar GitHub. Terwijl een Codex- of Antigravity-account werkt, start de app het 5-uursvenster van ongebruikte accounts met een verzoek van één regel via `codex exec` of `agy -p` (uit te zetten in Instellingen → Algemeen). Downloaden en installeren zijn afzonderlijke gebruikersacties. Zie [Privacy en lokale gegevens](../PRIVACY.md).
+Quotumverzoeken gaan naar de aanbieder en versiecontroles naar GitHub. Terwijl een Claude-, Codex- of Antigravity-account werkt, start de app het 5-uursvenster van ongebruikte accounts met een verzoek van één regel via `claude -p`, `codex exec` of `agy -p` (uit te zetten in Instellingen → Algemeen). Downloaden en installeren zijn afzonderlijke gebruikersacties. Zie [Privacy en lokale gegevens](../PRIVACY.md).
 
 ## Installatie
 

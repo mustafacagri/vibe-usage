@@ -131,6 +131,9 @@ export interface ServiceOptions {
   // For each tool that can, gets a fresh sign-in from the tool itself for an account whose saved
   // one expired; true when it did. A tool without one keeps an expired sign-in until it runs there.
   renewSignIn?: Partial<Record<ProviderId, (account: Account) => Promise<boolean>>>;
+  // Starts an idle account's 5-hour window, for a tool whose adapter does not (Claude: its runner
+  // lives with the sign-in renewal, which sends the same request).
+  startWindow?: Partial<Record<ProviderId, (account: Account) => Promise<void>>>;
   // Called when the state changed outside a refresh (an account read again after its renewal), or
   // within one before it ends (which account the tool's app runs with, known early).
   onChange?: () => void;
@@ -190,6 +193,7 @@ export async function createService({
   settingsPath,
   measurementsPath,
   renewSignIn,
+  startWindow: startWindowFor,
   onChange,
   providers: injected,
   clock = Date.now,
@@ -501,7 +505,8 @@ export async function createService({
 
   function applyResult(target: MeasuredAccount, result: FetchResult, fetchedAt: string): void {
     delete target.awaitingRead;
-    const windows = result.windows.map(normalizeWindow).map(window => markUnstarted(window, target.id, Date.parse(fetchedAt)));
+    const normalized = result.windows.map(normalizeWindow);
+    const windows = normalized.map(window => markUnstarted(window, normalized, target.id, Date.parse(fetchedAt)));
     if (!windows.length && result.status !== 'no_limits_reported') throw new ProviderError('invalid_response');
     if (result.plan) target.plan = result.plan;
     // A list counts for the reading that brought it: none now is unknown, not the last one.
@@ -532,8 +537,8 @@ export async function createService({
   // A window whose clock has not started has no reset to count down to: it starts at the next use.
   // One the app just started reads like an unstarted one for a moment (its reset is a whole
   // window away), so a start of the app's own within that window counts as its start.
-  function markUnstarted(window: QuotaWindow, accountId: string, fetchedAtMs: number): QuotaWindow {
-    if (!isUnstarted(window, fetchedAtMs)) return window;
+  function markUnstarted(window: QuotaWindow, windows: readonly QuotaWindow[], accountId: string, fetchedAtMs: number): QuotaWindow {
+    if (!isUnstarted(window, fetchedAtMs, windows)) return window;
     const started = windowStartedAt.get(startKey(accountId, window.scope));
     if (started !== undefined && window.resetsAt && window.durationMinutes && fetchedAtMs - started < window.durationMinutes * 60_000)
       return window;
@@ -588,13 +593,16 @@ export async function createService({
   // now, it resets sooner once work moves there; started at first use, a full 5 hours later. A
   // group the user hid counts for neither. A window is started once; a failed start waits an hour.
   const START_WINDOW_BUDGET_MS = 150_000;
+  // Only a short window is worth starting early: a weekly one runs for days whatever happens.
+  const START_WINDOW_MAX_MINUTES = 300;
   const START_RETRY_MS = 60 * 60_000;
   const startFailedAt = new Map<string, number>();
   const startingWindows = new Set<ProviderId>();
   // The account's shown limits of one group, by scope.
   function groups(account: MeasuredAccount): Map<string | undefined, QuotaWindow[]> {
     const byScope = new Map<string | undefined, QuotaWindow[]>();
-    for (const window of visibleAccountWindows(account, settings.hiddenLimitGroups))
+    const shown = settings.startHiddenGroups ? account.windows : visibleAccountWindows(account, settings.hiddenLimitGroups);
+    for (const window of shown)
       if (!window.partial && window.section !== 'details' && !window.stale)
         byScope.set(window.scope, [...(byScope.get(window.scope) ?? []), window]);
     return byScope;
@@ -607,14 +615,16 @@ export async function createService({
   }
   function isIdle(accountId: string, scope: string | undefined, windows: readonly QuotaWindow[], now: number): boolean {
     const session = sessionWindow(windows);
-    if (!session?.startsOnUse || windows.some(w => (w.remainingPercent ?? 0) <= 0)) return false;
+    if (!session?.startsOnUse || (session.durationMinutes ?? 0) > START_WINDOW_MAX_MINUTES) return false;
+    if (windows.some(w => (w.remainingPercent ?? 0) <= 0)) return false;
     const key = startKey(accountId, scope);
     if (now - (startFailedAt.get(key) ?? Number.NEGATIVE_INFINITY) < START_RETRY_MS) return false;
     const started = windowStartedAt.get(key);
     return started === undefined || now - started >= (session.durationMinutes ?? 0) * 60_000;
   }
   async function startIdleWindows(adapter: ProviderAdapter, provider: ProviderState): Promise<void> {
-    const startWindow = adapter.startWindow?.bind(adapter);
+    const injected = startWindowFor?.[adapter.id];
+    const startWindow = adapter.startWindow?.bind(adapter) ?? (injected ? (account: Account) => injected(account) : undefined);
     if (!startWindow || startingWindows.has(adapter.id)) return;
     const readable = provider.accounts.filter(account => account.status === 'ok' && !account.awaitingRead);
     const working = new Set<string | undefined>();
@@ -783,7 +793,11 @@ export async function createService({
 
     await early;
     await markActiveSignIns(adapter, provider);
-    if (settings.startIdleWindows && adapter.startWindow && !settings.hiddenProviders.includes(adapter.id))
+    if (
+      settings.startIdleWindows &&
+      (adapter.startWindow || startWindowFor?.[adapter.id]) &&
+      !settings.hiddenProviders.includes(adapter.id)
+    )
       void startIdleWindows(adapter, provider);
     const { accounts } = provider;
     provider.status = aggregateProviderStatus(accounts);

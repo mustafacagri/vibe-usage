@@ -961,6 +961,16 @@ dialog header h2 {
   user-select: none;
 }
 
+/* An option that only applies while the one above it is on */
+.toggle-row.toggle-sub {
+  padding-left: 23px;
+}
+
+.toggle-row:has(input:disabled) {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .toggle-row input[type='checkbox'] {
   flex: none;
   cursor: pointer;

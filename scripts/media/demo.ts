@@ -88,6 +88,7 @@ export function snapshot(
       checkUpdates: true,
       checkServiceStatus: true,
       startIdleWindows: true,
+      startHiddenGroups: false,
       projectPreferences: [{ projectDir: PROJECT_DIR, tool: 'claude', model: 'opus', accountId: 'claude:work', autoContinue: 'accounts' }],
       lowQuotaPercent: 20,
       quietHours: { start: '23:00', end: '08:00' },

@@ -523,28 +523,6 @@ export type RunProcess = (binary: string, args: readonly string[], options?: Run
 // The one-line request that starts an idle account's window; its answer is not read.
 export const START_WINDOW_PROMPT = 'Reply with the single word OK.';
 
-// The lightest of a tool's models, for a request whose answer does not matter (starting a window):
-// limits are spent in proportion to a model's cost, and the tools name their light families with
-// these words. Then the lowest reasoning effort an id carries (`-low`). Ties keep the tool's order;
-// with no known word, the tool's first model at its lowest effort.
-const LIGHT_MODEL_WORDS = ['hydrogen', 'luna', 'haiku', 'flash', 'lite', 'nano', 'mini', 'sonnet'];
-// Agent-level models run more than one model per request.
-const HEAVY_MODEL_WORDS = ['orchestrator', 'opus'];
-export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
-export function lightestModel(ids: readonly string[]): string | undefined {
-  const rank = (id: string): [number, number] => {
-    const words = id.toLowerCase().split(/[^a-z0-9.]+/);
-    const light = words.some(word => HEAVY_MODEL_WORDS.includes(word))
-      ? LIGHT_MODEL_WORDS.length + 1
-      : Math.min(...words.map(word => LIGHT_MODEL_WORDS.indexOf(word)).filter(index => index >= 0), LIGHT_MODEL_WORDS.length);
-    const effort = EFFORT_ORDER.indexOf(words.at(-1) ?? '');
-    return [light, effort >= 0 ? effort : EFFORT_ORDER.indexOf('medium')];
-  };
-  return ids
-    .map((id, order) => ({ id, order, rank: rank(id) }))
-    .sort((p, q) => p.rank[0] - q.rank[0] || p.rank[1] - q.rank[1] || p.order - q.order)[0]?.id;
-}
-
 // spawn throws some failures (Windows' refusal to start a program among them) instead of emitting them.
 const spawnPiped = (binary: string, args: readonly string[], env: Record<string, string>, cwd?: string) =>
   spawn(binary, args, { env, ...(cwd ? { cwd } : {}), shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });

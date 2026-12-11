@@ -273,6 +273,7 @@ const ui = {
   appVersion: $('#app-version', HTMLElement),
   checkServiceStatus: $('#check-service-status', HTMLInputElement),
   startIdleWindows: $('#start-idle-windows', HTMLInputElement),
+  startHiddenGroups: $('#start-hidden-groups', HTMLInputElement),
   lowQuota: $('#low-quota', HTMLSelectElement),
   quietHours: $('#quiet-hours', HTMLInputElement),
   quietHoursTimes: $('#quiet-hours-times', HTMLElement),
@@ -2149,6 +2150,8 @@ async function renderSettings(): Promise<void> {
   ui.checkUpdates.checked = settings.checkUpdates;
   ui.checkServiceStatus.checked = settings.checkServiceStatus;
   ui.startIdleWindows.checked = settings.startIdleWindows;
+  ui.startHiddenGroups.checked = settings.startHiddenGroups;
+  ui.startHiddenGroups.disabled = !settings.startIdleWindows;
   const { appVersion } = current();
   ui.appVersion.hidden = !appVersion;
   ui.appVersion.textContent = appVersion ? t('appVersionLabel', { version: appVersion }) : '';
@@ -2185,6 +2188,7 @@ onChange(ui.compareAccounts, () => saveSettings({ compareAccounts: ui.compareAcc
 onChange(ui.checkUpdates, () => saveSettings({ checkUpdates: ui.checkUpdates.checked }));
 onChange(ui.checkServiceStatus, () => saveSettings({ checkServiceStatus: ui.checkServiceStatus.checked }));
 onChange(ui.startIdleWindows, () => saveSettings({ startIdleWindows: ui.startIdleWindows.checked }));
+onChange(ui.startHiddenGroups, () => saveSettings({ startHiddenGroups: ui.startHiddenGroups.checked }));
 onChange(ui.lowQuota, () => saveSettings({ lowQuotaPercent: Number(ui.lowQuota.value) }));
 // Quiet hours are saved once both times are valid and different; the inputs keep the choice.
 function saveQuietHours(): Promise<void> {

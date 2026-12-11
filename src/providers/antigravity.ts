@@ -8,6 +8,7 @@ import { cleanEnvironment, type Environment } from '../core/environment.ts';
 import { AppError, ProviderError, systemErrorCode } from '../core/errors.ts';
 import { attemptSync, field, isObject, parseJson } from '../core/files.ts';
 import { MODEL_ID } from '../core/measurements.ts';
+import { lightestModel } from '../core/model-families.ts';
 import { hasControlChars, isoFromUnixSeconds, normalizeEmail, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
 import { accountId, APP_SLUG, durationLabel, isOneOf, MAX_LABEL_LENGTH, MEDIA_TYPE, MINUTES, type PeriodLabel } from '../shared/catalog.ts';
 import type { Account, QuotaWindow } from '../shared/types.ts';
@@ -21,7 +22,6 @@ import {
   readCredentialFile,
   readJsonResponse,
   remainingTimeout,
-  lightestModel,
   runProcess as defaultRunProcess,
   settleOnce,
   START_WINDOW_PROMPT,

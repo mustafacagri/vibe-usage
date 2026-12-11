@@ -34,6 +34,7 @@ const MODEL_FAMILIES: Readonly<Record<string, ModelFamily>> = {
   nano: { tier: 'fast' },
   lite: { tier: 'fast' },
   spark: { tier: 'fast' },
+  hydrogen: { tier: 'fast' },
   gemini: { quotaScope: true },
   gpt: { quotaScope: true }
 };
@@ -74,6 +75,28 @@ export function quotaScopeFamily(model: string | undefined): { name: string; sco
 export const CLAUDE_ALIASES: readonly string[] = MODEL_TIERS.flatMap(tier =>
   FAMILIES.filter(f => f.tier === tier && f.claudeAlias).map(f => f.name)
 );
+
+// Reasoning efforts as model ids name their variants (`gemini-4-hydrogen-low`), lowest first.
+export const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const effortRank = (model: string): number => EFFORT_ORDER.indexOf(model.toLowerCase().split('-').at(-1) ?? '');
+const variantBase = (model: string): string => (effortRank(model) >= 0 ? model.slice(0, model.lastIndexOf('-')) : model);
+
+// The lightest of a tool's models, for a request whose answer does not matter (starting a
+// window): limits are spent in proportion to a model's cost. The most preferred family of the
+// fast tier the list has, else of the balanced one, else the list's first model; then its variant
+// of the lowest effort.
+export function lightestModel(models: readonly string[]): string | undefined {
+  const light = (['fast', 'balanced'] as const)
+    .flatMap(tier => tierFamilies(tier).map(family => ({ tier, family })))
+    .map(({ tier, family }) => models.find(m => nameMatchesFamily(m, family) && modelTier(m) === tier))
+    .find(Boolean);
+  const choice = light ?? models[0];
+  if (choice === undefined) return undefined;
+  const base = variantBase(choice);
+  return models
+    .filter(m => variantBase(m) === base)
+    .sort((p, q) => (effortRank(p) < 0 ? 99 : effortRank(p)) - (effortRank(q) < 0 ? 99 : effortRank(q)))[0];
+}
 
 // Claude Code's alias for the newest model of the tier.
 export function claudeAlias(tier: ModelTier): string {
