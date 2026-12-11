@@ -116,12 +116,12 @@ Un accesso non completato entro dieci minuti rimuove di nuovo l'account, e l'acc
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Generale:</b> avvio all’accesso, notifiche alla tua soglia di quota bassa, ore silenziose, account affiancati e controllo degli aggiornamenti.</td>
 <td valign="top"><b>Quando un limite si esaurisce:</b> solo suggerirlo, continuare sugli altri account dello strumento o poi sugli altri strumenti in ordine di riserva; anche per progetto.</td>
-<td valign="top"><b>Ordine e modelli:</b> come sono elencati gli strumenti, quale subentra dopo, con quale modello parte ciascuno e ogni quanto si legge la quota.</td>
+<td valign="top"><b>Dati:</b> cronologia dei passaggi, diagnostica, esportazione e importazione delle impostazioni, account rimossi da ripristinare e reset.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -153,7 +153,7 @@ Le credenziali esistenti vengono lette in memoria; i documenti possono contenere
 
 Impostazioni, etichette degli account, percorsi, cronologia delle quote e ultime misurazioni restano sul disco locale. Continuare su un altro account copia l’intera conversazione. `VIBE_HANDOVER.md` contiene contesto ripulito, ma non è possibile riconoscere ogni formato di segreto. Controlla l’anteprima prima del trasferimento. Un file già tracciato da Git o un’esclusione fallita bloccano il trasferimento. Cursor conserva le proprie richieste di fiducia.
 
-Le quote usano gli endpoint del fornitore e le versioni vengono controllate su GitHub. Download e installazione sono azioni separate dell’utente. Vedi [Privacy e dati locali](../PRIVACY.md).
+Le quote usano gli endpoint del fornitore e le versioni vengono controllate su GitHub. L’app avvia le finestre di 5 ore non iniziate degli account Claude, Codex e Antigravity con una richiesta di una riga tramite `claude -p`, `codex exec` o `agy -p` (si disattiva in Impostazioni → Automazione). Download e installazione sono azioni separate dell’utente. Vedi [Privacy e dati locali](../PRIVACY.md).
 
 ## Installazione
 

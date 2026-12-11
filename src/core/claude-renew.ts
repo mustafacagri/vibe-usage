@@ -15,6 +15,7 @@ import { findCommand } from '../providers/common.ts';
 import type { Account } from '../shared/types.ts';
 import { applyEnvironment, environmentChanges } from './environment.ts';
 import { profileEnvironment } from './launch.ts';
+import { APP_SLUG } from '../shared/catalog.ts';
 import { claudeAlias } from './model-families.ts';
 
 const RENEW_DIR = 'renew';
@@ -76,6 +77,30 @@ export interface RenewOptions {
   clock?: () => number;
   runProcess?: RunProcess;
   readCredentials?: (account: Account) => Promise<unknown>;
+}
+
+// Starting an idle profile's 5-hour window (the service's startIdleWindows) takes the same
+// request, from an empty folder of its own; unlike a renewal, a request that failed is a failure.
+const runChecked: RunProcess = (binary, args, options) =>
+  new Promise((resolve, reject) => {
+    execFile(binary, [...args], options, error => {
+      if (error) reject(new Error(error.message));
+      else resolve();
+    });
+  });
+export async function startClaudeWindow(account: Account, { runProcess = runChecked }: { runProcess?: RunProcess } = {}): Promise<void> {
+  const cwd = await fsp.mkdtemp(path.join(os.tmpdir(), `${APP_SLUG}-start-`));
+  try {
+    const command = await findCommand('claude');
+    await runProcess(command.binary, [...command.args, ...RENEW_ARGS], {
+      cwd,
+      env: applyEnvironment(environmentChanges(profileEnvironment(account))),
+      timeout: RENEW_TIMEOUT_MS,
+      windowsHide: true
+    });
+  } finally {
+    await fsp.rm(cwd, { recursive: true, force: true });
+  }
 }
 
 // True when the profile's sign-in was renewed (its expiry moved on, into the future).

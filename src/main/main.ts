@@ -31,7 +31,7 @@ import { createQuotaWatch, describeAlert, describeNotice, trayTool, trayTooltip,
 import { createHistory } from '../core/history.ts';
 import { createTokenUsage } from '../core/token-usage.ts';
 import { hasAntigravityBackup, restoreAntigravityBackup, switchAntigravityAccount } from '../core/antigravity-switch.ts';
-import { renewClaudeSignIn } from '../core/claude-renew.ts';
+import { renewClaudeSignIn, startClaudeWindow } from '../core/claude-renew.ts';
 import { loginShellPath, mergePath } from '../core/shell-path.ts';
 import { MEASUREMENTS_FILE } from '../core/measurements.ts';
 import { createService, type Service } from '../core/service.ts';
@@ -363,7 +363,8 @@ async function start(): Promise<void> {
     measurementsPath: path.join(dataDir, MEASUREMENTS_FILE),
     renewSignIn: {
       claude: account => renewClaudeSignIn(account, { dataDir, home: homeDir })
-    }
+    },
+    startWindow: { claude: account => startClaudeWindow(account) }
   });
   const history = await createHistory({ dataDir });
   const tokenUsage = await createTokenUsage({ dataDir, homeDir });

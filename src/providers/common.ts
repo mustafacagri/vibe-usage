@@ -512,6 +512,7 @@ export function processStartError(error: unknown, otherwise: ProviderErrorCode =
 
 export interface RunOptions extends Partial<RefreshContext> {
   env?: Record<string, string>;
+  cwd?: string;
   platform?: NodeJS.Platform;
   timeoutMs?: number;
   maxBytes?: number;
@@ -519,16 +520,19 @@ export interface RunOptions extends Partial<RefreshContext> {
 
 export type RunProcess = (binary: string, args: readonly string[], options?: RunOptions) => Promise<string>;
 
+// The one-line request that starts an idle account's window; its answer is not read.
+export const START_WINDOW_PROMPT = 'Reply with the single word OK.';
+
 // spawn throws some failures (Windows' refusal to start a program among them) instead of emitting them.
-const spawnPiped = (binary: string, args: readonly string[], env: Record<string, string>) =>
-  spawn(binary, args, { env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+const spawnPiped = (binary: string, args: readonly string[], env: Record<string, string>, cwd?: string) =>
+  spawn(binary, args, { env, ...(cwd ? { cwd } : {}), shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
 
 // Runs a binary without a shell and resolves with its stdout. The environment has no
 // credential overrides unless `env` is given.
 export const runProcess: RunProcess = (
   binary,
   args,
-  { env, platform = process.platform, timeoutMs = DEFAULT_PROCESS_TIMEOUT_MS, maxBytes = MAX_RESPONSE_BYTES, ...context } = {}
+  { env, cwd, platform = process.platform, timeoutMs = DEFAULT_PROCESS_TIMEOUT_MS, maxBytes = MAX_RESPONSE_BYTES, ...context } = {}
 ) =>
   new Promise((resolve, reject) => {
     if (!isValidBinary(binary, platform) || args.some(arg => arg.includes('\0'))) {
@@ -543,7 +547,7 @@ export const runProcess: RunProcess = (
     }
     let child: ReturnType<typeof spawnPiped>;
     try {
-      child = spawnPiped(binary, args, env ?? cleanEnvironment({}, platform));
+      child = spawnPiped(binary, args, env ?? cleanEnvironment({}, platform), cwd);
     } catch (error) {
       reject(processStartError(error));
       return;

@@ -11,7 +11,6 @@ import {
   normalizeProviderOrder,
   PROVIDER_IDS,
   providerById,
-  PROVIDERS,
   ACCOUNT_READ_MINUTES,
   REFRESH_INTERVAL_SECONDS,
   type AddableProviderId,
@@ -272,6 +271,8 @@ const ui = {
   checkUpdates: $('#check-updates', HTMLInputElement),
   appVersion: $('#app-version', HTMLElement),
   checkServiceStatus: $('#check-service-status', HTMLInputElement),
+  startIdleWindows: $('#start-idle-windows', HTMLInputElement),
+  startHiddenGroups: $('#start-hidden-groups', HTMLInputElement),
   lowQuota: $('#low-quota', HTMLSelectElement),
   quietHours: $('#quiet-hours', HTMLInputElement),
   quietHoursTimes: $('#quiet-hours-times', HTMLElement),
@@ -304,11 +305,11 @@ const ui = {
   updateInstall: $('#update-install', HTMLButtonElement),
   updateDismiss: $('#update-dismiss', HTMLButtonElement),
   updateNote: $('#update-note', HTMLElement),
-  homeOrder: $('#home-order', HTMLElement),
   interval: $('#interval', HTMLSelectElement),
   providerOrder: $('#provider-order', HTMLElement),
-  preferredModels: $('#preferred-models', HTMLElement),
   accountSettings: $('#account-settings', HTMLElement),
+  restoreAccounts: $('#restore-accounts', HTMLElement),
+  settingsTabs: [...document.querySelectorAll<HTMLButtonElement>('.settings-tab')],
   handoverButton: $('#handover-btn', HTMLButtonElement),
   handoverDialog: $('#handover-dialog', HTMLDialogElement),
   handoverProject: $('#handover-project-input', HTMLInputElement),
@@ -571,6 +572,11 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
   if (view.reset && resetMs > 0) {
     const reset = element('span', 'quota-reset', formatDuration(resetMs, language));
     reset.title = [view.reset, view.resetAt].filter(Boolean).join(' · ');
+    line.append(reset);
+  } else if (window.startsOnUse) {
+    // Not started: its clock runs from the account's next use, so there is nothing to count down.
+    const reset = element('span', 'quota-reset', t('notStarted'));
+    reset.title = view.reset;
     line.append(reset);
   }
   cell.append(line);
@@ -1286,8 +1292,10 @@ function shortLimit(window: QuotaWindow): string {
 }
 
 // When a limit comes back: spent, when it resets; else when it runs out at this pace, or resets;
-// a limit not started yet shows its length (a fresh 5-hour window reads "5h").
+// a limit whose clock has not started says it starts at first use; one without a reset shows its
+// length.
 function compactWhen(window: KnownWindow): { text: string; warn: boolean } {
+  if (window.startsOnUse) return { text: t('startsOnUse'), warn: false };
   const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
   const outMs = window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
   if (window.remainingPercent <= 0 && resetMs > 0)
@@ -1638,109 +1646,71 @@ const saveSettings = (patch: SettingsPatch): Promise<void> =>
     render(await vibe.saveSettings(patch));
   });
 
+// A list in which each tool can move one place up or down; the one it passes takes its place.
+function moveButton(direction: -1 | 1, name: string, onMove: (() => Promise<void>) | undefined): HTMLButtonElement {
+  const button = element('button', 'icon-button', direction < 0 ? '↑' : '↓');
+  button.type = 'button';
+  button.title = t(direction < 0 ? 'moveUp' : 'moveDown', { name });
+  button.setAttribute('aria-label', button.title);
+  button.disabled = !onMove;
+  if (onMove) onClick(button, onMove);
+  return button;
+}
+
+function swapped<T>(list: readonly T[], from: number, to: number): T[] {
+  return list.map((item, i) => (i === from ? (list.at(to) ?? item) : i === to ? (list.at(from) ?? item) : item));
+}
+
 function renderProviderOrder(): void {
   const order = normalizeProviderOrder(current().settings.providerOrder);
   ui.providerOrder.replaceChildren(
     ...order.map((providerId, slot) => {
-      const row = element('div', 'fallback-slot');
-      const select = element('select');
-      select.id = `provider-slot-${slot}`;
-      fillSelect(
-        select,
-        WORK_PROVIDER_IDS.map(id => [id, providerLabel(id)] as const),
-        providerId
-      );
-      select.setAttribute('aria-label', t('slotLabel', { n: slot + 1 }));
-      const label = element('label');
-      label.htmlFor = select.id;
-      label.append(element('span', 'fallback-slot-badge', String(slot + 1)));
-      // Choosing a provider for a slot swaps it with the slot that held it.
-      onChange(select, async () => {
-        const chosen = order.find(id => id === select.value);
-        if (!chosen) return;
-        const next = [...order];
-        next[order.indexOf(chosen)] = providerId;
-        next[slot] = chosen;
-        await saveSettings({ providerOrder: next });
-        renderProviderOrder();
-        // Without an order of its own, the window follows this one.
-        renderHomeOrder();
-      });
-      row.append(label, select);
-      return row;
-    })
-  );
-}
-
-// The window's own order: moving a tool swaps it with its neighbour.
-function renderHomeOrder(): void {
-  const order = displayOrder(current().settings);
-  ui.homeOrder.replaceChildren(
-    ...order.map((providerId, slot) => {
-      const row = element('div', 'home-order-row');
+      const row = element('li', 'fallback-row');
       row.dataset.provider = providerId;
-      const move = (offset: number, arrow: string, labelKey: MessageKey): HTMLButtonElement => {
-        const button = element('button', 'order-button', arrow);
-        button.type = 'button';
-        button.title = t(labelKey, { name: providerById(providerId).name });
-        button.setAttribute('aria-label', button.title);
-        const neighbour = order[slot + offset];
-        button.disabled = !neighbour;
-        onClick(button, async () => {
-          if (!neighbour) return;
-          const next = [...order];
-          next[slot] = neighbour;
-          next[slot + offset] = providerId;
-          await saveSettings({ homeOrder: next });
-          renderHomeOrder();
-        });
-        return button;
+      const move = (direction: -1 | 1): HTMLButtonElement => {
+        const to = slot + direction;
+        return moveButton(
+          direction,
+          providerById(providerId).name,
+          to < 0 || to >= order.length
+            ? undefined
+            : async () => {
+                await saveSettings({ providerOrder: swapped(order, slot, to) });
+                renderProviderOrder();
+                // Without an order of its own, the window follows this one.
+                renderAccounts();
+              }
+        );
       };
-      const { hiddenProviders } = current().settings;
-      const hidden = hiddenProviders.includes(providerId);
-      const toggle = element('button', 'order-button', hidden ? '🚫' : '👁');
-      toggle.type = 'button';
-      toggle.title = t(hidden ? 'showTool' : 'hideTool', { name: providerById(providerId).name });
-      toggle.setAttribute('aria-label', toggle.title);
-      toggle.setAttribute('aria-pressed', String(hidden));
-      // A tool that runs work always stays: the window would have nothing to show.
-      toggle.disabled =
-        !hidden && providerById(providerId).runsWork && WORK_PROVIDER_IDS.every(id => id === providerId || hiddenProviders.includes(id));
-      onClick(toggle, async () => {
-        await saveSettings({
-          hiddenProviders: hidden ? hiddenProviders.filter(id => id !== providerId) : [...hiddenProviders, providerId]
-        });
-        renderHomeOrder();
-      });
-      row.classList.toggle('hidden-tool', hidden);
-      row.append(element('span', 'home-order-name', providerLabel(providerId)), move(-1, '↑', 'moveUp'), move(1, '↓', 'moveDown'), toggle);
+      row.append(
+        element('span', 'fallback-slot-badge', String(slot + 1)),
+        element('span', 'fallback-name', providerLabel(providerId)),
+        move(-1),
+        move(1)
+      );
       return row;
     })
   );
 }
 
-async function renderPreferredModels(): Promise<void> {
-  if (!models) ui.preferredModels.replaceChildren(loadingNote());
+// The tool's default model, for a handover or a smart launch, when the tool takes one.
+async function fillPreferredModel(provider: Provider, select: HTMLSelectElement): Promise<void> {
   const available = await getModels();
-  const { preferredModels } = current().settings;
-  ui.preferredModels.replaceChildren(
-    ...PROVIDERS.filter(p => p.acceptsModel).map(provider => {
-      const row = element('div', 'model-dropdown-row');
-      row.dataset.provider = provider.id;
-      const select = element('select', 'model-select');
-      select.id = `preferred-${provider.id}`;
-      fillSelect(select, modelChoices(available[provider.id], preferredModels[provider.id]), preferredModels[provider.id] ?? '');
-      onChange(select, async () => {
-        const { [provider.id]: _previous, ...others } = current().settings.preferredModels;
-        await saveSettings({ preferredModels: select.value ? { ...others, [provider.id]: select.value } : others });
-      });
-      const label = element('label');
-      label.htmlFor = select.id;
-      label.append(element('span', 'badge-icon-mini provider-color', provider.glyph), ` ${provider.name}`);
-      row.append(label, select);
-      return row;
-    })
-  );
+  const chosen = current().settings.preferredModels[provider.id];
+  fillSelect(select, modelChoices(available[provider.id], chosen), chosen ?? '');
+}
+
+function preferredModelSelect(provider: Provider): HTMLSelectElement {
+  const select = element('select', 'compact-select model-select');
+  select.id = `preferred-${provider.id}`;
+  select.setAttribute('aria-label', `${provider.name} · ${t('preferredModelsTitle')}`);
+  select.title = t('preferredModelsSubtitle');
+  onChange(select, async () => {
+    const { [provider.id]: _previous, ...others } = current().settings.preferredModels;
+    await saveSettings({ preferredModels: select.value ? { ...others, [provider.id]: select.value } : others });
+  });
+  void fillPreferredModel(provider, select);
+  return select;
 }
 
 // One row per project: its tool, model, account and continuation, each optional. A choice the
@@ -1938,46 +1908,55 @@ const measuredAccount = (account: Account): MeasuredAccount | undefined =>
     .providers.find(p => p.id === account.providerId)
     ?.accounts.find(a => a.id === account.id);
 
+const readEveryText = (minutes: number): string =>
+  new Intl.DurationFormat(language, { style: 'long' }).format({ hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+
+// One line per account: the main-account star, its name, plan and state; naming, reading and
+// removal sit behind its menu.
 function accountRow(provider: Provider, account: Account): HTMLElement {
   const item = element('div', 'account-item');
-  const top = element('div', 'account-item-top');
-  const radioLabel = element('label', 'account-radio-label');
-  const radio = element('input');
-  radio.type = 'radio';
-  radio.name = `primary-${provider.id}`;
-  radio.checked = account.primary;
-  onChange(radio, async () => {
+  item.dataset.account = account.id;
+  const name = accountName(account);
+  const star = element('button', `star-button${account.primary ? ' is-primary' : ''}`, account.primary ? '★' : '☆');
+  star.type = 'button';
+  star.title = t(account.primary ? 'isPrimary' : 'makePrimary', { name });
+  star.setAttribute('aria-label', star.title);
+  star.setAttribute('aria-pressed', String(account.primary));
+  onClick(star, async () => {
+    if (account.primary) return;
     await saveSettings({
       accounts: current().settings.accounts.map(a => (a.providerId === provider.id ? { ...a, primary: a.id === account.id } : a))
     });
-    await renderSettings();
+    renderAccounts();
   });
-  radioLabel.append(
-    radio,
-    element('span', 'account-mini-icon provider-color', provider.glyph),
-    element('span', `primary-text${account.primary ? ' is-primary' : ''}`, t(account.primary ? 'primaryAccount' : 'secondaryAccount'))
-  );
-  const remove = element('button', 'remove-account', t('removeAccount'));
-  remove.setAttribute('aria-label', `${accountName(account)} ${t('removeAccount')}`);
-  onClick(remove, async () => {
-    if (!confirm(t('confirmRemoveAccount', { label: accountName(account) }))) return;
-    render(await vibe.dismissAccount(account.id));
-    await renderSettings();
-  });
-  top.append(radioLabel, remove);
+  const measured = measuredAccount(account);
+  item.append(star, element('span', 'account-item-name', name));
+  if (measured?.plan) item.append(element('span', 'plan-pill', measured.plan.toUpperCase()));
+  if (measured && isActiveAntigravity(provider, measured)) item.append(element('span', 'account-in-use', `● ${t('inUseNote')}`));
+  const spacer = element('span', 'account-item-spacer');
+  item.append(spacer);
+  if (account.readEveryMinutes) {
+    const reads = element('span', 'account-item-read', readEveryText(account.readEveryMinutes));
+    reads.title = t('accountReadTitle');
+    item.append(reads);
+  }
 
+  const menu = element('details', 'account-menu');
+  const summary = element('summary', 'icon-button', '⋯');
+  summary.title = t('accountMenu', { name });
+  summary.setAttribute('aria-label', summary.title);
+  const panel = element('div', 'account-menu-panel');
   const input = element('input', 'account-label-input');
   input.type = 'text';
   input.value = account.label ?? '';
   // Without a typed name the account goes by the name it would show (its sign-in before the @).
-  const signedInAs = measuredAccount(account)?.signedInAs;
+  const signedInAs = measured?.signedInAs;
   const { labelKey } = account;
   input.placeholder =
     signedInAs || labelKey
       ? formatAccountName({ ...(signedInAs ? { signedInAs } : {}), ...(labelKey ? { labelKey } : {}) }, t)
       : t('accountLabelPlaceholder');
   input.maxLength = 64;
-  input.setAttribute('aria-label', `${provider.name} · ${t('accountLabelTitle')}`);
   // Clearing a custom name restores the app-supplied one when there is one.
   onChange(input, async () => {
     const label = input.value.trim();
@@ -1988,11 +1967,27 @@ function accountRow(provider: Provider, account: Account): HTMLElement {
         return label ? { ...rest, label } : rest;
       })
     });
+    renderAccounts();
   });
-  // The caption says where the name shows; the field alone does not.
-  const inputWrap = element('label', 'field account-item-input-wrap');
+  const inputWrap = element('label', 'field');
   inputWrap.append(element('span', '', t('accountLabelTitle')), input);
-  item.append(top, inputWrap, readEverySelect(provider, account));
+  const remove = element('button', 'remove-account', t('removeAccount'));
+  remove.type = 'button';
+  remove.setAttribute('aria-label', `${name} · ${t('removeAccount')}`);
+  onClick(remove, async () => {
+    if (!confirm(t('confirmRemoveAccount', { label: name }))) return;
+    render(await vibe.dismissAccount(account.id));
+    await renderSettings();
+  });
+  panel.append(inputWrap, readEverySelect(provider, account), remove);
+  menu.append(summary, panel);
+  // One menu open at a time.
+  menu.addEventListener('toggle', () => {
+    if (menu.open)
+      for (const other of ui.accountSettings.querySelectorAll('details.account-menu[open]'))
+        if (other !== menu) other.removeAttribute('open');
+  });
+  item.append(menu);
   return item;
 }
 
@@ -2003,13 +1998,7 @@ function readEverySelect(provider: Provider, account: Account): HTMLElement {
   select.setAttribute('aria-label', `${provider.name} · ${t('accountReadTitle')}`);
   fillSelect(
     select,
-    [
-      ['', t('accountReadAuto')],
-      ...ACCOUNT_READ_MINUTES.map(
-        m =>
-          [String(m), new Intl.DurationFormat(language, { style: 'long' }).format({ hours: Math.floor(m / 60), minutes: m % 60 })] as const
-      )
-    ],
+    [['', t('accountReadAuto')], ...ACCOUNT_READ_MINUTES.map(m => [String(m), readEveryText(m)] as const)],
     account.readEveryMinutes ? String(account.readEveryMinutes) : ''
   );
   select.title = t('accountReadAutoDetail');
@@ -2022,15 +2011,16 @@ function readEverySelect(provider: Provider, account: Account): HTMLElement {
         return minutes ? { ...rest, readEveryMinutes: minutes } : rest;
       })
     });
+    renderAccounts();
   });
-  const wrap = element('label', 'field account-item-input-wrap');
+  const wrap = element('label', 'field');
   wrap.append(element('span', '', t('accountReadTitle')), select);
   return wrap;
 }
 
 function addAccountButton(providerId: AddableProviderId): HTMLButtonElement {
   const tool = providerById(providerId).name;
-  const button = element('button', 'secondary-button gap-top-sm', t('addAccountBtn', { tool }));
+  const button = element('button', 'secondary-button small-button', t('addAccountBtn', { tool }));
   onStart(button, async () => {
     render(await vibe.addAccount(providerId));
     showSettingsMessage(t('signInOpened', { tool }));
@@ -2059,11 +2049,11 @@ function limitGroupsControl(provider: Provider): HTMLElement | null {
   if (!groups.size || (groups.size < 2 && !hasWhole && !hidden.some(key => key.startsWith(prefix)))) return null;
   const shownCount = [...groups.keys()].filter(key => !hidden.includes(key)).length;
   const section = element('div', 'limit-groups');
-  section.append(element('div', 'limit-groups-title', t('limitGroupsTitle')));
+  section.append(element('span', 'limit-groups-title', t('limitGroupsTitle')));
   const list = element('div', 'limit-groups-list');
   for (const [key, name] of groups) {
     const isHidden = hidden.includes(key);
-    const label = element('label', 'toggle-row limit-group-toggle');
+    const label = element('label', 'limit-chip');
     const checkbox = element('input');
     checkbox.type = 'checkbox';
     checkbox.checked = !isHidden;
@@ -2080,33 +2070,133 @@ function limitGroupsControl(provider: Provider): HTMLElement | null {
   return section;
 }
 
-function renderAccounts(): void {
-  const { accounts, dismissedAccountIds } = current().settings;
-  const cards = PROVIDERS.filter(p => canAddAccount(p.id) || accounts.some(a => a.providerId === p.id)).map(provider => {
-    const owned = accounts.filter(a => a.providerId === provider.id);
-    const card = element('div', 'provider-settings-card');
-    card.dataset.provider = provider.id;
-    const header = element('div', 'provider-card-header');
-    const brand = element('div', 'provider-brand-inline');
-    brand.append(element('span', 'brand-avatar-badge', provider.glyph), element('strong', 'provider-name-text', provider.name));
-    header.append(brand, element('span', 'provider-account-count', t('accountCount', { n: owned.length })));
-    const rows = element('div', 'provider-accounts-list');
-    rows.append(...owned.map(account => accountRow(provider, account)));
-    card.append(header, rows);
-    if (canAddAccount(provider.id)) card.append(addAccountButton(provider.id));
-    const groupsControl = limitGroupsControl(provider);
-    if (groupsControl) card.append(groupsControl);
-    if (provider.id === 'antigravity' && current().antigravityBackup) card.append(restoreAntigravityButton('secondary-button gap-top-sm'));
-    return card;
+// An eye, struck through when the tool is hidden.
+function eyeIcon(struck: boolean): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const paths = [
+    'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z',
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    ...(struck ? ['M4 4l16 16'] : [])
+  ];
+  for (const d of paths) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement {
+  const { accounts, hiddenProviders } = current().settings;
+  const owned = accounts.filter(a => a.providerId === provider.id);
+  const hidden = hiddenProviders.includes(provider.id);
+  const card = element('div', 'provider-settings-card');
+  card.dataset.provider = provider.id;
+  const header = element('div', 'provider-card-header');
+  header.append(element('span', 'brand-avatar-badge', provider.glyph), element('strong', 'provider-name-text', provider.name));
+  // Up and down pass the next tool shown the same way (hidden or not): passing one out of sight
+  // would change nothing the user sees.
+  const slot = order.indexOf(provider.id);
+  const neighbour = (direction: -1 | 1): number => {
+    for (let i = slot + direction; i >= 0 && i < order.length; i += direction) {
+      const id = order[i];
+      if (id && hiddenProviders.includes(id) === hidden) return i;
+    }
+    return -1;
+  };
+  const move = (direction: -1 | 1): HTMLButtonElement => {
+    const to = neighbour(direction);
+    return moveButton(
+      direction,
+      provider.name,
+      to < 0
+        ? undefined
+        : async () => {
+            await saveSettings({ homeOrder: swapped(order, slot, to) });
+            renderAccounts();
+          }
+    );
+  };
+  const toggle = element('button', 'icon-button');
+  toggle.append(eyeIcon(hidden));
+  toggle.type = 'button';
+  toggle.title = t(hidden ? 'showTool' : 'hideTool', { name: provider.name });
+  toggle.setAttribute('aria-label', toggle.title);
+  toggle.setAttribute('aria-pressed', String(hidden));
+  // A tool that runs work always stays: the window would have nothing to show.
+  toggle.disabled = !hidden && provider.runsWork && WORK_PROVIDER_IDS.every(id => id === provider.id || hiddenProviders.includes(id));
+  onClick(toggle, async () => {
+    await saveSettings({
+      hiddenProviders: hidden ? hiddenProviders.filter(id => id !== provider.id) : [...hiddenProviders, provider.id]
+    });
+    renderAccounts();
   });
-  ui.accountSettings.replaceChildren(...cards);
+  header.append(element('span', 'account-item-spacer'));
+  if (provider.acceptsModel) {
+    const select = preferredModelSelect(provider);
+    const label = element('label', 'model-label', t('modelLabel'));
+    label.htmlFor = select.id;
+    const field = element('span', 'model-field');
+    field.append(label, select);
+    header.append(field);
+  }
+  header.append(move(-1), move(1), toggle);
+  card.append(header);
+  // A hidden tool keeps its settings: handover and the command line still use it.
+  const rows = element('div', 'provider-accounts-list');
+  rows.append(...owned.map(account => accountRow(provider, account)));
+  card.append(rows);
+  const footer = element('div', 'provider-card-footer');
+  const groupsControl = limitGroupsControl(provider);
+  if (groupsControl) footer.append(groupsControl);
+  footer.append(element('span', 'account-item-spacer'));
+  if (canAddAccount(provider.id)) footer.append(addAccountButton(provider.id));
+  if (provider.id === 'antigravity' && current().antigravityBackup) footer.append(restoreAntigravityButton('link-button'));
+  if (footer.childElementCount > 1) card.append(footer);
+  return card;
+}
+
+function renderAccounts(): void {
+  const { settings } = current();
+  const order = displayOrder(settings);
+  const open = ui.accountSettings.querySelector<HTMLDetailsElement>('details.hidden-tools')?.open ?? false;
+  // An account's menu stays open through the change made in it, with the focus where it was.
+  const openMenu = ui.accountSettings.querySelector<HTMLDetailsElement>('details.account-menu[open]');
+  const menuAccount = openMenu?.closest<HTMLElement>('.account-item')?.dataset.account;
+  const focused =
+    openMenu && document.activeElement && openMenu.contains(document.activeElement) ? document.activeElement.tagName : undefined;
+  const shown = order.filter(id => !settings.hiddenProviders.includes(id)).map(id => toolCard(providerById(id), order));
+  const hiddenIds = order.filter(id => settings.hiddenProviders.includes(id));
+  ui.accountSettings.replaceChildren(...shown);
+  if (hiddenIds.length) {
+    const fold = element('details', 'hidden-tools');
+    fold.open = open;
+    fold.append(
+      element('summary', '', t('hiddenToolsSummary', { names: hiddenIds.map(id => providerById(id).name).join(', ') })),
+      ...hiddenIds.map(id => toolCard(providerById(id), order))
+    );
+    ui.accountSettings.append(fold);
+  }
+  if (menuAccount) {
+    const item = [...ui.accountSettings.querySelectorAll<HTMLElement>('.account-item')].find(row => row.dataset.account === menuAccount);
+    const menu = item?.querySelector<HTMLDetailsElement>('details.account-menu');
+    if (menu) {
+      menu.open = true;
+      if (focused) menu.querySelector<HTMLElement>(`.account-menu-panel ${focused.toLowerCase()}`)?.focus();
+    }
+  }
+  const { dismissedAccountIds } = settings;
+  ui.restoreAccounts.replaceChildren();
   if (dismissedAccountIds.length) {
-    const restore = element('button', 'secondary-button gap-top-md', t('restoreAccountsBtn', { n: dismissedAccountIds.length }));
+    const restore = element('button', 'secondary-button', t('restoreAccountsBtn', { n: dismissedAccountIds.length }));
     onClick(restore, async () => {
       render(await vibe.restoreDismissedAccounts());
       await renderSettings();
     });
-    ui.accountSettings.append(restore);
+    ui.restoreAccounts.append(restore);
   }
 }
 
@@ -2140,21 +2230,67 @@ async function renderSettings(): Promise<void> {
   ui.compareAccounts.checked = settings.compareAccounts;
   ui.checkUpdates.checked = settings.checkUpdates;
   ui.checkServiceStatus.checked = settings.checkServiceStatus;
+  ui.startIdleWindows.checked = settings.startIdleWindows;
+  ui.startHiddenGroups.checked = settings.startHiddenGroups;
+  ui.startHiddenGroups.disabled = !settings.startIdleWindows;
   const { appVersion } = current();
   ui.appVersion.hidden = !appVersion;
   ui.appVersion.textContent = appVersion ? t('appVersionLabel', { version: appVersion }) : '';
   showAutoContinue(settings.autoContinue);
   showReturnToPrimary(settings.returnToPrimary);
   showReopenAfterRestart(settings.reopenAfterRestart);
-  renderHomeOrder();
   renderProviderOrder();
   renderAccounts();
-  await renderPreferredModels();
   await renderProjectPreferences();
+}
+
+// An account's menu closes on a click anywhere outside it, as a menu does.
+document.addEventListener('click', event => {
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>('details.account-menu[open]'))
+    if (!(event.target instanceof Node && menu.contains(event.target))) menu.open = false;
+});
+
+// The settings come in four tabs; the one last open opens again.
+let settingsTab = 'general';
+function showSettingsTab(name: string, focus = false): void {
+  settingsTab = name;
+  for (const tab of ui.settingsTabs) {
+    const selected = tab.id === `tab-${name}`;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    const panel = document.getElementById(tab.getAttribute('aria-controls') ?? '');
+    if (panel) panel.hidden = !selected;
+    if (selected && focus) tab.focus();
+  }
+  ui.settingsDialog.scrollTop = 0;
+}
+for (const [index, tab] of ui.settingsTabs.entries()) {
+  tab.addEventListener('click', () => {
+    showSettingsTab(tab.id.slice('tab-'.length));
+  });
+  // Arrow keys move along the tabs, as in any tab list.
+  tab.addEventListener('keydown', event => {
+    const count = ui.settingsTabs.length;
+    const target =
+      event.key === 'ArrowRight'
+        ? (index + 1) % count
+        : event.key === 'ArrowLeft'
+          ? (index - 1 + count) % count
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? count - 1
+              : -1;
+    if (target < 0) return;
+    event.preventDefault();
+    const next = ui.settingsTabs[target];
+    if (next) showSettingsTab(next.id.slice('tab-'.length), true);
+  });
 }
 
 function openSettings(): Promise<void> {
   ui.settingsMessage.textContent = '';
+  showSettingsTab(settingsTab);
   return openDialog(ui.settingsDialog, renderSettings);
 }
 
@@ -2175,6 +2311,11 @@ onChange(ui.notifications, () => saveSettings({ notifications: ui.notifications.
 onChange(ui.compareAccounts, () => saveSettings({ compareAccounts: ui.compareAccounts.checked }));
 onChange(ui.checkUpdates, () => saveSettings({ checkUpdates: ui.checkUpdates.checked }));
 onChange(ui.checkServiceStatus, () => saveSettings({ checkServiceStatus: ui.checkServiceStatus.checked }));
+onChange(ui.startIdleWindows, () => {
+  ui.startHiddenGroups.disabled = !ui.startIdleWindows.checked;
+  return saveSettings({ startIdleWindows: ui.startIdleWindows.checked });
+});
+onChange(ui.startHiddenGroups, () => saveSettings({ startHiddenGroups: ui.startHiddenGroups.checked }));
 onChange(ui.lowQuota, () => saveSettings({ lowQuotaPercent: Number(ui.lowQuota.value) }));
 // Quiet hours are saved once both times are valid and different; the inputs keep the choice.
 function saveQuietHours(): Promise<void> {

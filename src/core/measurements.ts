@@ -53,7 +53,7 @@ function savedModels(value: unknown): { models?: string[] } {
 function savedWindow(value: unknown): QuotaWindow | null {
   if (!isObject(value) || typeof value.id !== 'string') return null;
   const n = isObject(value.labelParams) ? value.labelParams.n : undefined;
-  return normalizeWindow({
+  const window = normalizeWindow({
     id: value.id,
     usedPercent: value.usedPercent,
     remainingPercent: value.remainingPercent,
@@ -72,6 +72,8 @@ function savedWindow(value: unknown): QuotaWindow | null {
     except: value.except,
     amounts: value.amounts
   });
+  // A window that had not started has no reset; it keeps saying so rather than a full window.
+  return value.startsOnUse === true && window.resetsAt === null ? { ...window, startsOnUse: true } : window;
 }
 
 // The saved readings by account id; a damaged or foreign file gives none.

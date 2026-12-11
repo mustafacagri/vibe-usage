@@ -116,12 +116,12 @@ Si el inicio de sesión no termina en diez minutos, la cuenta se quita de nuevo 
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>General:</b> abrir al iniciar sesión, avisos en tu límite de cuota baja, horas de silencio, cuentas lado a lado y la búsqueda de actualizaciones.</td>
 <td valign="top"><b>Cuando se agota un límite:</b> solo sugerirlo, seguir en las otras cuentas de la herramienta o después en las otras herramientas por orden de respaldo; también por proyecto.</td>
-<td valign="top"><b>Orden y modelos:</b> cómo se listan las herramientas, cuál toma el relevo, con qué modelo arranca cada una y cada cuánto se lee la cuota.</td>
+<td valign="top"><b>Datos:</b> historial de traspasos, diagnóstico, exportar e importar los ajustes, recuperar cuentas quitadas y restablecer.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -153,7 +153,7 @@ Las credenciales existentes se leen en memoria; sus documentos pueden contener t
 
 Los ajustes, etiquetas de cuentas, rutas, historial de cuota y últimas mediciones se guardan localmente. Continuar en otra cuenta copia la conversación completa. `VIBE_HANDOVER.md` contiene contexto con datos sensibles ocultos; no se garantiza detectar todos los formatos de secretos. Revisa la vista previa antes de transferir. Un archivo ya rastreado por Git o una exclusión fallida impiden la transferencia. Cursor conserva sus propias preguntas de confianza.
 
-Las cuotas usan los endpoints del proveedor y la comprobación de versiones usa GitHub. Descargar e instalar son acciones separadas del usuario. Consulta [Privacidad y datos locales](../PRIVACY.md).
+Las cuotas usan los endpoints del proveedor y la comprobación de versiones usa GitHub. La app inicia las ventanas de 5 horas sin empezar de las cuentas de Claude, Codex y Antigravity con una petición de una línea mediante `claude -p`, `codex exec` o `agy -p` (se desactiva en Ajustes → Automatización). Descargar e instalar son acciones separadas del usuario. Consulta [Privacidad y datos locales](../PRIVACY.md).
 
 ## Instalación
 

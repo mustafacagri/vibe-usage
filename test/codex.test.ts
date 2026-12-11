@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { createCodexProvider, resetCodexQuota, type CodexProviderOptions } from '../src/providers/codex.ts';
+import { createCodexProvider, resetCodexQuota, startCodexWindow, type CodexProviderOptions } from '../src/providers/codex.ts';
 import { account, tempDir, windowsOf } from './helpers/fixtures.ts';
 
 // A stand-in for `codex app-server --listen stdio://`: answers JSON-RPC requests line by line.
@@ -129,4 +129,52 @@ test('aborting a quota refresh terminates the owned app-server process and settl
   controller.abort();
   await assert.rejects(result, /request_timeout/);
   assert.ok(child && (child.exitCode !== null || child.signalCode !== null), 'the child is gone before the adapter finishes');
+});
+
+test('an idle window is started with one ephemeral, read-only request from an empty folder, without the user config', async t => {
+  const dir = await tempDir(t, 'vibe-codex-start-');
+  const configDir = path.join(dir, 'home');
+  await fs.mkdir(configDir);
+  const context = { deadline: Date.now() + 60_000, signal: AbortSignal.timeout(60_000) };
+  const calls: { args: readonly string[]; env: Record<string, string> | undefined }[] = [];
+  const options: CodexProviderOptions = {
+    home: dir,
+    env: { VIBE_CODEX_BINARY: process.execPath },
+    runProcess: (_binary, args, run) => {
+      calls.push({ args, env: run?.env });
+      return Promise.resolve('');
+    }
+  };
+  await assert.rejects(startCodexWindow(configDir, context, options), /auth_missing/, 'no sign-in, nothing to start');
+  await fs.writeFile(
+    path.join(configDir, 'auth.json'),
+    JSON.stringify({
+      tokens: { account_id: 'account', id_token: jwt({ email: 'work@example.com', sub: 'user' }), access_token: jwt({ exp: 4102444800 }) }
+    })
+  );
+  await startCodexWindow(configDir, context, options);
+  assert.ok(!calls[0]?.args.includes('--model'), 'no model list: the account’s default model');
+  await fs.writeFile(
+    path.join(configDir, 'models_cache.json'),
+    JSON.stringify({
+      models: [
+        { slug: 'gpt-6.2-sol', visibility: 'list', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }] },
+        { slug: 'gpt-6-luna', visibility: 'list', supported_reasoning_levels: [{ effort: 'medium' }, { effort: 'minimal' }] },
+        { slug: 'gpt-hidden-nano', visibility: 'hide' }
+      ]
+    })
+  );
+  calls.length = 0;
+  await startCodexWindow(configDir, context, options);
+  const [call] = calls;
+  assert.ok(call);
+  assert.equal(call.args[call.args.indexOf('--model') + 1], 'gpt-6-luna', 'the lightest listed model');
+  assert.ok(call.args.includes('model_reasoning_effort="minimal"'), 'at its lowest effort');
+  assert.ok(call);
+  for (const flag of ['exec', '--ephemeral', '--ignore-user-config', '--ignore-rules', '--skip-git-repo-check'])
+    assert.ok(call.args.includes(flag), flag);
+  assert.equal(call.args[call.args.indexOf('--sandbox') + 1], 'read-only');
+  assert.equal(call.env?.CODEX_HOME, configDir, 'the account’s own folder');
+  const folder = call.args[call.args.indexOf('--cd') + 1] ?? '';
+  await assert.rejects(fs.stat(folder), 'its empty working folder is removed afterwards');
 });

@@ -160,3 +160,9 @@ test('a signed-out sibling beside a live account does not say no sign-in on this
   assert.equal(statusTextKey({ status: 'stale', awaitingRead: true }), 'reading', 'a reading kept from before the start is being read');
   assert.equal(statusTextKey({ status: 'stale' }), 'refreshFailed', 'a partial or failed one is not');
 });
+
+test('a window that has not started says so instead of counting down', () => {
+  const view = describeWindow(quotaWindow({ remainingPercent: 100, usedPercent: 0, resetsAt: null, startsOnUse: true }), context());
+  assert.equal(view.reset, 'Starts at first use');
+  assert.equal(view.resetAt, '');
+});

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
-import { renewClaudeSignIn, RENEW_ARGS, type RunProcess } from '../src/core/claude-renew.ts';
+import { renewClaudeSignIn, RENEW_ARGS, startClaudeWindow, type RunProcess } from '../src/core/claude-renew.ts';
 import { ProviderError } from '../src/core/errors.ts';
 import { createService } from '../src/core/service.ts';
 import type { FetchResult, ProviderAdapter } from '../src/providers/types.ts';
@@ -168,4 +168,33 @@ test('the service renews an expired sign-in beside the refresh, once in a while,
   const reopening = await start({ autoContinue: 'off', reopenAfterRestart: 'auto' });
   await reopening.refresh();
   assert.equal(renewals.length, 3, 'renewed for reopening after a restart as well');
+});
+
+test('an idle profile’s window is started with the renewal’s one-word request, from an empty folder that is removed', async t => {
+  const dir = await tempDir(t, 'vibe-claude-start-');
+  // A stand-in for Claude Code, so the test does not depend on one being installed.
+  const binary = path.join(dir, 'claude');
+  await fs.writeFile(binary, '');
+  process.env.VIBE_CLAUDE_BINARY = binary;
+  t.after(() => {
+    delete process.env.VIBE_CLAUDE_BINARY;
+  });
+  const profile = account({ id: 'claude:work', providerId: 'claude', configDir: dir, configDirExplicit: true });
+  let seen: { args: readonly string[]; cwd: string; profileDir: string | undefined } | undefined;
+  await startClaudeWindow(profile, {
+    runProcess: async (_file, args, options) => {
+      const cwd = String(options.cwd);
+      assert.deepEqual(await fs.readdir(cwd), [], 'an empty folder');
+      seen = { args, cwd, profileDir: options.env?.CLAUDE_CONFIG_DIR };
+    }
+  });
+  assert.ok(seen);
+  assert.deepEqual(seen.args.slice(-RENEW_ARGS.length), [...RENEW_ARGS]);
+  assert.equal(seen.profileDir, dir, 'signed in as that profile');
+  await assert.rejects(fs.stat(seen.cwd), 'its folder is removed');
+  await assert.rejects(
+    startClaudeWindow(profile, { runProcess: () => Promise.reject(new Error('exit 1')) }),
+    /exit 1/,
+    'a failed request is a failed start'
+  );
 });

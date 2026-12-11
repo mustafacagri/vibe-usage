@@ -124,6 +124,9 @@ export interface QuotaWindow {
   amounts?: Amounts;
   // Kept from an earlier reading because the latest response no longer reported it.
   stale?: boolean;
+  // Its clock has not started: it starts at the account's next use, and has no reset until then
+  // (see isUnstarted).
+  startsOnUse?: true;
   // When the window runs out at the recent pace, if that comes before it resets.
   exhaustsAt?: string;
 }
@@ -218,6 +221,11 @@ export interface Settings {
   checkUpdates: boolean;
   // Ask the tools' status pages whether their service has a problem.
   checkServiceStatus: boolean;
+  // Start an account's 5-hour window that has not started with a one-line request, so it runs
+  // while nobody works and resets sooner once work comes (Claude, Codex, Antigravity).
+  startIdleWindows: boolean;
+  // Also start the windows of model groups hidden in Settings (hiddenLimitGroups).
+  startHiddenGroups: boolean;
   projectPreferences: ProjectPreference[];
   // The headroom at or below which an account counts as running low.
   lowQuotaPercent: number;

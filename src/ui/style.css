@@ -917,31 +917,6 @@ dialog header h2 {
   gap: 12px;
 }
 
-.settings-card {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  padding: 12px 14px;
-}
-
-.card-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.card-icon {
-  font-size: 14px;
-  line-height: 1;
-}
-
-.card-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #fff;
-}
-
 .card-subtitle {
   font-size: 11px;
   color: var(--text-muted);
@@ -961,6 +936,16 @@ dialog header h2 {
   user-select: none;
 }
 
+/* An option that only applies while the one above it is on */
+.toggle-row.toggle-sub {
+  padding-left: 23px;
+}
+
+.toggle-row:has(input:disabled) {
+  cursor: default;
+  opacity: 0.5;
+}
+
 .toggle-row input[type='checkbox'] {
   flex: none;
   cursor: pointer;
@@ -968,71 +953,6 @@ dialog header h2 {
   height: 15px;
   margin: 0;
   accent-color: var(--green);
-}
-
-/* Home order: one row per tool, moved with its arrows */
-.home-order {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 10px;
-}
-
-.home-order-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 10px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: 8px;
-  background: rgba(11, 14, 20, 0.9);
-}
-
-.home-order-name {
-  flex: 1;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--text);
-}
-
-.order-button {
-  width: 26px;
-  height: 24px;
-  padding: 0;
-  border-radius: 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border);
-}
-
-.order-button:hover:not(:disabled) {
-  color: #fff;
-  border-color: var(--border-hover);
-}
-
-/* Fallback priority: two columns, one in narrow windows (see the end of the file) */
-.fallback-priority-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px 12px;
-  margin-top: 10px;
-}
-
-.fallback-slot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.fallback-slot label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .fallback-slot-badge {
@@ -1048,45 +968,6 @@ dialog header h2 {
   font-weight: 700;
 }
 
-.fallback-slot select {
-  flex: 1;
-  min-width: 0;
-  width: 100%;
-  background: rgba(11, 14, 20, 0.9);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 10px;
-  font-size: 12px;
-  box-sizing: border-box;
-  outline: none;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.fallback-slot select:focus {
-  border-color: var(--accent-cursor);
-  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2);
-}
-
-/* Dynamic Models Card */
-.model-dropdown-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-  gap: 10px;
-}
-
-.model-dropdown-row label {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 85px;
-}
-
 .badge-icon-mini {
   font-size: 11px;
 }
@@ -1100,183 +981,6 @@ dialog header h2 {
   padding: 6px 8px;
   font-size: 11.5px;
   max-width: 220px;
-}
-
-/* Connected Accounts Section */
-.connected-accounts-section {
-  margin-top: 6px;
-}
-
-.section-title-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin: 16px 0 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.section-title-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.section-title-icon {
-  font-size: 14px;
-}
-
-.section-title-bar h3 {
-  font-size: 14px;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: -0.2px;
-  margin: 0;
-}
-
-.provider-settings-card {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid rgba(255, 255, 255, 0.2);
-  border-radius: 12px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
-  transition: border-color 0.15s ease;
-}
-
-.provider-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.provider-brand-inline {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.brand-avatar-badge {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.provider-name-text {
-  font-size: 13px;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-.provider-account-count {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.04);
-  padding: 2px 7px;
-  border-radius: 999px;
-}
-
-/* Connected account rows */
-.account-item {
-  padding: 10px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.account-item:first-child {
-  border-top: none;
-  padding-top: 2px;
-}
-
-.account-item-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-
-.account-radio-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text);
-  user-select: none;
-}
-
-.account-radio-label input[type='radio'] {
-  cursor: pointer;
-  width: 15px;
-  height: 15px;
-  margin: 0;
-}
-
-.account-mini-icon {
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-  line-height: 1;
-}
-
-.primary-text {
-  color: #e2e8f0;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.primary-text.is-primary {
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.remove-account {
-  flex-shrink: 0;
-  white-space: nowrap;
-  font-size: 11px;
-  padding: 3px 8px;
-  color: #f87171;
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.remove-account:hover {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.4);
-}
-
-.account-item-input-wrap {
-  width: 100%;
-}
-
-.account-label-input {
-  width: 100%;
-  display: block;
-  box-sizing: border-box;
-  background: rgba(11, 14, 20, 0.85);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 7px 10px;
-  font-size: 12px;
-  transition: border-color 0.15s ease;
-}
-
-.account-label-input:focus {
-  outline: 2px solid var(--accent-cursor);
-  outline-offset: 1px;
-  border-color: var(--border-hover);
 }
 
 .field {
@@ -1468,20 +1172,6 @@ dialog header h2 {
   border-radius: 4px;
 }
 
-.model-dropdown-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-  gap: 10px;
-}
-
-.model-dropdown-row label {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  min-width: 75px;
-}
-
 .model-select {
   flex: 1;
   background: rgba(11, 14, 20, 0.8);
@@ -1542,10 +1232,6 @@ dialog header h2 {
   display: none !important;
 }
 
-/* Layout helpers (CSP forbids inline style attributes) */
-.field.field-tight {
-  margin: 6px 0 0;
-}
 .gap-top-sm {
   margin-top: 10px;
 }
@@ -2193,29 +1879,6 @@ body.compact main {
   color: var(--text-secondary);
 }
 
-.limit-groups {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.limit-groups-title {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: 6px;
-}
-
-.limit-groups-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.limit-group-toggle {
-  margin: 0;
-}
-
 /* The name tells the parts apart: it gives way before the number does. */
 .compact-account {
   flex: 0 1 auto;
@@ -2322,9 +1985,6 @@ button.compact-note:hover {
 }
 
 @media (max-width: 479px) {
-  .fallback-priority-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .summary {
     flex-wrap: wrap;
   }
@@ -2389,20 +2049,453 @@ button.compact-note:hover {
 .provider-color {
   color: var(--accent);
 }
-.provider-settings-card[data-provider] {
-  border-left-color: var(--accent);
+/* Settings: four tabs, each a short page; the dialog keeps one height so a tab change does not jump. */
+#settings-dialog {
+  height: min(780px, calc(100vh - 40px));
 }
-.account-radio-label input[type='radio'] {
-  accent-color: var(--accent);
+
+.model-label {
+  font-size: 11px;
+  color: var(--text-secondary);
 }
+
+.account-in-use {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.settings-tabs {
+  position: sticky;
+  top: 52px;
+  z-index: 1;
+  display: flex;
+  gap: 18px;
+  margin: -14px -22px 16px;
+  padding: 0 22px;
+  overflow-x: auto;
+  white-space: nowrap;
+  background: rgba(18, 22, 30, 0.98);
+  border-bottom: 1px solid var(--border-subtle);
+  scrollbar-width: none;
+}
+
+.settings-tab {
+  padding: 10px 2px 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  color: var(--text);
+  background: none;
+}
+
+.settings-tab[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--accent-cursor);
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-panel[hidden] {
+  display: none;
+}
+
+.settings-section-title {
+  margin: 14px 0 2px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.settings-section-title:first-child {
+  margin-top: 0;
+}
+
+.settings-panel > .inline-field {
+  margin-top: 8px;
+}
+
+/* A setting's title opens its longer explanation. */
+.setting-help {
+  margin-top: 14px;
+}
+
+.setting-help:first-child {
+  margin-top: 0;
+}
+
+.setting-help summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.setting-help summary::-webkit-details-marker {
+  display: none;
+}
+
+.setting-help summary::after {
+  content: 'i';
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  font-size: 9.5px;
+  font-weight: 700;
+  font-style: italic;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-hover);
+  border-radius: 50%;
+}
+
+.setting-help[open] summary::after {
+  color: var(--text);
+  border-color: var(--text-secondary);
+}
+
+.setting-help p {
+  margin: 4px 0 0;
+}
+
+/* Fallback order: one row per tool, moved with its arrows */
+.fallback-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fallback-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.fallback-slot-badge {
+  width: 14px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.fallback-name {
+  flex: 1;
+}
+
+.settings-panel .icon-button {
+  padding: 5px;
+  font-size: 12px;
+  line-height: 1;
+  border-color: transparent;
+}
+
+.settings-panel .icon-button svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* A tool: its accounts, one line each, the limits it shows and its default model */
+.provider-settings-card {
+  margin-top: 10px;
+  padding: 8px 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+}
+
+.provider-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 6px 4px;
+}
+
 .brand-avatar-badge {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
   background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
-/* A tool left out of the window and the tray */
-.home-order-row.hidden-tool .home-order-name {
+.provider-name-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+
+/* The default model sits on a line of its own under the tool's name. */
+.provider-card-header {
+  flex-wrap: wrap;
+}
+
+.model-field {
+  order: 1;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 28px;
+}
+
+.provider-card-header .model-select {
+  flex: 1;
+}
+
+.account-item-spacer {
+  flex: 1;
+}
+
+.account-item {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.account-item:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.account-item-name {
+  font-weight: 500;
+}
+
+.account-item-read {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.star-button {
+  width: 24px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 24px;
   color: var(--text-muted);
-  text-decoration: line-through;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.star-button:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.star-button.is-primary {
+  color: var(--warn);
+  cursor: default;
+}
+
+.account-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.account-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 2px);
+  z-index: 3;
+  width: min(250px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  background: #1b2230;
+  border: 1px solid var(--border-hover);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+.account-label-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(11, 14, 20, 0.85);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+.account-label-input:focus {
+  outline: 2px solid var(--accent-cursor);
+  outline-offset: 1px;
+}
+
+.remove-account {
+  align-self: flex-start;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 11.5px;
+  padding: 5px 10px;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.remove-account:hover {
+  background: rgba(239, 68, 68, 0.2);
+}
+
+.provider-card-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 8px 4px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.small-button {
+  width: auto;
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+/* The limits a tool shows: a chip each, lit when shown */
+.limit-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.limit-groups-title {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.limit-groups-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.limit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-hover);
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.limit-chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.limit-chip::before {
+  content: '+';
+  font-weight: 600;
+}
+
+.limit-chip:has(input:checked) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.limit-chip:has(input:checked)::before {
+  content: '✓';
+  color: var(--accent);
+}
+
+.limit-chip:has(input:focus-visible) {
+  outline: 2px solid var(--accent-cursor);
+  outline-offset: 2px;
+}
+
+.limit-chip:has(input:disabled) {
+  cursor: default;
+}
+
+.hidden-tools {
+  margin-top: 10px;
+}
+
+.hidden-tools > summary {
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border: 1px dashed var(--border-hover);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.hidden-tools .provider-card-header {
+  padding-bottom: 0;
+}
+
+.hidden-tools .provider-name-text {
+  color: var(--text-secondary);
+}
+
+#restore-accounts:not(:empty) {
+  margin-top: 8px;
+}
+
+.danger-row {
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Two columns where both buttons' words fit on one line, else one. */
+#panel-data .button-grid {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }

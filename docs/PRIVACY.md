@@ -42,6 +42,21 @@ release-page route.
 Every five minutes the app also reads the public status pages of Claude, OpenAI, Cursor and GitHub (JSON, no sign-in
 or account data sent) to tell when a tool's service has a problem. Settings → General turns this off.
 
+When a Claude, Codex or Antigravity account's 5-hour window has not started, the app starts it (each Antigravity model group on its
+own; a group hidden in Settings only when Settings → Automation asks for it; not while that group's limit is spent), at most once per
+window. It sends one request for each, signed in as that account, with
+the one-line prompt "Reply with the single word OK." and the lightest model the account lists, from an empty temporary
+folder that is removed afterwards:
+
+- Claude: `claude -p` with the smallest model, no tools and no MCP servers, not saved as a session (the same request
+  that renews an expired sign-in).
+- Codex: `codex exec`, ephemeral (no session is kept), without the user's Codex config and rules, read-only.
+- Antigravity: `agy -p` in plan mode; agy saves every conversation, so the app deletes this one right after
+  (`agy conversations clean`, then its folder under `brain/`).
+
+The request goes to Anthropic, OpenAI or Google like any request of that tool and uses a very small part of that account's quota.
+Settings → Automation turns this off.
+
 ## What is written locally
 
 Settings live in `%APPDATA%\Vibe Usage` on Windows and `~/Library/Application Support/Vibe Usage` on macOS.

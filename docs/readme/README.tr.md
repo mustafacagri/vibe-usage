@@ -115,12 +115,12 @@ On dakika içinde tamamlanmayan bir giriş hesabı yeniden kaldırır; sonraki h
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Genel:</b> oturum açınca başlatma, düşük kota sınırında bildirim, sessiz saatler, hesapları yan yana gösterme ve güncelleme kontrolü.</td>
 <td valign="top"><b>Limit dolunca:</b> sadece öner, aracın diğer hesaplarında devam et ya da yedek sırasıyla diğer araçlara geç; proje bazında da ayarlanır.</td>
-<td valign="top"><b>Sıra ve modeller:</b> araçların listelenme sırası, sıradaki yedek araç, her aracın başlayacağı model ve kotanın ne sıklıkla okunacağı.</td>
+<td valign="top"><b>Veri:</b> görev devir geçmişi, tanılama, ayarları dışa ve içe aktarma, kaldırılan hesapları geri alma ve sıfırlama.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -152,7 +152,7 @@ Var olan kimlik bilgileri bellekte okunur; bu belgeler erişim ve yenileme token
 
 Ayarlar, hesap etiketleri ve yollar; kota geçmişi ve son ölçümler yerel diskte tutulur. Hesaplar arasında devam ederken tam konuşma kopyalanır. `VIBE_HANDOVER.md` ise temizlenmiş konuşma bağlamı içerir; bilinmeyen sır biçimleri için garanti yoktur. Devir öncesi önizlemeyi incele. Git’in izlediği dosyalar veya başarısız Git hariç tutma işlemi devri durdurur; Cursor kendi güven sorularını korur.
 
-Kota istekleri sağlayıcı uç noktalarını, sürüm kontrolü GitHub’ı kullanır. Güncelleme indirme ve kurulum ayrı kullanıcı eylemleridir. Saklanan veriler ve paylaşım sınırları için [ayrıntılı gizlilik belgesine](../PRIVACY.md) bak.
+Kota istekleri sağlayıcı uç noktalarını, sürüm kontrolü GitHub’ı kullanır. Uygulama, Claude, Codex ve Antigravity hesaplarının başlamamış 5 saatlik pencerelerini `claude -p`, `codex exec` ya da `agy -p` ile tek satırlık bir istekle başlatır (Ayarlar → Otomasyon’dan kapatılabilir). Güncelleme indirme ve kurulum ayrı kullanıcı eylemleridir. Saklanan veriler ve paylaşım sınırları için [ayrıntılı gizlilik belgesine](../PRIVACY.md) bak.
 
 ## Kurulum
 

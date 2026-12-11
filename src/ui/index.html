@@ -128,17 +128,36 @@
           <button class="text-button dialog-close" data-i18n-aria="closeSettings">✕</button>
         </header>
       </form>
+      <div class="settings-tabs" role="tablist" data-i18n-aria="settingsTitle">
+        <button
+          id="tab-general"
+          class="settings-tab"
+          type="button"
+          role="tab"
+          aria-controls="panel-general"
+          data-i18n="generalTitle"
+        ></button>
+        <button
+          id="tab-accounts"
+          class="settings-tab"
+          type="button"
+          role="tab"
+          aria-controls="panel-accounts"
+          data-i18n="settingsTabAccounts"
+        ></button>
+        <button
+          id="tab-automation"
+          class="settings-tab"
+          type="button"
+          role="tab"
+          aria-controls="panel-automation"
+          data-i18n="settingsTabAutomation"
+        ></button>
+        <button id="tab-data" class="settings-tab" type="button" role="tab" aria-controls="panel-data" data-i18n="settingsTabData"></button>
+      </div>
       <div class="settings-content">
-        <div class="settings-card">
-          <div class="card-header"><strong class="card-title" data-i18n="languageLabel"></strong></div>
-          <div class="field field-tight"><select id="language-select" data-i18n-aria="languageLabel"></select></div>
-        </div>
-
-        <div class="settings-card">
-          <div class="card-header"><span class="card-icon">🔔</span><strong class="card-title" data-i18n="generalTitle"></strong></div>
-          <label id="open-at-login-row" class="toggle-row"
-            ><input id="open-at-login" type="checkbox" /><span data-i18n="openAtLogin"></span
-          ></label>
+        <section id="panel-general" class="settings-panel" role="tabpanel" aria-labelledby="tab-general">
+          <h3 class="settings-section-title" data-i18n="notificationsSection"></h3>
           <label class="toggle-row"><input id="notifications" type="checkbox" /><span id="notifications-label"></span></label>
           <label class="field inline-field"
             ><span data-i18n="lowQuotaLabel"></span
@@ -149,98 +168,89 @@
             <label class="field"><span data-i18n="quietHoursFrom"></span><input id="quiet-start" type="time" required /></label>
             <label class="field"><span data-i18n="quietHoursTo"></span><input id="quiet-end" type="time" required /></label>
           </div>
-          <p class="card-subtitle gap-top-sm" data-i18n="quietHoursHelp"></p>
+          <p class="card-subtitle" data-i18n="quietHoursHelp"></p>
+
+          <h3 class="settings-section-title" data-i18n="windowSection"></h3>
           <label class="toggle-row"><input id="compare-accounts" type="checkbox" /><span data-i18n="compareAccounts"></span></label>
+          <label class="field inline-field"
+            ><span data-i18n="refreshIntervalTitle"></span
+            ><select id="interval" class="compact-select"></select
+          ></label>
+          <label class="field inline-field"
+            ><span data-i18n="languageLabel"></span
+            ><select id="language-select" class="compact-select"></select
+          ></label>
+
+          <h3 class="settings-section-title" data-i18n="appSection"></h3>
+          <label id="open-at-login-row" class="toggle-row"
+            ><input id="open-at-login" type="checkbox" /><span data-i18n="openAtLogin"></span
+          ></label>
           <label class="toggle-row"><input id="check-updates" type="checkbox" /><span data-i18n="checkUpdatesLabel"></span></label>
           <label class="toggle-row"
             ><input id="check-service-status" type="checkbox" /><span data-i18n="checkServiceStatusLabel"></span
           ></label>
-          <p id="app-version" class="card-subtitle gap-top-sm" hidden></p>
-        </div>
+          <p id="app-version" class="card-subtitle" hidden></p>
+        </section>
 
-        <div class="settings-card">
-          <div class="card-header"><span class="card-icon">⏭️</span><strong class="card-title" data-i18n="autoContinueTitle"></strong></div>
-          <p class="card-subtitle" data-i18n="autoContinueSubtitle"></p>
+        <section id="panel-accounts" class="settings-panel" role="tabpanel" aria-labelledby="tab-accounts">
+          <p class="card-subtitle" data-i18n="accountsIntro"></p>
+          <div id="account-settings"></div>
+          <p class="card-subtitle" data-i18n="settingsHelp"></p>
+        </section>
+
+        <section id="panel-automation" class="settings-panel" role="tabpanel" aria-labelledby="tab-automation">
+          <details class="setting-help">
+            <summary data-i18n="autoContinueTitle"></summary>
+            <p class="card-subtitle" data-i18n="autoContinueSubtitle"></p>
+          </details>
           <div id="auto-continue" class="choice-list" role="radiogroup" data-i18n-aria="autoContinueTitle"></div>
-        </div>
 
-        <div class="settings-card">
-          <div class="card-header">
-            <span class="card-icon">📁</span><strong class="card-title" data-i18n="projectPreferencesTitle"></strong>
-          </div>
-          <p class="card-subtitle" data-i18n="projectPreferencesSubtitle"></p>
-          <div id="project-preferences" class="project-list"></div>
-          <button id="add-project" class="secondary-button gap-top-sm" type="button" data-i18n="addProject"></button>
-        </div>
+          <details class="setting-help">
+            <summary data-i18n="fallbackPriorityTitle"></summary>
+            <p class="card-subtitle" data-i18n="fallbackPrioritySubtitle"></p>
+          </details>
+          <ol id="provider-order" class="fallback-list"></ol>
 
-        <div class="settings-card">
-          <div class="card-header">
-            <span class="card-icon">↩️</span><strong class="card-title" data-i18n="returnToPrimaryTitle"></strong>
-          </div>
-          <p class="card-subtitle" data-i18n="returnToPrimarySubtitle"></p>
+          <details class="setting-help">
+            <summary data-i18n="returnToPrimaryTitle"></summary>
+            <p class="card-subtitle" data-i18n="returnToPrimarySubtitle"></p>
+          </details>
           <div id="return-to-primary" class="choice-list" role="radiogroup" data-i18n-aria="returnToPrimaryTitle"></div>
-        </div>
 
-        <div class="settings-card">
-          <div class="card-header">
-            <span class="card-icon">🔌</span><strong class="card-title" data-i18n="reopenAfterRestartTitle"></strong>
-          </div>
-          <p class="card-subtitle" data-i18n="reopenAfterRestartSubtitle"></p>
+          <details class="setting-help">
+            <summary data-i18n="reopenAfterRestartTitle"></summary>
+            <p class="card-subtitle" data-i18n="reopenAfterRestartSubtitle"></p>
+          </details>
           <div id="reopen-after-restart" class="choice-list" role="radiogroup" data-i18n-aria="reopenAfterRestartTitle"></div>
-        </div>
 
-        <div class="settings-card">
-          <div class="card-header"><span class="card-icon">🏠</span><strong class="card-title" data-i18n="homeOrderTitle"></strong></div>
-          <p class="card-subtitle" data-i18n="homeOrderSubtitle"></p>
-          <div id="home-order" class="home-order"></div>
-        </div>
+          <h3 class="settings-section-title" data-i18n="idleWindowsTitle"></h3>
+          <label class="toggle-row"><input id="start-idle-windows" type="checkbox" /><span data-i18n="startIdleWindowsLabel"></span></label>
+          <label class="toggle-row toggle-sub"
+            ><input id="start-hidden-groups" type="checkbox" /><span data-i18n="startHiddenGroupsLabel"></span
+          ></label>
 
-        <div class="settings-card">
-          <div class="card-header">
-            <span class="card-icon">🔄</span><strong class="card-title" data-i18n="fallbackPriorityTitle"></strong>
-          </div>
-          <p class="card-subtitle" data-i18n="fallbackPrioritySubtitle"></p>
-          <div id="provider-order" class="fallback-priority-grid"></div>
-        </div>
+          <details class="setting-help">
+            <summary data-i18n="projectPreferencesTitle"></summary>
+            <p class="card-subtitle" data-i18n="projectPreferencesSubtitle"></p>
+          </details>
+          <div id="project-preferences" class="project-list"></div>
+          <button id="add-project" class="secondary-button" type="button" data-i18n="addProject"></button>
+        </section>
 
-        <div class="settings-card">
-          <div class="card-header">
-            <span class="card-icon">🎯</span><strong class="card-title" data-i18n="preferredModelsTitle"></strong>
-          </div>
-          <p class="card-subtitle" data-i18n="preferredModelsSubtitle"></p>
-          <div id="preferred-models"></div>
-        </div>
-
-        <div class="settings-card">
-          <div class="card-header">
-            <span class="card-icon">⏱️</span><strong class="card-title" data-i18n="refreshIntervalTitle"></strong>
-          </div>
-          <div class="field field-tight"><select id="interval" data-i18n-aria="refreshIntervalTitle"></select></div>
-        </div>
-
-        <div class="settings-card">
-          <div class="card-header"><span class="card-icon">🧰</span><strong class="card-title" data-i18n="maintenanceTitle"></strong></div>
+        <section id="panel-data" class="settings-panel" role="tabpanel" aria-labelledby="tab-data">
           <div class="button-grid">
             <button id="transitions-button" class="secondary-button" type="button" data-i18n="transitionsTitle"></button>
             <button id="diagnostics-button" class="secondary-button" type="button" data-i18n="diagnosticsTitle"></button>
             <button id="export-settings" class="secondary-button" type="button" data-i18n="exportSettings"></button>
             <button id="import-settings" class="secondary-button" type="button" data-i18n="importSettings"></button>
+          </div>
+          <p class="card-subtitle" data-i18n="exportSettingsNote"></p>
+          <div id="restore-accounts"></div>
+          <div class="danger-row">
             <button id="reset-settings" class="secondary-button danger-button" type="button" data-i18n="resetSettings"></button>
           </div>
-          <p class="card-subtitle gap-top-sm" data-i18n="exportSettingsNote"></p>
-        </div>
-
-        <div class="connected-accounts-section">
-          <div class="section-title-bar">
-            <div class="section-title-left">
-              <span class="section-title-icon">👥</span>
-              <h3 data-i18n="connectedAccountsTitle"></h3>
-            </div>
-          </div>
-          <div id="account-settings"></div>
-          <p class="help" data-i18n="settingsHelp"></p>
-          <div id="settings-message" role="status"></div>
-        </div>
+        </section>
+        <div id="settings-message" role="status"></div>
       </div>
     </dialog>
 

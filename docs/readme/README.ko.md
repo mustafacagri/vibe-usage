@@ -97,12 +97,12 @@ Claude, Codex, Antigravity는 프로필 폴더마다 하나의 로그인을 보�
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>일반:</b> 로그인 시 실행, 할당량이 낮을 때 알림, 방해 금지 시간, 계정 나란히 보기, 업데이트 확인.</td>
 <td valign="top"><b>한도에 도달하면:</b> 제안만 하기, 도구의 다른 계정에서 계속하기, 또는 대체 순서대로 다른 도구로 넘기기. 프로젝트별로도 설정할 수 있습니다.</td>
-<td valign="top"><b>순서와 모델:</b> 도구 표시 순서, 다음에 이어받을 도구, 각 도구가 시작할 모델, 할당량을 읽는 주기.</td>
+<td valign="top"><b>데이터:</b> 인계 기록, 진단, 설정 내보내기·가져오기, 제거한 계정 복원, 초기화.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -133,7 +133,7 @@ Claude, Codex, Antigravity는 프로필 폴더마다 하나의 로그인을 보�
 
 설정, 계정 이름, 경로, 할당량 기록과 마지막 측정값은 로컬 디스크에 저장됩니다. 다른 계정에서 계속하면 전체 대화가 복사됩니다. `VIBE_HANDOVER.md`에는 민감한 정보를 가린 대화 맥락이 포함되지만 모든 비밀 형식의 탐지는 보장되지 않습니다. 인계 전 미리보기를 확인하세요. Git이 추적하는 파일이나 Git 제외 실패는 인계를 중단합니다. Cursor 자체의 신뢰 확인은 유지됩니다.
 
-할당량 요청은 공급자 엔드포인트를, 버전 확인은 GitHub를 사용합니다. 업데이트 다운로드와 설치는 별도의 사용자 동작입니다. 자세한 내용은 [개인정보와 로컬 데이터](../PRIVACY.md)를 참고하세요.
+할당량 요청은 공급자 엔드포인트를, 버전 확인은 GitHub를 사용합니다. 앱은 Claude, Codex, Antigravity 계정의 시작되지 않은 5시간 창을 `claude -p`, `codex exec` 또는 `agy -p`로 한 줄짜리 요청을 보내 시작하므로, 나중에 작업을 시작할 때 창이 더 빨리 초기화됩니다(설정 → 자동화에서 끌 수 있습니다). 업데이트 다운로드와 설치는 별도의 사용자 동작입니다. 자세한 내용은 [개인정보와 로컬 데이터](../PRIVACY.md)를 참고하세요.
 
 ## 설치
 

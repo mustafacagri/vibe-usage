@@ -117,12 +117,12 @@ Logowanie nieukończone w ciągu dziesięciu minut ponownie usuwa konto, a nast�
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Ogólne:</b> uruchamianie przy logowaniu, powiadomienia przy Twoim progu niskiego limitu, godziny ciszy, konta obok siebie i sprawdzanie aktualizacji.</td>
 <td valign="top"><b>Gdy limit się wyczerpie:</b> tylko zasugeruj, kontynuuj na innych kontach narzędzia albo potem na innych narzędziach w kolejności zapasowej; także dla projektu.</td>
-<td valign="top"><b>Kolejność i modele:</b> jak narzędzia są wyświetlane, które przejmuje pracę, z jakim modelem startuje każde i jak często odczytywany jest limit.</td>
+<td valign="top"><b>Dane:</b> historia przekazań, diagnostyka, eksport i import ustawień, przywracanie usuniętych kont i reset.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -154,7 +154,7 @@ Istniejące dane logowania są odczytywane w pamięci; dokumenty mogą zawierać
 
 Ustawienia, etykiety kont, ścieżki, historia limitów i ostatnie pomiary pozostają na lokalnym dysku. Kontynuacja na innym koncie kopiuje całą rozmowę. `VIBE_HANDOVER.md` zawiera oczyszczony kontekst rozmowy; nie da się zagwarantować rozpoznania wszystkich formatów sekretów. Sprawdź podgląd przed przekazaniem. Plik już śledzony przez Git lub błąd wykluczenia z Git wstrzymuje przekazanie. Cursor zachowuje własne pytania o zaufanie.
 
-Limity są pobierane z usług dostawców, a wersje sprawdzane w GitHub. Pobranie i instalacja aktualizacji to osobne działania użytkownika. Zobacz [Prywatność i dane lokalne](../PRIVACY.md).
+Limity są pobierane z usług dostawców, a wersje sprawdzane w GitHub. Aplikacja uruchamia nierozpoczęte 5-godzinne okna kont Claude, Codex i Antigravity jednowierszowym żądaniem przez `claude -p`, `codex exec` lub `agy -p` (można to wyłączyć w Ustawienia → Automatyzacja). Pobranie i instalacja aktualizacji to osobne działania użytkownika. Zobacz [Prywatność i dane lokalne](../PRIVACY.md).
 
 ## Instalacja
 

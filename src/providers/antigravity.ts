@@ -8,8 +8,9 @@ import { cleanEnvironment, type Environment } from '../core/environment.ts';
 import { AppError, ProviderError, systemErrorCode } from '../core/errors.ts';
 import { attemptSync, field, isObject, parseJson } from '../core/files.ts';
 import { MODEL_ID } from '../core/measurements.ts';
+import { lightestModel } from '../core/model-families.ts';
 import { hasControlChars, isoFromUnixSeconds, normalizeEmail, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
-import { accountId, durationLabel, isOneOf, MAX_LABEL_LENGTH, MEDIA_TYPE, MINUTES, type PeriodLabel } from '../shared/catalog.ts';
+import { accountId, APP_SLUG, durationLabel, isOneOf, MAX_LABEL_LENGTH, MEDIA_TYPE, MINUTES, type PeriodLabel } from '../shared/catalog.ts';
 import type { Account, QuotaWindow } from '../shared/types.ts';
 import {
   findCommand,
@@ -23,6 +24,7 @@ import {
   remainingTimeout,
   runProcess as defaultRunProcess,
   settleOnce,
+  START_WINDOW_PROMPT,
   sha256Prefix,
   unpackedPath,
   windowsPowerShell,
@@ -143,6 +145,30 @@ export function parseAgyModels(output: string): string[] {
   return [...new Set(ids)];
 }
 
+// The model families of each group, by its window scope: `agy usage --json` describes a group as
+// "Models within this group: Gemini 4 Neon, Gemini 4 Hydrogen, …", and a model's id starts with its
+// family's name in id form ("gemini-4-hydrogen-low"). A group without that description has none.
+const GROUP_MODELS_PREFIX = /^\s*models within this group:\s*/i;
+export function parseAgyGroupFamilies(output: string): Map<string, string[]> {
+  const groups = attemptSync(() => field(field(field(parseJson(output), 'command'), 'data'), 'groups'));
+  const families = new Map<string, string[]>();
+  for (const group of Array.isArray(groups) ? groups : []) {
+    const description = field(group, 'description');
+    if (typeof description !== 'string' || !GROUP_MODELS_PREFIX.test(description)) continue;
+    const names = description.replace(GROUP_MODELS_PREFIX, '').split(',');
+    const ids = names.map(name =>
+      name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9.]+/g, '-')
+        .replace(/\./g, '-')
+        .replace(/^-|-$/g, '')
+    );
+    families.set(safeText(sourceKey(field(group, 'name'))), ids.filter(Boolean));
+  }
+  return families;
+}
+
 export function parseAgyUsage(output: string): QuotaWindow[] {
   let raw: unknown;
   try {
@@ -179,6 +205,8 @@ export function parseAgyUsage(output: string): QuotaWindow[] {
 }
 
 const MAX_TOKEN_LENGTH = 512;
+const START_WINDOW_TIMEOUT_MS = 90_000;
+const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_LSOF_BYTES = 64 * 1024;
 const MAX_PS_BYTES = 4 * 1024 * 1024;
 const MAX_TCP_PORT = 65535;
@@ -826,6 +854,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
       timeoutMs: AGY_USAGE_TIMEOUT_MS
     });
     const windows = parseAgyUsage(output);
+    groupFamilies.set(configDir, parseAgyGroupFamilies(output));
     pruneAgyLogs(configDir);
     const plan = await withinMs(readPlan(configDir, context), PLAN_BUDGET_MS).catch(() => undefined);
     const models = await readModels(command, configDir, `${token.email ?? ''}|${plan ?? ''}`, context);
@@ -974,6 +1003,63 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     return new Map(readings);
   }
 
+  // The one-line request that starts a group's idle window: `agy -p` with the lightest model of the
+  // group the account lists, in plan mode, from an empty folder of its own. agy keeps every
+  // conversation; this one is deleted afterwards (`agy conversations clean`, then its brain folder,
+  // which that leaves).
+  const groupFamilies = new Map<string, ReadonlyMap<string, readonly string[]>>();
+  async function startProfileWindow(account: Account, context: RefreshContext, scope?: string): Promise<void> {
+    if (!account.configDir || !scope) throw new ProviderError('auth_missing');
+    const configDir = path.resolve(account.configDir);
+    const families = groupFamilies.get(configDir)?.get(scope) ?? [];
+    const model = lightestModel(
+      (modelLists.get(configDir)?.models ?? []).filter(id => families.some(family => id === family || id.startsWith(`${family}-`)))
+    );
+    if (!model) throw new ProviderError('invalid_response');
+    const command = await agyCommand();
+    const env = cleanEnvironment({ ...ANTIGRAVITY_ISOLATION_ENV });
+    const folder = await fsp.mkdtemp(path.join(os.tmpdir(), `${APP_SLUG}-start-`));
+    try {
+      const output = await runAgy(
+        command.binary,
+        [
+          ...command.args,
+          ...AGY_QUIET_LOG,
+          `--gemini_dir=${configDir}`,
+          '--model',
+          model,
+          '--mode',
+          'plan',
+          '--disable-slash-commands',
+          '--print-timeout',
+          `${START_WINDOW_TIMEOUT_MS / 1000}s`,
+          '--output-format',
+          'json',
+          '-p',
+          START_WINDOW_PROMPT
+        ],
+        { ...context, env, cwd: folder, timeoutMs: START_WINDOW_TIMEOUT_MS + READ_SLACK_MS }
+      );
+      const answer = attemptSync(() => parseJson(output));
+      const conversation = field(answer, 'conversation_id');
+      if (typeof conversation === 'string' && CONVERSATION_ID.test(conversation)) {
+        await runAgy(
+          command.binary,
+          [...command.args, ...AGY_QUIET_LOG, `--gemini_dir=${configDir}`, 'conversations', 'clean', '--yes', conversation],
+          {
+            ...context,
+            env,
+            timeoutMs: AGY_USAGE_TIMEOUT_MS
+          }
+        ).catch(() => undefined);
+        await fsp.rm(path.join(configDir, ANTIGRAVITY_CLI_SUBDIR, 'brain', conversation), { recursive: true, force: true });
+      }
+      if (field(answer, 'status') !== 'SUCCESS') throw new ProviderError('invalid_response');
+    } finally {
+      await fsp.rm(folder, { recursive: true, force: true });
+    }
+  }
+
   return {
     id: 'antigravity',
     // One `agy usage` per profile, run side by side.
@@ -990,6 +1076,8 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     },
     fetchAll,
     activeSignIns: hubSignIns,
+    startWindow: startProfileWindow,
+    startsGroupWindows: true,
     async fetch(account: Account, context?: RefreshContext) {
       const reading = (await fetchAll([account], context)).get(account.id);
       if (!reading) throw new ProviderError('invalid_response');

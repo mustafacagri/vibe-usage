@@ -1,6 +1,7 @@
 // Sanitizing values reported by providers into the quota window contract (see shared/types).
 import type { MessageKey } from '../shared/i18n/index.ts';
 import type { Amounts, QuotaWindow } from '../shared/types.ts';
+import { pausedBy } from '../shared/account-state.ts';
 import { MODEL_ID_PATTERN } from '../shared/catalog.ts';
 import { asArray, isObject } from './files.ts';
 
@@ -79,6 +80,23 @@ function safeAmounts(input: unknown): Amounts | undefined {
     if (typeof value === 'number' && Number.isFinite(value)) amounts[field] = value;
   }
   return Object.keys(amounts).length ? amounts : undefined;
+}
+
+// How far a reported reset may be from "a whole window after the reading" for the window to count
+// as not started: the time the read itself took.
+const UNSTARTED_TOLERANCE_MS = 60_000;
+
+// Whether a window's clock has not started yet: full, and either without a reset (Antigravity) or
+// with one a whole window after the reading (Codex reports "now + 5 hours" until the first use).
+// A window paused while its group's week is spent (see pausedBy, among the account's `windows`) is
+// not waiting for use. `active: false` alone says nothing here: Claude marks every limit but the
+// binding one so.
+export function isUnstarted(window: QuotaWindow, fetchedAtMs: number, windows: readonly QuotaWindow[] = []): boolean {
+  if (window.remainingPercent !== 100 || window.stale || pausedBy(window, windows)) return false;
+  if (!window.durationMinutes || window.section === 'details') return false;
+  if (!window.resetsAt) return true;
+  const ahead = Date.parse(window.resetsAt) - fetchedAtMs;
+  return Math.abs(ahead - window.durationMinutes * 60_000) <= UNSTARTED_TOLERANCE_MS;
 }
 
 // A window with only contract fields. Unknown numbers and resets stay unknown; a used or a

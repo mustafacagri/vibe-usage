@@ -117,12 +117,12 @@ Eine Anmeldung, die nicht innerhalb von zehn Minuten abgeschlossen ist, entfernt
 <tr>
 <td width="33%" valign="top"><img src="../media/settings-general.png" width="100%" alt="" /></td>
 <td width="33%" valign="top"><img src="../media/settings-continue.png" width="100%" alt="" /></td>
-<td width="33%" valign="top"><img src="../media/settings-order.png" width="100%" alt="" /></td>
+<td width="33%" valign="top"><img src="../media/settings-data.png" width="100%" alt="" /></td>
 </tr>
 <tr>
 <td valign="top"><b>Allgemein:</b> Start bei der Anmeldung, Benachrichtigung an deiner Knapp-Grenze, Ruhezeiten, Konten nebeneinander und die Update-Prüfung.</td>
 <td valign="top"><b>Wenn ein Limit erreicht ist:</b> nur vorschlagen, auf den anderen Konten des Tools weitermachen oder danach mit den anderen Tools in Ausweichreihenfolge; auch pro Projekt.</td>
-<td valign="top"><b>Reihenfolge und Modelle:</b> wie die Tools aufgelistet werden, welches als Nächstes übernimmt, mit welchem Modell jedes startet und wie oft das Kontingent gelesen wird.</td>
+<td valign="top"><b>Daten:</b> Übergabeverlauf, Diagnose, Export und Import der Einstellungen, entfernte Konten zurückholen und Zurücksetzen.</td>
 </tr>
 <tr>
 <td width="33%" valign="top"><img src="../media/history.png" width="100%" alt="" /></td>
@@ -154,7 +154,7 @@ Vorhandene Anmeldedaten werden im Speicher gelesen; die Dokumente können Zugrif
 
 Einstellungen, Kontobezeichnungen, Pfade, Kontingentverlauf und letzte Messungen bleiben lokal auf der Festplatte. Beim Kontowechsel wird das vollständige Gespräch kopiert. `VIBE_HANDOVER.md` enthält bereinigten Gesprächskontext; unbekannte Geheimnisformate können unerkannt bleiben. Prüfe die Vorschau vor der Übergabe. Bereits von Git verfolgte Dateien oder ein fehlgeschlagener Git-Ausschluss stoppen die Übergabe. Cursor behält seine Vertrauensabfragen.
 
-Kontingentabfragen nutzen die Anbieter-Endpunkte, Versionsprüfungen GitHub. Download und Installation eines Updates sind getrennte Benutzeraktionen. Einzelheiten stehen unter [Datenschutz und lokale Daten](../PRIVACY.md).
+Kontingentabfragen nutzen die Anbieter-Endpunkte, Versionsprüfungen GitHub. Die App startet nicht gestartete 5-Stunden-Fenster von Claude-, Codex- und Antigravity-Konten mit einer einzeiligen Anfrage über `claude -p`, `codex exec` bzw. `agy -p` (Einstellungen → Automatik schaltet das ab). Download und Installation eines Updates sind getrennte Benutzeraktionen. Einzelheiten stehen unter [Datenschutz und lokale Daten](../PRIVACY.md).
 
 ## Installation
 
