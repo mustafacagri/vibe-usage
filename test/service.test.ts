@@ -1075,11 +1075,13 @@ test('the active Antigravity login follows what the app reports, whatever the qu
       }
     ]
   });
+  assert.equal(measured(service, 'antigravity').activeLoginKnown, undefined, 'before the app is asked, nobody knows');
   await service.refresh();
   assert.equal(measured(service, 'antigravity').activeLogin, true);
   appAs = 'other@example.com';
   await service.refresh();
   assert.equal(measured(service, 'antigravity').activeLogin, undefined, 'another login took over');
+  assert.equal(measured(service, 'antigravity').activeLoginKnown, true, 'it is known not to be the one');
   appAs = 'me@example.com';
   fails = true;
   await service.refresh();

@@ -94,8 +94,7 @@ Choisissez une session Claude Code, Codex, Cursor Agent ou Antigravity. `VIBE_HA
 Claude, Codex et Antigravity gardent une connexion par dossier de profil. **Ajouter un compte** crée un nouveau dossier
 et y ouvre la connexion de l'outil (`~/.claude-*`, `~/.codex-*` et profils isolés `~/.antigravity-*` via
 `agy --gemini_dir`) ; les dossiers créés par vous-même sont détectés automatiquement. Chaque compte est affiché sous
-son nom : celui que vous lui donnez, sinon son e-mail jusqu'au @ (l'adresse complète reste dans les Réglages et dans
-l'infobulle du nom). Pour Antigravity, vous pouvez basculer manuellement la connexion active de l'appareil vers un
+son nom : celui que vous lui donnez, sinon son e-mail jusqu'au @ (l'adresse elle-même n'est jamais affichée). Pour Antigravity, vous pouvez basculer manuellement la connexion active de l'appareil vers un
 profil isolé : l'entrée précédente du trousseau système est sauvegardée d'abord et reste restaurable à tout moment,
 `agy --hub` redémarre et l'IDE prend le changement après redémarrage ; les suggestions de poursuite attendent toujours
 votre confirmation explicite. Choisissez le compte principal, lancez Claude Code avec un compte précis, et définissez

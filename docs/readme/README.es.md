@@ -94,8 +94,7 @@ Elige una sesión de Claude Code, Codex, Cursor Agent o Antigravity. `VIBE_HANDO
 Claude, Codex y Antigravity guardan una sesión por carpeta de perfil. **Añadir cuenta** crea una carpeta nueva y abre
 allí el inicio de sesión de la herramienta (`~/.claude-*`, `~/.codex-*` y perfiles aislados `~/.antigravity-*` mediante
 `agy --gemini_dir`); las carpetas creadas por ti se detectan automáticamente. Cada cuenta se muestra con su nombre: el
-que le pongas o, si no, su correo hasta la @ (la dirección completa sigue en Ajustes y en la descripción emergente del
-nombre). En Antigravity puedes cambiar manualmente la sesión activa del dispositivo a cualquier perfil aislado:
+que le pongas o, si no, su correo hasta la @ (la dirección completa nunca se muestra). En Antigravity puedes cambiar manualmente la sesión activa del dispositivo a cualquier perfil aislado:
 la entrada previa del almacén de credenciales se respalda primero y se puede restaurar en cualquier momento, `agy --hub`
 se reinicia y la IDE aplica el cambio tras reiniciarla; las sugerencias para continuar siempre requieren tu confirmación
 explícita. Elige la cuenta principal, abre Claude Code con una cuenta concreta y define el orden de respaldo y el modelo

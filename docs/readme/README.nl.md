@@ -94,8 +94,7 @@ Kies een sessie uit Claude Code, Codex, Cursor Agent of Antigravity. `VIBE_HANDO
 Claude, Codex en Antigravity bewaren één aanmelding per profielmap. **Account toevoegen** maakt een nieuwe map en opent
 daar de aanmelding van de tool (`~/.claude-*`, `~/.codex-*` en geïsoleerde `~/.antigravity-*`-profielen via
 `agy --gemini_dir`); mappen die je zelf hebt gemaakt worden automatisch gevonden. Elk account wordt getoond met zijn
-naam: de naam die je het geeft, anders het e-mailadres tot aan de @ (het volledige adres blijft in Instellingen en in de
-tooltip van de naam). Voor Antigravity kun je de actieve apparaataanmelding handmatig omschakelen naar
+naam: de naam die je het geeft, anders het e-mailadres tot aan de @ (het volledige adres wordt nooit getoond). Voor Antigravity kun je de actieve apparaataanmelding handmatig omschakelen naar
 een geïsoleerd profiel: de vorige vermelding in de sleutelhanger/referentiebeheer wordt eerst geback-upt en blijft
 altijd herstelbaar, `agy --hub` herstart en de IDE neemt de wijziging over na een herstart; voorstellen om door te gaan
 wachten altijd op je expliciete bevestiging. Kies het hoofdaccount, start Claude Code met een bepaald account en stel per

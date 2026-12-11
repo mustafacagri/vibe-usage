@@ -154,11 +154,16 @@ export function snapshot(
         status: 'ok',
         fetchedAt,
         accounts: [
-          measured('antigravity:you', 'pro', [
-            window('gemini:5h', 95, 3 * HOUR + 30 * MINUTE, { ...fiveHours, scope: 'Gemini Models' }),
-            window('gemini:weekly', 88, 5.1 * DAY, { ...weekly, scope: 'Gemini Models' }),
-            window('partner:5h', 70, 1 * HOUR + 12 * MINUTE, { ...fiveHours, scope: 'Claude and GPT models' })
-          ]),
+          measured(
+            'antigravity:you',
+            'pro',
+            [
+              window('gemini:5h', 95, 3 * HOUR + 30 * MINUTE, { ...fiveHours, scope: 'Gemini Models' }),
+              window('gemini:weekly', 88, 5.1 * DAY, { ...weekly, scope: 'Gemini Models' }),
+              window('partner:5h', 70, 1 * HOUR + 12 * MINUTE, { ...fiveHours, scope: 'Claude and GPT models' })
+            ],
+            { activeLoginKnown: true }
+          ),
           measured(
             'antigravity:work',
             'pro',
@@ -167,7 +172,7 @@ export function snapshot(
               window('gemini:weekly', 79, 3.4 * DAY, { ...weekly, scope: 'Gemini Models' }),
               window('partner:5h', 18, 48 * MINUTE, { ...fiveHours, scope: 'Claude and GPT models' })
             ],
-            { activeLogin: true }
+            { activeLogin: true, activeLoginKnown: true }
           )
         ]
       }

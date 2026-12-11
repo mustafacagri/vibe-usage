@@ -100,6 +100,29 @@ test('each account shows its session limit, and a longer one that runs out first
   assert.deepEqual([spareLine.low, spareLine.tighterLow], [false, true], 'only the weekly one is low');
 });
 
+test('one model’s limit never leads the account: a nearly spent Fable week stays beside the account’s own week', () => {
+  const line = only(
+    compactLines(
+      tool([
+        reading({
+          windows: [
+            limit('five_hour', 80, { durationMinutes: 5 * HOUR }),
+            limit('seven_day', 60, { durationMinutes: 7 * 24 * HOUR }),
+            limit('fable_week', 3, { scope: 'Fable', durationMinutes: 7 * 24 * HOUR })
+          ]
+        })
+      ]),
+      20
+    )
+  );
+  assert.equal(line.tighter?.id, 'seven_day', 'the account’s week runs it out first');
+  assert.deepEqual(
+    line.others.map(w => w.id),
+    ['five_hour', 'fable_week'],
+    'Fable is still named'
+  );
+});
+
 test('a limit on part of the account is not its headline; without a whole-account one, the scoped ones are', () => {
   const lineOf = (windows: QuotaWindow[]) => only(compactLines(tool([reading({ windows })]), 20));
   const cursor = lineOf([limit('plan:auto', 76.5), limit('plan:api', 0, { partial: true }), limit('spend', 5, { section: 'details' })]);

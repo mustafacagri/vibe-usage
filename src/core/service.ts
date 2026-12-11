@@ -131,7 +131,8 @@ export interface ServiceOptions {
   // For each tool that can, gets a fresh sign-in from the tool itself for an account whose saved
   // one expired; true when it did. A tool without one keeps an expired sign-in until it runs there.
   renewSignIn?: Partial<Record<ProviderId, (account: Account) => Promise<boolean>>>;
-  // Called when the state changed outside a refresh (an account read again after its renewal).
+  // Called when the state changed outside a refresh (an account read again after its renewal), or
+  // within one before it ends (which account the tool's app runs with, known early).
   onChange?: () => void;
   providers?: ProviderAdapter[];
   clock?: Clock;
@@ -284,8 +285,10 @@ export async function createService({
             ? {
                 ...account,
                 status: 'stale',
+                awaitingRead: true,
                 windows: structuredClone(last.windows),
                 fetchedAt: last.fetchedAt,
+                ...(last.signedInAs ? { signedInAs: last.signedInAs } : {}),
                 ...(last.plan ? { plan: last.plan } : {}),
                 ...(last.models ? { models: [...last.models] } : {})
               }
@@ -494,6 +497,7 @@ export async function createService({
   }
 
   function applyResult(target: MeasuredAccount, result: FetchResult, fetchedAt: string): void {
+    delete target.awaitingRead;
     const windows = result.windows.map(normalizeWindow);
     if (!windows.length && result.status !== 'no_limits_reported') throw new ProviderError('invalid_response');
     if (result.plan) target.plan = result.plan;
@@ -524,6 +528,7 @@ export async function createService({
 
   function applyFailure(target: MeasuredAccount, error: unknown, attemptedAt: number): void {
     const code = providerErrorCode(error);
+    delete target.awaitingRead;
     delete target.resetCredits;
     if (target.providerId === 'codex' && (code === 'auth_invalid' || code === 'auth_missing')) {
       delete target.fetchedAt;
@@ -650,6 +655,8 @@ export async function createService({
       if (now !== Boolean(account.activeLogin)) changed = true;
       if (now) account.activeLogin = true;
       else delete account.activeLogin;
+      if (!account.activeLoginKnown) changed = true;
+      account.activeLoginKnown = true;
     }
     return changed;
   }
@@ -666,6 +673,13 @@ export async function createService({
       await markActiveSignIns(adapter, provider);
       return;
     }
+    // Accounts kept from before the start know who they are, so the app is asked at once which of
+    // them it runs with, beside the slower quota read: the window shows it as soon as it is known.
+    const early = provider.accounts.some(a => a.awaitingRead && a.signedInAs && !a.activeLoginKnown)
+      ? markActiveSignIns(adapter, provider).then(changed => {
+          if (changed) onChange?.();
+        })
+      : Promise.resolve();
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
     const fetchAll = adapter.fetchAll?.bind(adapter);
@@ -683,6 +697,7 @@ export async function createService({
       }
     } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation)));
 
+    await early;
     await markActiveSignIns(adapter, provider);
     const { accounts } = provider;
     provider.status = aggregateProviderStatus(accounts);

@@ -534,18 +534,21 @@ function pausedNote(window: QuotaWindow, account: MeasuredAccount): string | nul
 }
 
 // The place of a limit an account has no number for: why, in a quiet dashed box.
-function gapCell(note: string): HTMLElement {
+// Compared, `owner` names the account, shown when the columns wrap.
+function gapCell(note: string, owner?: string): HTMLElement {
   const cell = element('div', 'quota missing');
+  if (owner) cell.append(element('span', 'quota-account', owner));
   cell.append(element('span', 'quota-note', note));
   return cell;
 }
 
 // One limit of one account: what is left, when it resets, the bar, and when it runs out at this
-// pace. `label` names the limit when the cell stands alone; compared, the column names the account.
-function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string): HTMLElement {
+// pace. `label` names the limit when the cell stands alone. Compared, the column names the
+// account; the cell names it too (`owner`) for screen readers and for when the columns wrap.
+function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string, owner?: string): HTMLElement {
   const paused = pausedNote(window, account);
   if (paused) {
-    const cell = gapCell(paused);
+    const cell = gapCell(paused, owner);
     if (label) cell.prepend(element('span', 'quota-label', label));
     return cell;
   }
@@ -560,6 +563,7 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
     name.title = label;
     cell.append(name);
   }
+  if (owner) cell.append(element('span', 'quota-account', owner));
   const line = element('div', 'quota-line');
   line.append(element('span', 'quota-value', view.value));
   // The countdown alone: the date it falls on is the tooltip.
@@ -570,7 +574,7 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
     line.append(reset);
   }
   cell.append(line);
-  if (view.percent !== null) cell.append(quotaBar(view.percent, label ?? view.label));
+  if (view.percent !== null) cell.append(quotaBar(view.percent, label ?? (owner ? `${owner} · ${view.label}` : view.label)));
   if (view.note) {
     const node = element('div', 'quota-description', view.note);
     node.title = view.note;
@@ -587,6 +591,20 @@ function limitGrid(cells: readonly HTMLElement[], columns = cells.length): HTMLE
   const grid = element('div', 'limit-grid');
   grid.style.setProperty('--columns', String(Math.max(1, columns)));
   grid.append(...cells);
+  return grid;
+}
+
+// One box per account, a column each: four to a line at most, three in a card narrower than 520px
+// and two below 360px (style.css), wrapping evenly. A grid that wraps at a width names the
+// account inside each box there, as its column head is then out of line.
+function compareGrid(cells: readonly HTMLElement[]): HTMLElement {
+  const count = cells.length;
+  const grid = limitGrid(cells, perLine(count));
+  grid.classList.add('compare-grid');
+  const tiers = { wide: perLine(count), mid: perLine(count, 3), narrow: Math.min(count, 2) };
+  grid.style.setProperty('--columns-mid', String(tiers.mid));
+  grid.style.setProperty('--columns-narrow', String(tiers.narrow));
+  for (const [tier, columns] of Object.entries(tiers)) if (columns < count) grid.classList.add(`wraps-${tier}`);
   return grid;
 }
 
@@ -685,6 +703,7 @@ const canSwitchAntigravity = (provider: Provider, account: MeasuredAccount): boo
   provider.id === 'antigravity' &&
   (vibe.platform === 'win32' || vibe.platform === 'darwin' || vibe.platform === 'linux') &&
   Boolean(account.configDir) &&
+  account.activeLoginKnown === true &&
   !account.activeLogin &&
   !needsSignIn(account) &&
   account.status !== 'pending';
@@ -778,13 +797,13 @@ function cardWindows(windows: readonly QuotaWindow[]): { limits: QuotaWindow[]; 
   return { limits: [...groups.general, ...[...groups.scopes.values()].flat()], details: groups.details };
 }
 
-// An account's name and plan; the name the tool uses now is marked. Its e-mail and folder stay in
-// Settings and in the tooltip.
+// An account's name and plan; the name the tool uses now is marked. Its folder is in the tooltip;
+// its e-mail is never shown.
 function accountHead(provider: Provider, account: MeasuredAccount): HTMLElement {
   const inUse = isActiveAntigravity(provider, account);
   const head = element('div', inUse ? 'account-head in-use' : 'account-head');
   const name = element('span', 'account-name', pickerName(account));
-  name.title = [accountName(account), account.signedInAs, account.configDir, inUse ? t('activeLoginBadge') : '']
+  name.title = [accountName(account), account.configDir, inUse ? t('activeLoginBadge') : '']
     .filter((part, i, all) => part && all.indexOf(part) === i)
     .join('\n');
   // An account without a name of its own ("Current account") is the tool's only one: its plan says enough.
@@ -870,10 +889,11 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
   title.append(element('span', '', limitLabel(sample)));
   row.append(
     title,
-    limitGrid(
+    compareGrid(
       accounts.map(account => {
         const window = shownWindows(account).find(w => w.id === sample.id);
-        return window ? quotaCell(window, account) : gapCell(missingNote(account));
+        const owner = pickerName(account);
+        return window ? quotaCell(window, account, undefined, owner) : gapCell(missingNote(account), owner);
       })
     )
   );
@@ -902,10 +922,10 @@ function compareBody(provider: Provider, accounts: readonly MeasuredAccount[]): 
   const samples = new Map<string, QuotaWindow>();
   for (const window of accounts.flatMap(shownWindows)) if (!samples.has(window.id)) samples.set(window.id, window);
   const { limits, details } = cardWindows([...samples.values()]);
-  const nodes = [limitGrid(accounts.map(account => accountHead(provider, account))), ...limits.map(w => compareRow(w, accounts))];
+  const nodes = [compareGrid(accounts.map(account => accountHead(provider, account))), ...limits.map(w => compareRow(w, accounts))];
   if (details.length) nodes.push(spendingDetails(details.map(w => compareRow(w, accounts))));
   const actions = accounts.map(account => compareActions(provider, account, accounts));
-  if (actions.some(column => column.childElementCount)) nodes.push(limitGrid(actions));
+  if (actions.some(column => column.childElementCount)) nodes.push(compareGrid(actions));
   const [first] = accounts;
   if (provider.id === 'claude' && first) nodes.push(...resetControls(first));
   return nodes;
@@ -1273,7 +1293,7 @@ function compactWhen(window: KnownWindow): { text: string; warn: boolean } {
   if (window.remainingPercent <= 0 && resetMs > 0)
     return { text: t('compactBackIn', { time: formatDuration(resetMs, language) }), warn: false };
   if (outMs > 0) return { text: t('forecastOutIn', { time: formatDuration(outMs, language) }), warn: true };
-  if (resetMs > 0) return { text: formatDuration(resetMs, language), warn: false };
+  if (resetMs > 0) return { text: t('resetsIn', { time: formatDuration(resetMs, language) }), warn: false };
   return { text: window.durationMinutes ? formatDuration(window.durationMinutes * DURATION_MS.MINUTE, language) : '', warn: false };
 }
 
@@ -1309,13 +1329,21 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
     element('span', 'quota-value', formatPercent(lead.remainingPercent, language))
   );
   const when = compactWhen(lead);
-  const others = line.others.map(
-    w => `${w.scope ?? (shortLimit(w).toLowerCase() || limitLabel(w))} ${formatPercent(w.remainingPercent, language)}`
-  );
-  const sub = element(
-    'div',
-    when.warn ? 'compact-other warn' : 'compact-other',
-    [inUse ? `● ${t('inUseNote')}` : '', when.text, ...others].filter(Boolean).join(' · ')
+  // Each other limit carries its own reset, so no time on the line is left without its limit.
+  const others = line.others.map(w => {
+    // By its length ("5h", "wk"), with its model group when that differs from the lead's.
+    const group = w.scope && w.scope !== lead.scope ? w.scope : '';
+    const label = [group, shortLimit(w).toLowerCase()].filter(Boolean).join(' ') || limitLabel(w);
+    const name = `${label} ${formatPercent(w.remainingPercent, language)}`;
+    const resetMs = w.resetsAt ? Date.parse(w.resetsAt) - Date.now() : NaN;
+    return resetMs > 0 && w.remainingPercent < 100 ? `${name} (${formatDuration(resetMs, language)})` : name;
+  });
+  // Each part stays whole; a part that does not fit moves to the next line instead of being cut.
+  const sub = element('div', when.warn ? 'compact-other warn' : 'compact-other');
+  // The lead's model group, when the others name a different one: "5H 70%" alone would not say whose.
+  const leadGroup = lead.scope && line.others.some(w => w.scope !== lead.scope) ? lead.scope : '';
+  sub.append(
+    ...[inUse ? `● ${t('inUseNote')}` : '', leadGroup, when.text, ...others].filter(Boolean).map(part => element('span', '', part))
   );
   segment.append(top, quotaBar(lead.remainingPercent, view.label), sub);
   const freshness = line.stale ? formatFreshness(line.account.fetchedAt, 'stale', format()) : '';
@@ -1323,7 +1351,10 @@ function compactSegment(provider: Provider, line: CompactLine, accounts: readonl
     accountName(line.account),
     `${limitLabel(lead)}: ${view.value}`,
     view.reset,
-    ...line.others.map(w => `${limitLabel(w)}: ${describeWindow(w, format()).value}`),
+    ...line.others.map(w => {
+      const other = describeWindow(w, format());
+      return [`${limitLabel(w)}: ${other.value}`, other.reset].filter(Boolean).join(' · ');
+    }),
     freshness
   ]
     .filter(Boolean)
@@ -1468,15 +1499,19 @@ function providerCard(state: ProviderState): HTMLElement {
   if (charted.length) panels.push(historySection(provider.id, charted));
   if (isProfileProvider(provider.id) && inView.length) panels.push(tokensSection(provider.id, inView));
 
-  const footerState = shown ?? state;
+  // Compared, the card speaks for its accounts: while all of them only hold the readings kept
+  // from before the start, they are being read; and it shows their latest reading.
+  const awaiting = accounts.length > 0 && accounts.every(a => a.awaitingRead === true || a.status === 'pending');
+  const footerState = shown ?? { status: state.status, ...(awaiting ? { awaitingRead: true as const } : {}) };
   const status = footerState.status;
-  const stale = status === 'stale' && !(shown && isSignedOut(shown));
+  const stale = status === 'stale' && !footerState.awaitingRead && !(shown && isSignedOut(shown));
+  const latest = accounts.map(a => a.fetchedAt).reduce<string | undefined>((a, b) => (b && (!a || b > a) ? b : a), undefined);
   const footer = element('div', 'provider-status');
   const statusKey = statusTextKey(footerState);
   const freshness = element(
     'span',
     stale ? 'freshness stale' : 'freshness',
-    [formatFreshness(shown ? shown.fetchedAt : state.fetchedAt, status, format()), statusKey ? t(statusKey) : '']
+    [formatFreshness(shown ? shown.fetchedAt : (state.fetchedAt ?? latest), status, format()), statusKey ? t(statusKey) : '']
       .filter(Boolean)
       .join(' · ')
   );
@@ -1934,8 +1969,13 @@ function accountRow(provider: Provider, account: Account): HTMLElement {
   const input = element('input', 'account-label-input');
   input.type = 'text';
   input.value = account.label ?? '';
-  // Without a typed name the account is named by its sign-in, so that is the placeholder.
-  input.placeholder = measuredAccount(account)?.signedInAs ?? (account.labelKey ? t(account.labelKey) : t('accountLabelPlaceholder'));
+  // Without a typed name the account goes by the name it would show (its sign-in before the @).
+  const signedInAs = measuredAccount(account)?.signedInAs;
+  const { labelKey } = account;
+  input.placeholder =
+    signedInAs || labelKey
+      ? formatAccountName({ ...(signedInAs ? { signedInAs } : {}), ...(labelKey ? { labelKey } : {}) }, t)
+      : t('accountLabelPlaceholder');
   input.maxLength = 64;
   input.setAttribute('aria-label', `${provider.name} · ${t('accountLabelTitle')}`);
   // Clearing a custom name restores the app-supplied one when there is one.
@@ -2476,6 +2516,25 @@ onClick(ui.updateDismiss, () => {
 });
 onClick(ui.updateInstall, () => (current().updateInstall?.state === 'downloaded' ? vibe.installUpdate() : vibe.downloadUpdate()));
 onClick(ui.hide, () => vibe.hide());
+
+// Text cut off with "…" shows in full in a tooltip: on hover, the cut element under the pointer
+// gets its own text as its title. One that already has a title keeps it.
+const AUTO_TITLE = 'data-auto-title';
+document.addEventListener('mouseover', event => {
+  for (let node = event.target instanceof Element ? event.target : null; node instanceof HTMLElement; node = node.parentElement) {
+    const auto = node.hasAttribute(AUTO_TITLE);
+    if (node.title && !auto) return;
+    if (node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis') {
+      node.title = node.textContent.trim();
+      node.setAttribute(AUTO_TITLE, '');
+      return;
+    }
+    if (auto) {
+      node.removeAttribute('title');
+      node.removeAttribute(AUTO_TITLE);
+    }
+  }
+});
 
 applyStaticText();
 vibe.onSnapshot(render);

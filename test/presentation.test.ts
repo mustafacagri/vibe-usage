@@ -157,4 +157,6 @@ test('a signed-out sibling beside a live account does not say no sign-in on this
   assert.equal(statusTextKey(signedOut), 'noSession');
   assert.equal(statusTextKey(broken), 'refreshFailed');
   assert.equal(statusTextKey({ status: 'ok' }), 'live');
+  assert.equal(statusTextKey({ status: 'stale', awaitingRead: true }), 'reading', 'a reading kept from before the start is being read');
+  assert.equal(statusTextKey({ status: 'stale' }), 'refreshFailed', 'a partial or failed one is not');
 });

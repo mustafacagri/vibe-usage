@@ -185,15 +185,17 @@ export function describeCode(code: string, t: Translate, params?: Params): strin
 }
 
 // A card footer's status badge: a signed-out account keeping a past reading has no session,
-// rather than a failed refresh.
+// rather than a failed refresh. A reading kept from before the app started is being read: nothing
+// failed yet.
 export function statusTextKey(state: {
   status: ProviderStatus;
   messageCode?: MeasuredAccount['messageCode'] | undefined;
+  awaitingRead?: true | undefined;
 }): MessageKey | undefined {
   if (isSignedOut(state)) return 'noSession';
   if (state.status === 'pending') return 'reading';
   if (state.status === 'ok') return 'live';
-  if (state.status === 'stale') return 'refreshFailed';
+  if (state.status === 'stale') return state.awaitingRead ? 'reading' : 'refreshFailed';
   return undefined;
 }
 

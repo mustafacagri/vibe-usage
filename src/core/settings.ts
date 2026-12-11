@@ -31,7 +31,11 @@ import { isObject, parseJson, pathKey, samePath, writeFileAtomic, type JsonObjec
 import { hasControlChars, normalizeEmail } from './model.ts';
 import { withSettingsLock } from './settings-lock.ts';
 
-const SETTINGS_SCHEMA_VERSION = 1;
+// 2: model groups hidden per tool (hiddenLimitGroups). A version-1 reader refuses that key as
+// unknown and would call the file damaged; the higher version tells it the file is a newer
+// version's, which it then leaves alone. A version-1 file reads here unchanged.
+const SETTINGS_SCHEMA_VERSION = 2;
+const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, SETTINGS_SCHEMA_VERSION];
 const SETTINGS_FILE = 'settings.json';
 // The last document that validated before it was replaced.
 const BACKUP_SUFFIX = '.bak';
@@ -351,7 +355,7 @@ export function validateSettings(document: unknown): Settings {
   }
   assertShape(input, SETTINGS_KEYS, 'unknown_setting');
   check(!isFutureDocument(input), 'unsupported_schema');
-  check(input.schemaVersion === undefined || input.schemaVersion === SETTINGS_SCHEMA_VERSION, 'invalid_schema_version');
+  check(READABLE_SCHEMA_VERSIONS.includes(input.schemaVersion), 'invalid_schema_version');
   const {
     pinned,
     intervalSeconds,

@@ -29,11 +29,12 @@ test('versioned settings migrate legacy documents and validate workflow preferen
     lowQuotaPercent: 17,
     quietHours: { start: '22:00', end: '07:00' }
   });
-  assert.equal(s.schemaVersion, 1);
+  assert.equal(s.schemaVersion, 2);
+  assert.equal(validateSettings({ ...s, schemaVersion: 1 }).schemaVersion, 2, 'a version-1 file reads and saves as version 2');
   assert.equal(s.projectPreferences[0]?.autoContinue, 'off');
   const dir = path.resolve('p');
   for (const patch of [
-    { schemaVersion: 2 },
+    { schemaVersion: 3 },
     { schemaVersion: 0 },
     { lowQuotaPercent: 101 },
     { lowQuotaPercent: 0 },
@@ -192,7 +193,7 @@ test('settings export without the window place and import only as a complete val
   await service.updateSettings({ window: place, lowQuotaPercent: 30 });
   const exported = service.exportSettings();
   assert.equal('window' in exported, false);
-  assert.equal(exported.schemaVersion, 1);
+  assert.equal(exported.schemaVersion, 2);
   await service.updateSettings({ lowQuotaPercent: 10 });
   await service.importSettings({ ...structuredClone(exported), window: { x: 0, y: 0, width: 999, height: 999 } });
   assert.equal(service.snapshot().settings.lowQuotaPercent, 30);
@@ -201,7 +202,7 @@ test('settings export without the window place and import only as a complete val
     null,
     'text',
     { ...exported, token: 'x' },
-    { ...exported, schemaVersion: 2 },
+    { ...exported, schemaVersion: 3 },
     { ...exported, intervalSeconds: 1 }
   ])
     await assert.rejects(service.importSettings(document));

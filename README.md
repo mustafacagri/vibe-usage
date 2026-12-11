@@ -119,7 +119,7 @@ or a failed Git exclusion stop the handover. Cursor keeps its own project-trust 
 Claude, Codex and Antigravity keep one sign-in per profile folder. **Add account** creates a new folder and opens the
 tool's sign-in there (`~/.claude-*`, `~/.codex-*`, and isolated `~/.antigravity-*` folders via `agy --gemini_dir`);
 folders you made yourself are found automatically. Each account is shown by its name: the one you give it, else its
-e-mail up to the @ (the whole address stays in Settings and the name's tooltip). For
+e-mail up to the @ (the address itself is never shown). For
 Antigravity, every account is read from its own folder, never through the Antigravity app, so all of them show at once
 whoever the app is signed in with; the account the app runs with now is framed. You can manually switch the app's login
 to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is backed up first and can be restored anytime,
@@ -235,7 +235,7 @@ fallback target: the app starts nothing in it.
   and, if the file was ever damaged, `settings.json.damaged-<time>`. Next to them, `history.json` keeps a week of quota
   percentages for the chart and the forecast (numbers only), `token-usage.json` the token counts read from Claude Code's and Codex's own logs (numbers, model names and the log
   files' paths; never the conversations), `measurements.json` each account's last good reading (its
-  limits, percentages, reset times and plan, for Antigravity the model ids the account may use (`agy models`, listed
+  limits, percentages, reset times, plan and sign-in address, for Antigravity the model ids the account may use (`agy models`, listed
   daily and again when its plan changes), and when the app reads it again, shown as stale after a restart until a fresh read), and `continuity.json`
   the handover history: project folders, tool and account ids, session ids and outcomes, never conversation text,
   tokens or e-mails. Settings can include account email labels and local paths. The local
