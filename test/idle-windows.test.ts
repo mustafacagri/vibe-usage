@@ -41,7 +41,12 @@ interface Codex {
 // Two Codex accounts: `work` in use or not, `spare` idle until its window is started.
 async function codex(
   t: TestContext,
-  { stored = {}, fail = false, spareWeekly = 80 }: { stored?: object; fail?: boolean; spareWeekly?: number } = {}
+  {
+    stored = {},
+    fail = false,
+    spareWeekly = 80,
+    injected = false
+  }: { stored?: object; fail?: boolean; spareWeekly?: number; injected?: boolean } = {}
 ): Promise<Codex> {
   const settingsPath = path.join(await tempDir(t, 'vibe-idle-'), 'settings.json');
   await fs.writeFile(settingsPath, JSON.stringify({ pinned: false, intervalSeconds: 120, accounts: [], ...stored }));
@@ -71,17 +76,19 @@ async function codex(
         account({ id: 'codex:work', providerId: 'codex', label: 'work', primary: true }),
         account({ id: 'codex:spare', providerId: 'codex', label: 'spare', primary: false })
       ]),
-    fetch: a => Promise.resolve(reading(a)),
-    startWindow: a => {
-      starts.push(a.id);
-      if (fail) return Promise.reject(new Error('codex exec failed'));
-      spareStarted = true;
-      return Promise.resolve();
-    }
+    fetch: a => Promise.resolve(reading(a))
   };
+  const start = (a: Account): Promise<void> => {
+    starts.push(a.id);
+    if (fail) return Promise.reject(new Error('codex exec failed'));
+    spareStarted = true;
+    return Promise.resolve();
+  };
+  if (!injected) adapter.startWindow = start;
   const service = await createService({
     settingsPath,
     providers: [adapter],
+    ...(injected ? { startWindow: { codex: start } } : {}),
     clock: () => NOW,
     onChange: () => {
       notify();
@@ -120,12 +127,12 @@ test('an idle account’s window is started while another account works, once, a
   assert.deepEqual(starts, ['codex:spare'], 'started once');
 });
 
-test('nothing is started while no account works, when turned off, or for an account with a spent limit', async t => {
+test('a window is started while nobody works too; never when turned off, or for an account with a spent limit', async t => {
   const idle = await codex(t);
   idle.setWorking(0);
   await idle.service.refresh();
   await settle();
-  assert.deepEqual(idle.starts, [], 'no account works');
+  assert.deepEqual(idle.starts.sort(), ['codex:spare', 'codex:work'], 'its clock runs while nobody works');
 
   const off = await codex(t, { stored: { startIdleWindows: false } });
   await off.service.refresh();
@@ -136,6 +143,14 @@ test('nothing is started while no account works, when turned off, or for an acco
   await spent.service.refresh();
   await settle();
   assert.deepEqual(spent.starts, [], 'its week is spent: a started window would not help');
+});
+
+test('a start the app passes in (Claude’s) starts the window too', async t => {
+  const { service, starts, changed } = await codex(t, { injected: true });
+  const told = changed();
+  await service.refresh();
+  await told;
+  assert.deepEqual(starts, ['codex:spare']);
 });
 
 test('a failed start is not tried again within the hour', async t => {
@@ -212,8 +227,9 @@ async function groupStarts(t: TestContext, stored: object, injected = false): Pr
   return starts.sort();
 }
 
-test('groups are started on their own: only where another account works, short windows only, hidden ones when asked', async t => {
-  assert.deepEqual(await groupStarts(t, {}), ['claude:spare Main models'], 'not a hidden group, nor a weekly-only one');
-  assert.deepEqual(await groupStarts(t, { startHiddenGroups: true }), ['claude:spare Hidden models', 'claude:spare Main models']);
-  assert.deepEqual(await groupStarts(t, {}, true), ['claude:spare'], 'a tool whose start the app passes in');
+test('groups are started on their own: short windows only, hidden ones when asked', async t => {
+  const shown = ['claude:spare Main models', 'claude:spare Quiet models', 'claude:work Quiet models'];
+  assert.deepEqual(await groupStarts(t, {}), shown, 'not a hidden group, nor a weekly-only one');
+  assert.deepEqual(await groupStarts(t, { startHiddenGroups: true }), ['claude:spare Hidden models', ...shown].sort());
+  assert.deepEqual(await groupStarts(t, {}, true), [], 'a start passed in knows no groups: only a window outside any');
 });

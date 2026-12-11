@@ -102,7 +102,7 @@ export const ja: Messages = {
   suggestionReopenBody: '{project} を {target} で再び開く',
   checkUpdatesLabel: 'GitHub で新しいバージョンを確認',
   checkServiceStatusLabel: 'ツールのステータスページで障害を確認',
-  startIdleWindowsLabel: '別のアカウントの使用中に、使われていないアカウントの 5 時間枠を開始',
+  startIdleWindowsLabel: '未開始の 5 時間枠を開始して、早くリセットされるようにする',
   startHiddenGroupsLabel: '非表示のモデルグループも開始',
   appVersionLabel: 'バージョン {version}',
   serviceIssue: 'プロバイダーが問題を報告しています。サービスの状態: {state}。',

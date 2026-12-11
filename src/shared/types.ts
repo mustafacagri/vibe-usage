@@ -221,8 +221,8 @@ export interface Settings {
   checkUpdates: boolean;
   // Ask the tools' status pages whether their service has a problem.
   checkServiceStatus: boolean;
-  // While one account of a tool is in use, start the 5-hour window of its idle accounts with a
-  // one-line request, so the window resets sooner once work moves there (Claude, Codex, Antigravity).
+  // Start an account's 5-hour window that has not started with a one-line request, so it runs
+  // while nobody works and resets sooner once work comes (Claude, Codex, Antigravity).
   startIdleWindows: boolean;
   // Also start the windows of model groups hidden in Settings (hiddenLimitGroups).
   startHiddenGroups: boolean;

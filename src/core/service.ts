@@ -587,11 +587,11 @@ export async function createService({
       .finally(() => renewing.delete(account.id));
   }
 
-  // An idle account's 5-hour window is started while another account of the tool works: in the
-  // same model group (scope; none for a tool without groups), its 5-hour window runs and part of it
-  // is spent. The idle one's has not started, and none of that group's limits is spent. Started
-  // now, it resets sooner once work moves there; started at first use, a full 5 hours later. A
-  // group the user hid counts for neither. A window is started once; a failed start waits an hour.
+  // An idle account's 5-hour window is started as soon as it is seen not started (per model group:
+  // scope, none for a tool without groups), while none of that group's limits is spent. Its clock
+  // then runs while nobody works: whoever sits down later meets a window that resets sooner, not a
+  // full 5 hours after the first request. A group the user hid only when Settings asks for it. A
+  // window is started once; a failed start waits an hour.
   const START_WINDOW_BUDGET_MS = 150_000;
   // Only a short window is worth starting early: a weekly one runs for days whatever happens.
   const START_WINDOW_MAX_MINUTES = 300;
@@ -609,10 +609,6 @@ export async function createService({
   }
   const sessionWindow = (windows: readonly QuotaWindow[]): QuotaWindow | undefined =>
     windows.filter(w => w.durationMinutes).sort((p, q) => (p.durationMinutes ?? 0) - (q.durationMinutes ?? 0))[0];
-  function isWorking(windows: readonly QuotaWindow[]): boolean {
-    const session = sessionWindow(windows);
-    return Boolean(session?.resetsAt) && !session?.startsOnUse && (session?.usedPercent ?? 0) > 0;
-  }
   function isIdle(accountId: string, scope: string | undefined, windows: readonly QuotaWindow[], now: number): boolean {
     const session = sessionWindow(windows);
     if (!session?.startsOnUse || (session.durationMinutes ?? 0) > START_WINDOW_MAX_MINUTES) return false;
@@ -626,12 +622,12 @@ export async function createService({
     const injected = startWindowFor?.[adapter.id];
     const startWindow = adapter.startWindow?.bind(adapter) ?? (injected ? (account: Account) => injected(account) : undefined);
     if (!startWindow || startingWindows.has(adapter.id)) return;
+    // A start passed in knows no model groups: it starts the window outside any.
+    const startsGroups = 'startWindow' in adapter;
     const readable = provider.accounts.filter(account => account.status === 'ok' && !account.awaitingRead);
-    const working = new Set<string | undefined>();
-    for (const account of readable) for (const [scope, windows] of groups(account)) if (isWorking(windows)) working.add(scope);
     const idle = readable.flatMap(account =>
       [...groups(account)]
-        .filter(([scope, windows]) => working.has(scope) && isIdle(account.id, scope, windows, clock()))
+        .filter(([scope, windows]) => (startsGroups || scope === undefined) && isIdle(account.id, scope, windows, clock()))
         .map(([scope]) => ({ account, scope }))
     );
     if (!idle.length) return;

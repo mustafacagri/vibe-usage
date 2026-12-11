@@ -104,7 +104,7 @@ export const en = {
   suggestionReopenBody: 'Reopen {project} on {target}',
   checkUpdatesLabel: 'Check GitHub for new versions',
   checkServiceStatusLabel: "Check the tools' status pages for outages",
-  startIdleWindowsLabel: "Start idle accounts' 5-hour window while another one is in use",
+  startIdleWindowsLabel: 'Start 5-hour windows that have not started, so they reset sooner',
   startHiddenGroupsLabel: 'Also start hidden model groups',
   appVersionLabel: 'Version {version}',
   serviceIssue: 'The provider reports a problem: its service is {state}.',

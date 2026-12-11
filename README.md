@@ -129,10 +129,10 @@ A sign-in not finished within ten minutes takes the account off again, and the n
 Each account can be read less often than the refresh interval (Settings, per account: 5 minutes to 24 hours); one whose
 shown limits are all spent is read hourly on its own, and at once when its limit resets. Accounts read together start a
 few seconds apart. A 5-hour window that has not started says **Not started** instead of counting down: it starts at the
-account's first use. While one Claude, Codex or Antigravity account works, the app starts the 5-hour window of the idle
-ones (Antigravity: of the same model group; a group you hid only when Settings asks for it) with a one-line request in
-the lightest model the account lists (`claude -p` / `codex exec` / `agy -p`, not kept in their history), so the window
-resets sooner once work moves there; Settings → General turns this off.
+account's first use. The app starts such a window of a Claude, Codex or Antigravity account as soon as it sees one (per
+model group; a group you hid only when Settings asks for it; not while that group's limit is spent) with a one-line
+request in the lightest model the account lists (`claude -p` / `codex exec` / `agy -p`, not kept in their history). The
+clock then runs while nobody works, so when you sit down the window resets sooner; Settings → General turns this off.
 
 </td>
 <td valign="top">

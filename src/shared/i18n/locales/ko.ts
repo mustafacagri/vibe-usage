@@ -102,7 +102,7 @@ export const ko: Messages = {
   suggestionReopenBody: '{target}에서 {project} 다시 열기',
   checkUpdatesLabel: 'GitHub에서 새 버전 확인',
   checkServiceStatusLabel: '도구의 상태 페이지에서 장애 확인',
-  startIdleWindowsLabel: '다른 계정을 사용하는 동안 쉬고 있는 계정의 5시간 창 시작',
+  startIdleWindowsLabel: '시작되지 않은 5시간 창을 시작해 더 빨리 초기화되게 하기',
   startHiddenGroupsLabel: '숨긴 모델 그룹도 시작',
   appVersionLabel: '버전 {version}',
   serviceIssue: '제공업체가 문제를 알렸습니다. 서비스 상태: {state}.',

@@ -103,7 +103,7 @@ export const es: Messages = {
   suggestionReopenBody: 'Reabrir {project} en {target}',
   checkUpdatesLabel: 'Buscar nuevas versiones en GitHub',
   checkServiceStatusLabel: 'Consultar las páginas de estado de las herramientas',
-  startIdleWindowsLabel: 'Iniciar la ventana de 5 horas de las cuentas inactivas mientras otra se usa',
+  startIdleWindowsLabel: 'Iniciar las ventanas de 5 horas sin empezar, para que se reinicien antes',
   startHiddenGroupsLabel: 'Iniciar también los grupos de modelos ocultos',
   appVersionLabel: 'Versión {version}',
   serviceIssue: 'El proveedor informa de un problema: el servicio está {state}.',

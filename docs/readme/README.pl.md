@@ -154,7 +154,7 @@ Istniejące dane logowania są odczytywane w pamięci; dokumenty mogą zawierać
 
 Ustawienia, etykiety kont, ścieżki, historia limitów i ostatnie pomiary pozostają na lokalnym dysku. Kontynuacja na innym koncie kopiuje całą rozmowę. `VIBE_HANDOVER.md` zawiera oczyszczony kontekst rozmowy; nie da się zagwarantować rozpoznania wszystkich formatów sekretów. Sprawdź podgląd przed przekazaniem. Plik już śledzony przez Git lub błąd wykluczenia z Git wstrzymuje przekazanie. Cursor zachowuje własne pytania o zaufanie.
 
-Limity są pobierane z usług dostawców, a wersje sprawdzane w GitHub. Gdy jedno konto Claude, Codex lub Antigravity pracuje, aplikacja uruchamia 5-godzinne okno nieużywanych kont jednowierszowym żądaniem przez `claude -p`, `codex exec` lub `agy -p` (można to wyłączyć w Ustawienia → Ogólne). Pobranie i instalacja aktualizacji to osobne działania użytkownika. Zobacz [Prywatność i dane lokalne](../PRIVACY.md).
+Limity są pobierane z usług dostawców, a wersje sprawdzane w GitHub. Aplikacja uruchamia nierozpoczęte 5-godzinne okna kont Claude, Codex i Antigravity jednowierszowym żądaniem przez `claude -p`, `codex exec` lub `agy -p` (można to wyłączyć w Ustawienia → Ogólne). Pobranie i instalacja aktualizacji to osobne działania użytkownika. Zobacz [Prywatność i dane lokalne](../PRIVACY.md).
 
 ## Instalacja
 

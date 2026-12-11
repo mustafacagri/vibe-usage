@@ -152,7 +152,7 @@ Var olan kimlik bilgileri bellekte okunur; bu belgeler erişim ve yenileme token
 
 Ayarlar, hesap etiketleri ve yollar; kota geçmişi ve son ölçümler yerel diskte tutulur. Hesaplar arasında devam ederken tam konuşma kopyalanır. `VIBE_HANDOVER.md` ise temizlenmiş konuşma bağlamı içerir; bilinmeyen sır biçimleri için garanti yoktur. Devir öncesi önizlemeyi incele. Git’in izlediği dosyalar veya başarısız Git hariç tutma işlemi devri durdurur; Cursor kendi güven sorularını korur.
 
-Kota istekleri sağlayıcı uç noktalarını, sürüm kontrolü GitHub’ı kullanır. Bir Claude, Codex ya da Antigravity hesabı çalışırken uygulama, boştaki hesapların 5 saatlik penceresini `claude -p`, `codex exec` ya da `agy -p` ile tek satırlık bir istekle başlatır (Ayarlar → Genel’den kapatılabilir). Güncelleme indirme ve kurulum ayrı kullanıcı eylemleridir. Saklanan veriler ve paylaşım sınırları için [ayrıntılı gizlilik belgesine](../PRIVACY.md) bak.
+Kota istekleri sağlayıcı uç noktalarını, sürüm kontrolü GitHub’ı kullanır. Uygulama, Claude, Codex ve Antigravity hesaplarının başlamamış 5 saatlik pencerelerini `claude -p`, `codex exec` ya da `agy -p` ile tek satırlık bir istekle başlatır (Ayarlar → Genel’den kapatılabilir). Güncelleme indirme ve kurulum ayrı kullanıcı eylemleridir. Saklanan veriler ve paylaşım sınırları için [ayrıntılı gizlilik belgesine](../PRIVACY.md) bak.
 
 ## Kurulum
 

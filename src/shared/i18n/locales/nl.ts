@@ -103,7 +103,7 @@ export const nl: Messages = {
   suggestionReopenBody: '{project} heropenen op {target}',
   checkUpdatesLabel: 'Op GitHub naar nieuwe versies zoeken',
   checkServiceStatusLabel: 'Statuspagina’s van de tools op storingen controleren',
-  startIdleWindowsLabel: '5-uursvenster van ongebruikte accounts starten terwijl een ander in gebruik is',
+  startIdleWindowsLabel: 'Niet-gestarte 5-uursvensters starten, zodat ze eerder resetten',
   startHiddenGroupsLabel: 'Ook verborgen modelgroepen starten',
   appVersionLabel: 'Versie {version}',
   serviceIssue: 'De aanbieder meldt een probleem: de dienst is {state}.',

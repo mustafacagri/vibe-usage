@@ -102,7 +102,7 @@ export const tr: Messages = {
   suggestionReopenBody: '{project} oturumunu {target} hesabında yeniden aç',
   checkUpdatesLabel: 'GitHub’da yeni sürümleri denetle',
   checkServiceStatusLabel: 'Araçların durum sayfalarında kesintileri denetle',
-  startIdleWindowsLabel: 'Bir hesap kullanılırken boştaki hesapların 5 saatlik penceresini başlat',
+  startIdleWindowsLabel: 'Başlamamış 5 saatlik pencereleri başlat, böylece daha erken sıfırlanırlar',
   startHiddenGroupsLabel: 'Gizlenen model gruplarını da başlat',
   appVersionLabel: 'Sürüm {version}',
   serviceIssue: 'Sağlayıcı bir sorun bildiriyor: hizmeti {state}.',
