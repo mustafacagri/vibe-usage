@@ -14,12 +14,21 @@ const ACCOUNTS: Account[] = [
   { id: 'codex:default', providerId: 'codex', label: 'Personal', configDir: '/Users/you/.codex', primary: true, enabled: true },
   { id: 'codex:work', providerId: 'codex', label: 'Work', configDir: '/Users/you/.codex-work', primary: false, enabled: true },
   { id: 'cursor:default', providerId: 'cursor', labelKey: 'defaultAccount', primary: true, enabled: true },
-  { id: 'antigravity:you', providerId: 'antigravity', label: 'you@example.com', email: 'you@example.com', primary: true, enabled: true },
+  {
+    id: 'antigravity:you',
+    providerId: 'antigravity',
+    label: 'Personal',
+    email: 'you@example.com',
+    configDir: '/Users/you/.antigravity',
+    primary: true,
+    enabled: true
+  },
   {
     id: 'antigravity:work',
     providerId: 'antigravity',
-    label: 'you@work.example',
+    label: 'Work',
     email: 'you@work.example',
+    configDir: '/Users/you/.antigravity-work',
     primary: false,
     enabled: true
   }
@@ -52,10 +61,15 @@ export function snapshot(
     resetsAt: new Date(now + resetsIn).toISOString(),
     ...extra
   });
-  const measured = (id: string, plan: string | undefined, windows: QuotaWindow[]): MeasuredAccount => {
+  const measured = (
+    id: string,
+    plan: string | undefined,
+    windows: QuotaWindow[],
+    extra: Partial<MeasuredAccount> = {}
+  ): MeasuredAccount => {
     const account = ACCOUNTS.find(a => a.id === id);
     if (!account) throw new Error(`unknown demo account ${id}`);
-    return { ...account, status: 'ok', fetchedAt, windows, ...(plan && { plan }) };
+    return { ...account, status: 'ok', fetchedAt, windows, ...(plan && { plan }), ...extra };
   };
   return {
     refreshing: false,
@@ -78,7 +92,7 @@ export function snapshot(
       quietHours: { start: '23:00', end: '08:00' },
       providerOrder: [...PROVIDER_IDS],
       hiddenProviders: [],
-      hiddenAntigravityGroups: [],
+      hiddenLimitGroups: [],
       preferredModels: { claude: 'opus', codex: 'gpt-6-luna' },
       dismissedAccountIds: [],
       accounts: ACCOUNTS
@@ -91,7 +105,8 @@ export function snapshot(
         accounts: [
           measured('claude:default', 'max', [
             window('five_hour', 4, 1 * HOUR + 48 * MINUTE, fiveHours),
-            window('seven_day', 46, 2.6 * DAY, weekly)
+            window('seven_day', 46, 2.6 * DAY, weekly),
+            window('fable', 92, 2.6 * DAY, { ...weekly, scope: 'Fable' })
           ]),
           measured('claude:work', 'team', [
             window('five_hour', 81, 3 * HOUR + 5 * MINUTE, fiveHours),
@@ -139,16 +154,21 @@ export function snapshot(
         status: 'ok',
         fetchedAt,
         accounts: [
-          measured('antigravity:you', undefined, [
+          measured('antigravity:you', 'pro', [
             window('gemini:5h', 95, 3 * HOUR + 30 * MINUTE, { ...fiveHours, scope: 'Gemini Models' }),
             window('gemini:weekly', 88, 5.1 * DAY, { ...weekly, scope: 'Gemini Models' }),
             window('partner:5h', 70, 1 * HOUR + 12 * MINUTE, { ...fiveHours, scope: 'Claude and GPT models' })
           ]),
-          measured('antigravity:work', undefined, [
-            window('gemini:5h', 54, 2 * HOUR + 5 * MINUTE, { ...fiveHours, scope: 'Gemini Models' }),
-            window('gemini:weekly', 79, 3.4 * DAY, { ...weekly, scope: 'Gemini Models' }),
-            window('partner:5h', 18, 48 * MINUTE, { ...fiveHours, scope: 'Claude and GPT models' })
-          ])
+          measured(
+            'antigravity:work',
+            'pro',
+            [
+              window('gemini:5h', 54, 2 * HOUR + 5 * MINUTE, { ...fiveHours, scope: 'Gemini Models' }),
+              window('gemini:weekly', 79, 3.4 * DAY, { ...weekly, scope: 'Gemini Models' }),
+              window('partner:5h', 18, 48 * MINUTE, { ...fiveHours, scope: 'Claude and GPT models' })
+            ],
+            { activeLogin: true }
+          )
         ]
       }
     ]

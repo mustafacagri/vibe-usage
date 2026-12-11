@@ -282,7 +282,7 @@ test('selection ignores Antigravity model groups hidden in settings', () => {
     ['antigravity']
   );
   assert.equal(selectProvider(state, { now: NOW }).verified, false, '2% Claude/GPT blocks selection when visible');
-  const withHidden = { ...state, settings: { ...state.settings, hiddenAntigravityGroups: ['Claude and GPT models'] } };
+  const withHidden = { ...state, settings: { ...state.settings, hiddenLimitGroups: ['antigravity:claude and gpt models'] } };
   const choice = selectProvider(withHidden, { now: NOW });
   assert.deepEqual([choice.providerId, choice.verified, choice.headroomPercent], ['antigravity', true, 60]);
 });

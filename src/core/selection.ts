@@ -17,7 +17,7 @@ const FRESH_READING_MAX_AGE_MS = 5 * DURATION_MS.MINUTE;
 
 // The parts of a snapshot selection reads.
 export type QuotaState = Pick<Snapshot, 'providers'> & {
-  settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> & Partial<Pick<Snapshot['settings'], 'hiddenAntigravityGroups'>>;
+  settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> & Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups'>>;
 };
 
 interface Options {
@@ -129,7 +129,7 @@ function candidates(state: QuotaState, providerId: ProviderId, prefer: Preferenc
 
 function measuredAccount(state: QuotaState, account: Account): MeasuredAccount | null {
   const measured = state.providers.find(p => p.id === account.providerId)?.accounts.find(a => a.id === account.id) ?? null;
-  const hidden = state.settings.hiddenAntigravityGroups;
+  const hidden = state.settings.hiddenLimitGroups;
   return measured && hidden?.length ? { ...measured, windows: visibleAccountWindows(measured, hidden) } : measured;
 }
 

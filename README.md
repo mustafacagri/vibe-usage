@@ -46,14 +46,15 @@ model) counted from their own logs. When a tool's maker reports a problem on its
 slow or failing tool may not be your limit. If a refresh fails, the last reading stays visible and is clearly marked as stale. Unknown numbers are
 never shown as a full quota. The tray icon is a ring that fills with what your first tool has left; hover it for every
 tool. Show each tool's accounts side by side, order the tools as you like, and switch to a compact view with one line
-per account.
+per tool: a box per account, leading with the limit that stops it first. A model group you do not use (Claude's Fable,
+an Antigravity group) can be hidden in Settings, and then counts nowhere.
 
 </td>
 <td width="50%" valign="top">
 
 <img src="docs/media/main.png" width="100%" alt="Quota cards for Claude, Codex, Cursor and Antigravity, with each tool’s accounts side by side" />
 
-<img src="docs/media/compact.png" width="100%" alt="The compact view: one line per account" />
+<img src="docs/media/compact.png" width="100%" alt="The compact view: one line per tool, a box per account" />
 
 </td>
 </tr>
@@ -117,7 +118,8 @@ or a failed Git exclusion stop the handover. Cursor keeps its own project-trust 
 
 Claude, Codex and Antigravity keep one sign-in per profile folder. **Add account** creates a new folder and opens the
 tool's sign-in there (`~/.claude-*`, `~/.codex-*`, and isolated `~/.antigravity-*` folders via `agy --gemini_dir`);
-folders you made yourself are found automatically. Each account is shown by the e-mail it is signed in with. For
+folders you made yourself are found automatically. Each account is shown by its name: the one you give it, else its
+e-mail up to the @ (the whole address stays in Settings and the name's tooltip). For
 Antigravity, every account is read from its own folder, never through the Antigravity app, so all of them show at once
 whoever the app is signed in with; the account the app runs with now is framed. You can manually switch the app's login
 to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is backed up first and can be restored anytime,

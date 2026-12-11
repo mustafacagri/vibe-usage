@@ -113,6 +113,19 @@ test('a limit on part of the account is not its headline; without a whole-accoun
     limit('spent', 1, { scope: 'Opus', active: false, durationMinutes: 5 * HOUR })
   ]);
   assert.equal(models.window?.id, 'spent', 'the shortest, tightest of them; a scope reported inactive still binds');
+  const paused = lineOf([
+    limit('gemini-week', 0, {
+      scope: 'Gemini',
+      durationMinutes: 7 * 24 * HOUR,
+      resetsAt: new Date(Date.now() + HOUR * 60_000).toISOString()
+    }),
+    limit('gemini-5h', 100, { scope: 'Gemini', durationMinutes: 5 * HOUR, active: false })
+  ]);
+  assert.deepEqual(
+    [paused.window?.id, paused.others.map(w => w.id)],
+    ['gemini-week', []],
+    'a 5-hour limit paused while its group’s week is spent is not a number to show'
+  );
   const unknownLength = lineOf([limit('monthly', 10), limit('daily', 80, { durationMinutes: 24 * HOUR })]);
   assert.equal(unknownLength.window?.id, 'daily', 'a window without a length counts as the longest');
   assert.equal(unknownLength.tighter?.id, 'monthly');
@@ -145,7 +158,7 @@ test('windows order shorter cadences (5h) before longer ones (Weekly) and hidden
     windows: [weekly, session, claudeWeek, claudeSession]
   });
   assert.deepEqual(
-    visibleAccountWindows(agyAccount, ['claude and gpt models']).map(w => w.id),
+    visibleAccountWindows(agyAccount, ['antigravity:Claude and GPT models']).map(w => w.id),
     ['gemini-week', 'gemini-5h'],
     'matching is case-insensitive'
   );
@@ -155,7 +168,7 @@ test('windows order shorter cadences (5h) before longer ones (Weekly) and hidden
     windows: [claudeWeek, claudeSession]
   });
   assert.deepEqual(
-    visibleAccountWindows(hiddenOnlyAccount, ['Claude and GPT models']),
+    visibleAccountWindows(hiddenOnlyAccount, ['antigravity:claude and gpt models']),
     [],
     'an account with only hidden-group windows never resurrects the hidden group in compare or compact views'
   );
@@ -163,7 +176,7 @@ test('windows order shorter cadences (5h) before longer ones (Weekly) and hidden
   const agyState: ProviderState = { id: 'antigravity', status: 'ok', accounts: [agyAccount] };
   const fullLine = only(compactLines(agyState, 20));
   assert.equal(fullLine.other?.id, 'claude-week', 'without hiding, the 8% Claude/GPT weekly window is tightest');
-  const filteredLine = only(compactLines(agyState, 20, Date.now(), ['Claude and GPT models']));
+  const filteredLine = only(compactLines(agyState, 20, Date.now(), ['antigravity:claude and gpt models']));
   assert.deepEqual(
     [filteredLine.window?.id, filteredLine.other?.id, filteredLine.tighter],
     ['gemini-5h', 'gemini-week', null],
@@ -177,7 +190,11 @@ test('windows order shorter cadences (5h) before longer ones (Weekly) and hidden
     windows: [claudeWeek, claudeSession]
   });
   assert.equal(
-    only(compactLines({ id: 'antigravity', status: 'stale', accounts: [staleHiddenOnly] }, 20, Date.now(), ['Claude and GPT models'])).note,
+    only(
+      compactLines({ id: 'antigravity', status: 'stale', accounts: [staleHiddenOnly] }, 20, Date.now(), [
+        'antigravity:claude and gpt models'
+      ])
+    ).note,
     'noData',
     'hiding the only model group on a stale account shows No data rather than Sign in'
   );
@@ -258,4 +275,21 @@ test('a signed-out sibling beside a healthy account keeps the provider ok and de
   const now = Date.parse('2026-10-17T12:00:00Z');
   const lines = compactLines(tool([signedOutStale, live]), 20, now);
   assert.equal(only(lines, 0).note, 'signIn');
+});
+
+test('a hidden model group is one tool’s: hiding Claude’s Fable leaves another tool’s group of that name', () => {
+  const fable = limit('fable-week', 98, { scope: 'Fable', durationMinutes: 7 * 24 * HOUR });
+  const week = limit('seven_day', 85, { durationMinutes: 7 * 24 * HOUR });
+  const claude = reading({ id: 'claude:a', providerId: 'claude', windows: [week, fable] });
+  const other = reading({ id: 'antigravity:a', providerId: 'antigravity', windows: [fable] });
+  assert.deepEqual(
+    visibleAccountWindows(claude, ['claude:fable']).map(w => w.id),
+    ['seven_day']
+  );
+  assert.deepEqual(
+    visibleAccountWindows(other, ['claude:fable']).map(w => w.id),
+    ['fable-week']
+  );
+  const line = only(compactLines(tool([claude]), 20, Date.now(), ['claude:fable']));
+  assert.deepEqual(line.others, [], 'nor named beside the weekly one');
 });

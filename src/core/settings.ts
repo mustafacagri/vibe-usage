@@ -53,6 +53,8 @@ const SETTINGS_KEYS = [
   'providerOrder',
   'homeOrder',
   'hiddenProviders',
+  'hiddenLimitGroups',
+  // Before every tool's model groups could be hidden: Antigravity's, by name. Read, never written.
   'hiddenAntigravityGroups',
   'preferredModels',
   'language',
@@ -95,7 +97,7 @@ export function defaultSettings(): Settings {
     dismissedAccountIds: [],
     providerOrder: [...WORK_PROVIDER_IDS],
     hiddenProviders: [],
-    hiddenAntigravityGroups: [],
+    hiddenLimitGroups: [],
     preferredModels: {},
     language: DEFAULT_LANGUAGE,
     notifications: false,
@@ -223,20 +225,32 @@ function validateHiddenProviders(value: unknown): ProviderId[] {
 
 const MAX_HIDDEN_GROUPS = 20;
 
-function validateHiddenAntigravityGroups(value: unknown): string[] {
+// `<tool>:<group>`, as account-state.ts' limitGroupKey writes it: one tool's model group.
+function validateHiddenLimitGroups(value: unknown): string[] {
   check(Array.isArray(value) && value.length <= MAX_HIDDEN_GROUPS, 'invalid_hidden_groups');
   const seen = new Set<string>();
   const groups: string[] = [];
   for (const entry of value) {
     check(typeof entry === 'string', 'invalid_hidden_groups');
-    const trimmed = entry.trim();
-    check(trimmed.length > 0 && trimmed.length <= MAX_LABEL_LENGTH && !hasControlChars(trimmed), 'invalid_hidden_groups');
-    const key = trimmed.toLowerCase();
+    const at = entry.indexOf(':');
+    const tool = entry.slice(0, at);
+    const group = entry.slice(at + 1).trim();
+    check(
+      at > 0 && isOneOf(PROVIDER_IDS, tool) && group.length > 0 && group.length <= MAX_LABEL_LENGTH && !hasControlChars(group),
+      'invalid_hidden_groups'
+    );
+    const key = `${tool}:${group.toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    groups.push(trimmed);
+    groups.push(key);
   }
   return groups;
+}
+
+// The hidden Antigravity groups of older settings, by name, as hidden limit groups.
+function legacyHiddenGroups(value: unknown): string[] {
+  check(Array.isArray(value), 'invalid_hidden_groups');
+  return validateHiddenLimitGroups(value.map((name: unknown) => (typeof name === 'string' ? `antigravity:${name}` : name)));
 }
 
 function validatePreferredModels(value: unknown): Settings['preferredModels'] {
@@ -392,10 +406,12 @@ export function validateSettings(document: unknown): Settings {
         ? defaults.providerOrder
         : validateToolList(input.providerOrder, WORK_PROVIDER_IDS, 'invalid_provider_order'),
     hiddenProviders: input.hiddenProviders === undefined ? defaults.hiddenProviders : validateHiddenProviders(input.hiddenProviders),
-    hiddenAntigravityGroups:
-      input.hiddenAntigravityGroups === undefined
-        ? defaults.hiddenAntigravityGroups
-        : validateHiddenAntigravityGroups(input.hiddenAntigravityGroups),
+    hiddenLimitGroups:
+      input.hiddenLimitGroups !== undefined
+        ? validateHiddenLimitGroups(input.hiddenLimitGroups)
+        : input.hiddenAntigravityGroups !== undefined
+          ? legacyHiddenGroups(input.hiddenAntigravityGroups)
+          : defaults.hiddenLimitGroups,
     preferredModels: input.preferredModels === undefined ? defaults.preferredModels : validatePreferredModels(input.preferredModels),
     language: language ?? defaults.language,
     notifications: notifications ?? defaults.notifications,

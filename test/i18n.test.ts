@@ -95,5 +95,5 @@ test('an unknown language falls back to English; parameters are filled in', () =
   assert.equal(SUPPORTED_LANGUAGES.length, 13);
   assert.equal(translate('tr', 'settingsTitle'), 'Ayarlar');
   assert.equal(translate('xx', 'settingsTitle'), translate(DEFAULT_LANGUAGE, 'settingsTitle'));
-  assert.equal(translate('en', 'percentRemaining', { n: '5%' }), '5% remaining');
+  assert.equal(translate('en', 'percentRemaining', { n: '5%' }), '5% left');
 });

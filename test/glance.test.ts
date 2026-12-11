@@ -78,16 +78,13 @@ test('an alert names the tool, the account and the limit that decided it', () =>
   const known = { ...window, remainingPercent: window.remainingPercent };
   assert.deepEqual(describeAlert({ kind: 'low', providerId: 'claude', account, window: known }, context), {
     title: 'Claude · Personal',
-    body: '5 hours: 4% remaining · resets in 1h 48m'
+    body: '5 hours: 4% left · resets in 1h 48m'
   });
   const { label: _typed, ...unnamed } = { ...account, signedInAs: 'me@example.com' };
-  assert.equal(
-    describeAlert({ kind: 'low', providerId: 'claude', account: unnamed, window: known }, context).title,
-    'Claude · me@example.com'
-  );
+  assert.equal(describeAlert({ kind: 'low', providerId: 'claude', account: unnamed, window: known }, context).title, 'Claude · me');
   assert.equal(
     describeAlert({ kind: 'available', providerId: 'claude', account, window: known }, context).body,
-    'Available again\n5 hours: 4% remaining · resets in 1h 48m'
+    'Available again\n5 hours: 4% left · resets in 1h 48m'
   );
 });
 
@@ -178,10 +175,10 @@ test('hidden Antigravity model groups do not pull down the tray icon, tooltip or
   assert.equal(trayTool(state)?.percent, 5);
   const watch = createQuotaWatch(20);
   assert.deepEqual(watch(state), [], 'first reading only sets baseline at 5%');
-  state.settings.hiddenAntigravityGroups = ['Claude and GPT models'];
+  state.settings.hiddenLimitGroups = ['antigravity:claude and gpt models'];
   assert.equal(trayTool(state)?.percent, 80);
   assert.match(trayTooltip(state, context), /Antigravity 80%/);
   assert.deepEqual(watch(state), [], 'toggling hidden groups resets baseline without firing a false available alert');
-  state.settings.hiddenAntigravityGroups = ['Claude and GPT models', 'Gemini Models'];
+  state.settings.hiddenLimitGroups = ['antigravity:claude and gpt models', 'antigravity:gemini models'];
   assert.deepEqual(watch(state), [], 'hiding all groups clears tracked headroom without firing');
 });

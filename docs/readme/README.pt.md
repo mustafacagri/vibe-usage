@@ -52,7 +52,7 @@ voltar a ficar disponível. A app pode abrir ao iniciar sessão.
 
 <img src="../media/main.png" width="100%" alt="Cartões de cota do Claude, Codex, Cursor e Antigravity, com as contas de cada ferramenta lado a lado" />
 
-<img src="../media/compact.png" width="100%" alt="A vista compacta: uma linha por conta" />
+<img src="../media/compact.png" width="100%" alt="A vista compacta: uma linha por ferramenta, uma caixa por conta" />
 
 </td>
 </tr>
@@ -92,7 +92,8 @@ Escolha uma sessão do Claude Code, Codex, Cursor Agent ou Antigravity. `VIBE_HA
 
 Claude, Codex e Antigravity guardam uma sessão por pasta de perfil. **Adicionar conta** cria uma pasta nova e abre nela o
 início de sessão da ferramenta (`~/.claude-*`, `~/.codex-*` e perfis isolados `~/.antigravity-*` via `agy --gemini_dir`);
-as pastas criadas por você são encontradas automaticamente. Cada conta aparece com o e-mail da sua sessão. No
+as pastas criadas por você são encontradas automaticamente. Cada conta aparece com o seu nome: o que você der a ela
+ou, se não houver, o e-mail até o @ (o endereço completo fica em Configurações e na dica do nome). No
 Antigravity você pode trocar manualmente o login ativo do dispositivo para qualquer perfil isolado: a entrada anterior no
 cofre de credenciais do sistema é salva em backup primeiro e pode ser restaurada a qualquer momento, o `agy --hub` é
 reiniciado e a IDE aplica a troca após ser reiniciada; sugestões para continuar sempre aguardam sua confirmação

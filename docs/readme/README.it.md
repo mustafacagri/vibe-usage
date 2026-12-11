@@ -52,7 +52,7 @@ disponibile. L’app può aprirsi all’accesso.
 
 <img src="../media/main.png" width="100%" alt="Schede delle quote di Claude, Codex, Cursor e Antigravity, con gli account di ogni strumento affiancati" />
 
-<img src="../media/compact.png" width="100%" alt="La vista compatta: una riga per account" />
+<img src="../media/compact.png" width="100%" alt="La vista compatta: una riga per strumento, un riquadro per account" />
 
 </td>
 </tr>
@@ -93,8 +93,9 @@ Scegli una sessione Claude Code, Codex, Cursor Agent o Antigravity. `VIBE_HANDOV
 
 Claude, Codex e Antigravity conservano un accesso per cartella del profilo. **Aggiungi account** crea una nuova cartella
 e vi apre l'accesso dello strumento (`~/.claude-*`, `~/.codex-*` e profili isolati `~/.antigravity-*` tramite
-`agy --gemini_dir`); le cartelle create da te vengono trovate automaticamente. Ogni account è mostrato con l'e-mail con
-cui ha effettuato l'accesso. Per Antigravity puoi passare manualmente l'accesso attivo del dispositivo a qualsiasi
+`agy --gemini_dir`); le cartelle create da te vengono trovate automaticamente. Ogni account è mostrato con il suo nome:
+quello che gli dai, altrimenti la sua e-mail fino alla @ (l'indirizzo completo resta in Impostazioni e nel tooltip del
+nome). Per Antigravity puoi passare manualmente l'accesso attivo del dispositivo a qualsiasi
 profilo isolato: la voce precedente nel gestore credenziali di sistema viene prima salvata in backup e resta
 ripristinabile in ogni momento, `agy --hub` si riavvia e l'IDE applica il cambio al riavvio; i suggerimenti per
 continuare attendono sempre la tua conferma esplicita. Scegli l'account principale, avvia Claude Code con un account

@@ -24,16 +24,15 @@ test('unknown quota is not treated as full and has no fabricated reset', () => {
   assert.equal(view.reset, '');
 });
 
-test('zero remaining is preserved and an inactive model scope shows usage, not entitlement', () => {
-  assert.equal(describeWindow(quotaWindow({ remainingPercent: 0 }), context()).value, '0% remaining');
-  const inactive = describeWindow(quotaWindow({ remainingPercent: 100, usedPercent: 0, scope: 'Fable', active: false }), context());
-  assert.equal(inactive.value, '0% used');
-  assert.equal(inactive.percent, null);
-  assert.match(inactive.detail, /Passive at source/);
+test('zero remaining is preserved, and a model limit the source reports inactive still shows what is left', () => {
+  assert.equal(describeWindow(quotaWindow({ remainingPercent: 0 }), context()).value, '0% left');
+  // Claude reports every limit but the binding one inactive; Fable's 98% is still there to use.
+  const inactive = describeWindow(quotaWindow({ remainingPercent: 98, usedPercent: 2, scope: 'Fable', active: false }), context());
+  assert.deepEqual([inactive.value, inactive.percent, inactive.detail], ['98% left', 98, '']);
 });
 
 test('inactive metadata on a general window never hides the measured allowance', () => {
-  assert.equal(describeWindow(quotaWindow({ remainingPercent: 95, usedPercent: 5, active: false }), context()).value, '95% remaining');
+  assert.equal(describeWindow(quotaWindow({ remainingPercent: 95, usedPercent: 5, active: false }), context()).value, '95% left');
 });
 
 test('money pools show amounts without inventing a percentage', () => {
@@ -60,7 +59,7 @@ test('labels come from keys; source names are shown verbatim', () => {
 
 test('percentages, money and countdowns follow the locale', () => {
   const window = quotaWindow({ remainingPercent: 89, resetsAt: '2026-10-16T23:11:00Z' });
-  assert.equal(describeWindow(window, context('en')).value, '89% remaining');
+  assert.equal(describeWindow(window, context('en')).value, '89% left');
   assert.equal(describeWindow(window, context('tr')).value, '%89 kaldı');
   assert.equal(describeWindow(window, context('en')).reset, 'resets in 3h 11m');
   assert.equal(describeWindow(window, context('tr')).reset, '3 sa. 11 dk. sonra yenilenir');
@@ -99,7 +98,7 @@ test('retained quota without an expired reset shows its age without an availabil
     ...context(),
     account: { status: 'stale', fetchedAt: '2026-10-16T19:56:00Z' }
   });
-  assert.equal(view.value, '75% remaining');
+  assert.equal(view.value, '75% left');
   assert.equal(view.percent, null);
   assert.match(view.detail, /Stale data · 4m ago/);
 });

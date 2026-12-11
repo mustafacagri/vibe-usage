@@ -23,7 +23,7 @@ const isMeasured = (account: MeasuredAccount): boolean => account.status === 'ok
 
 // The most headroom any measured account of the tool has: its tightest limit.
 function bestWindow(snapshot: Snapshot, providerId: ProviderId): KnownWindow | null {
-  const hidden = snapshot.settings.hiddenAntigravityGroups;
+  const hidden = snapshot.settings.hiddenLimitGroups;
   return (snapshot.providers.find(p => p.id === providerId)?.accounts ?? [])
     .filter(isMeasured)
     .flatMap(account => tightestWindow({ ...account, windows: visibleAccountWindows(account, hidden) }) ?? [])
@@ -67,7 +67,7 @@ export function createQuotaWatch(threshold?: number): (snapshot: Snapshot) => Qu
   let lastHiddenAntigravity: string | null = null;
   return snapshot => {
     const line = threshold ?? snapshot.settings.lowQuotaPercent;
-    const hidden = snapshot.settings.hiddenAntigravityGroups;
+    const hidden = snapshot.settings.hiddenLimitGroups;
     const hiddenKey = hidden
       .map(name => name.trim().toLowerCase())
       .sort()

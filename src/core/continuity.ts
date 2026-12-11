@@ -892,7 +892,7 @@ export async function createContinuity({
     snapshot.settings.accounts.find(a => a.id === id && a.enabled) ?? null;
   const measuredOf = (snapshot: Snapshot, id: string): MeasuredAccount | null => {
     const measured = snapshot.providers.flatMap(p => p.accounts).find(a => a.id === id) ?? null;
-    const hidden = snapshot.settings.hiddenAntigravityGroups;
+    const hidden = snapshot.settings.hiddenLimitGroups;
     return measured && hidden.length ? { ...measured, windows: visibleAccountWindows(measured, hidden) } : measured;
   };
   const roomy = (snapshot: Snapshot, id: string, model?: string, minHeadroom = SUCCESSOR_MIN_HEADROOM_PERCENT): boolean =>

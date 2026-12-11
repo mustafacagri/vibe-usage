@@ -104,7 +104,7 @@ input:focus-visible {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 18px 12px;
+  padding: 16px 20px 12px;
   -webkit-app-region: drag;
   background: rgba(11, 14, 20, 0.85);
   backdrop-filter: blur(16px);
@@ -149,20 +149,18 @@ body:has(dialog[open]) .titlebar {
 
 .window-actions {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
   -webkit-app-region: no-drag;
 }
 
 .window-actions button {
-  font-size: 13px;
-  width: 28px;
-  height: 28px;
-  padding: 0;
+  padding: 7px;
+  line-height: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-secondary);
@@ -191,12 +189,12 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  margin-bottom: 14px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  margin-bottom: 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -243,15 +241,16 @@ main {
 .summary-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .summary-btn {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 4px 9px;
-  border-radius: 6px;
+  line-height: 16px;
+  padding: 7px 12px;
+  border-radius: 8px;
   cursor: pointer;
   border: 1px solid transparent;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -263,29 +262,52 @@ main {
 }
 
 .smart-btn {
-  background: linear-gradient(135deg, rgba(217, 119, 87, 0.2), rgba(16, 163, 127, 0.2));
-  color: #fff;
-  border-color: rgba(217, 119, 87, 0.4);
+  background: rgba(217, 119, 87, 0.12);
+  color: #fbd5c4;
+  border-color: rgba(217, 119, 87, 0.45);
 }
 
 .smart-btn:hover {
-  background: linear-gradient(135deg, rgba(217, 119, 87, 0.35), rgba(16, 163, 127, 0.35));
+  background: rgba(217, 119, 87, 0.22);
   border-color: var(--accent-claude);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(217, 119, 87, 0.25);
+  color: #fff;
 }
 
 .handover-btn {
-  background: rgba(16, 163, 127, 0.12);
-  color: var(--accent-codex);
-  border-color: rgba(16, 163, 127, 0.3);
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+  border-color: rgba(16, 185, 129, 0.45);
 }
 
 .handover-btn:hover {
-  background: rgba(16, 163, 127, 0.25);
+  background: rgba(16, 185, 129, 0.22);
   border-color: var(--accent-codex);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(16, 163, 127, 0.2);
+  color: #fff;
+}
+
+/* A square button holding only an icon, framed like the buttons beside it. */
+.icon-button {
+  flex-shrink: 0;
+  padding: 8px;
+  line-height: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.icon-button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .text-button {
@@ -318,7 +340,11 @@ main {
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 14px 16px;
+  padding: 16px;
+  /* Every block of a card is spaced by the card, never by itself. */
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
@@ -351,14 +377,14 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 12px;
 }
 
 .provider-brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  flex: none;
 }
 
 .brand-avatar {
@@ -384,7 +410,8 @@ main {
 .provider-header-meta {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
+  min-width: 0;
 }
 
 .plan-pill {
@@ -417,111 +444,138 @@ main {
   border-color: var(--border-hover);
 }
 
-.account-pill {
-  font-size: 11px;
-  color: var(--text-muted);
+/* An account's name and plan: over its column, or at the right of a card with one account. */
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
-/* The Antigravity account the app itself runs with now: framed in the tool's color. */
-.quota.in-use {
-  border-color: color-mix(in srgb, var(--accent-antigravity) 55%, transparent);
-  background: color-mix(in srgb, var(--accent-antigravity) 7%, transparent);
-  box-shadow: inset 3px 0 0 var(--accent-antigravity);
+.account-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.account-pill.in-use {
+.plan-badge {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+/* The account the tool itself runs with now: its name in the tool's colour, its boxes framed. */
+.account-head.in-use .account-name {
   color: var(--accent-antigravity);
 }
 
-.account-pill.in-use::before {
+.account-head.in-use .account-name::before {
   content: '● ';
 }
 
-/* Quota Multi-Column Grid */
-.quota-grid {
+.quota.in-use {
+  border-color: color-mix(in srgb, var(--accent-antigravity) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-antigravity) 7%, transparent);
+}
+
+/* Boxes side by side: as many to a line as the code says (one per account when compared). */
+.limit-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
   gap: 8px;
-  margin-top: 6px;
-}
-
-.scope-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text);
-  margin-top: 14px;
-  margin-bottom: 6px;
-  letter-spacing: 0.15px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.scope-title::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent, var(--text-muted));
-  flex: none;
-}
-
-.scope-title::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: rgba(255, 255, 255, 0.07);
 }
 
 .quota {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 9px;
-  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: 52px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  transition: all 0.15s ease;
+  gap: 6px;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .quota:hover {
-  background: rgba(255, 255, 255, 0.055);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
-.quota.span-full {
-  grid-column: 1 / -1;
+/* A limit an account has no number for: why, in a dashed box. */
+.quota.missing {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: transparent;
+  justify-content: center;
 }
 
-.quota-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px;
+.quota-note {
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 .quota-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.quota-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
 .quota-value {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
   color: #fff;
 }
 
+.quota.missing .quota-value {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.quota.stale .quota-value {
+  color: var(--text-secondary);
+}
+
+.quota.stale .fill {
+  opacity: 0.5;
+}
+
+.quota-reset {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 .quota-description {
   font-size: 10px;
   color: var(--text-muted);
-  margin-top: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -529,11 +583,10 @@ main {
 
 /* Progress Bars */
 .track {
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   background: var(--track);
   overflow: hidden;
-  margin-top: 6px;
   position: relative;
 }
 
@@ -551,67 +604,87 @@ main {
   box-shadow: 0 0 12px rgba(239, 68, 68, 0.5);
 }
 
-/* Accounts side by side: one block per limit, a column per account. Columns stay side by
-   side in narrow windows and wrap only when there are more than fit. */
+/* Accounts side by side: one block per limit (its name over a line), a column per account. */
 .compare {
-  margin-top: 10px;
-}
-
-.scope-title + .compare {
-  margin-top: 4px;
-}
-
-.compare-title {
-  display: inline-flex;
-  align-items: center;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-secondary);
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 999px;
-  padding: 2px 8px;
-  margin-bottom: 6px;
-}
-
-.compare-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-/* A long account name takes its own line instead of squeezing the value. */
-.compare .quota-line {
-  flex-wrap: wrap;
-  row-gap: 2px;
+.compare-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
 }
 
-.quota.missing .quota-value {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.compare-action .empty {
-  font-size: 11px;
-  padding: 6px 0 0;
-}
-
-/* Buttons share a column: the account name is cut short rather than wrapped. */
-.compare-action .launch-button {
-  display: block;
-  margin-top: 6px;
+.compare-title > span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.compare-title::after {
+  content: '';
+  flex: 1;
+  min-width: 16px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.compare-action {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compare-action .empty {
+  font-size: 11px;
+}
+
+/* Buttons share a column: the account name is cut short rather than wrapped. */
+.compare-action .launch-button {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* One account's buttons side by side; one that does not fit beside the others takes its own line. */
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.card-actions > button,
+.card-actions > div {
+  flex: 1 1 auto;
+  width: auto;
+  white-space: nowrap;
+}
+
+/* In place of the Switch button of the account the tool runs with now. */
+.in-use-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px dashed color-mix(in srgb, var(--accent-antigravity) 45%, transparent);
+  color: var(--accent-antigravity);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
 /* Spending / Details */
 .spending {
-  margin-top: 10px;
   border-top: 1px dashed rgba(255, 255, 255, 0.08);
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 .spending summary {
@@ -633,24 +706,70 @@ main {
   color: var(--text-secondary);
 }
 
-.spending .quota {
-  margin-top: 6px;
+.spending .compare + .compare {
+  margin-top: 12px;
 }
 
-/* Provider Status Line */
+/* The card's last line: its History and Tokens toggles, then how fresh the numbers are. */
 .provider-status {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-muted);
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
 }
 
-.provider-status.stale {
+.freshness {
+  margin-left: auto;
+  text-align: right;
+}
+
+.freshness.stale {
   color: var(--warn);
+}
+
+.card-toggle {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.card-toggle::after {
+  content: ' ▾';
+}
+
+.card-toggle:hover,
+.card-toggle[aria-expanded='true'] {
+  color: var(--text);
+  border-color: var(--border-hover);
+}
+
+.card-toggle[aria-expanded='true']::after {
+  content: ' ▴';
+}
+
+/* Under the toggles: a card's numbers in the other direction, Restore the sign-in Antigravity had. */
+.link-button {
+  align-self: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--text);
 }
 
 /* Action Buttons */
@@ -662,7 +781,7 @@ main {
   justify-content: center;
   gap: 6px;
   width: 100%;
-  margin-top: 11px;
+  margin-top: 0;
   padding: 7px 12px;
   border-radius: 8px;
   background: rgba(99, 102, 241, 0.1);
@@ -680,7 +799,6 @@ main {
 .empty {
   color: var(--text-muted);
   font-size: 12px;
-  padding: 10px 0 4px;
   line-height: 1.5;
 }
 
@@ -1412,10 +1530,9 @@ dialog header h2 {
 
 /* "Runs out in ~1h at this pace" */
 .quota-forecast {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   color: var(--warn);
-  margin-top: 3px;
 }
 
 /* A newer release */
@@ -1779,26 +1896,14 @@ dialog header h2 {
 }
 
 /* History: used percent over the last week */
-.history,
-.tokens {
-  margin-top: 10px;
-  border-top: 1px dashed rgba(255, 255, 255, 0.08);
-  padding-top: 6px;
+.card-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.history summary,
-.tokens summary {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 4px 0;
-  user-select: none;
-}
-
-.history[open] summary,
-.tokens[open] summary {
-  color: var(--text-secondary);
+.card-panel[hidden] {
+  display: none;
 }
 
 .history-tabs {
@@ -1948,6 +2053,10 @@ body.compact footer {
   display: none;
 }
 
+body.compact #providers {
+  gap: 8px;
+}
+
 body.compact main {
   padding: 10px 12px 0;
 }
@@ -1958,9 +2067,9 @@ body.compact main {
   grid-template-columns: 20px 76px minmax(0, 1fr);
   column-gap: 10px;
   align-items: center;
-  padding: 9px 12px 9px 16px;
-  margin-bottom: 6px;
-  border-radius: 12px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 10px;
+  container: compact-row / inline-size;
 }
 
 /* The tool's colour runs down the left edge instead of across the top. */
@@ -1988,165 +2097,119 @@ body.compact main {
   text-overflow: ellipsis;
 }
 
-/* One part per account, in equal-width bordered tiles when a tool has several accounts. */
+/* A tool's row is split evenly among its accounts; past four they wrap, still evenly. A narrow
+   window puts at most two on a line. */
 .compact-segments {
-  display: flex;
-  min-width: 0;
-}
-
-.compact-segments.multi {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+  grid-template-columns: repeat(var(--per-line, 1), minmax(0, 1fr));
   gap: 6px;
+  min-width: 0;
 }
 
-/* Each segment is its own size container so equal-width sibling tiles switch layout in lockstep. */
+@container compact-row (max-width: 480px) {
+  .compact-segments {
+    grid-template-columns: repeat(var(--per-line-narrow, 1), minmax(0, 1fr));
+  }
+}
+
+@container compact-row (max-width: 360px) {
+  .compact-segments {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .compact-segment {
-  flex: 1 1 0;
-  min-width: 0;
-  container: compact-single / inline-size;
-}
-
-.compact-segments.multi .compact-segment {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 5px 9px;
-  container-name: compact-multi;
-}
-
-.compact-segments.multi .compact-account {
-  max-width: 12ch;
-}
-
-.compact-body {
   display: flex;
-  align-items: center;
-  gap: 5px 8px;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
-  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.compact-segment.in-use {
+  border-color: color-mix(in srgb, var(--accent-antigravity) 55%, transparent);
+  background: color-mix(in srgb, var(--accent-antigravity) 7%, transparent);
+}
+
+.compact-segment.in-use .compact-account {
+  color: var(--accent-antigravity);
 }
 
 .compact-primary {
   display: flex;
   align-items: center;
-  gap: 7px;
-  flex: 1 1 auto;
+  gap: 4px;
   min-width: 0;
 }
 
-.compact-primary > *,
-.compact-body > .compact-other {
+/* The limit that stops the account first, in two or three letters, before what is left of it. */
+.compact-tag {
+  margin-left: auto;
   flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
 }
 
-.compact-primary > .compact-account {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-@container compact-single (max-width: 245px) {
-  .compact-body {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-
-  .compact-body > .compact-other {
-    align-self: flex-start;
-  }
-}
-
-@container compact-multi (max-width: 285px) {
-  .compact-body {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-
-  .compact-body > .compact-other {
-    align-self: flex-start;
-  }
-}
-
-.antigravity-groups {
+.limit-groups {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
 }
 
-.antigravity-groups-title {
+.limit-groups-title {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
   margin-bottom: 6px;
 }
 
-.antigravity-groups-list {
+.limit-groups-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.antigravity-group-toggle {
+.limit-group-toggle {
   margin: 0;
 }
 
-/* The name tells the parts apart: it keeps its width, the bar gives way. */
+/* The name tells the parts apart: it gives way before the number does. */
 .compact-account {
-  font-size: 10.5px;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
-  max-width: 18ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .compact-row .track {
-  flex: 1 1 28px;
-  min-width: 28px;
-  margin-top: 0;
-  height: 6px;
+  height: 3px;
 }
 
 .compact-row .quota-value {
-  font-size: 12.5px;
-  text-align: right;
+  flex: none;
+  font-size: 12px;
 }
 
-.compact-reset {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The account's other limit: quiet, marked when it runs out before the session one. */
+/* When the limit comes back or runs out, then the account's other limits. */
 .compact-other {
   font-size: 10px;
-  font-weight: 600;
   color: var(--text-muted);
   white-space: nowrap;
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
 }
 
-.compact-other.tighter {
+.compact-other.warn {
   color: var(--warn);
-  background: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.2);
-}
-
-.compact-other.low {
-  color: var(--danger);
-  background: rgba(239, 68, 68, 0.08);
-  border-color: rgba(239, 68, 68, 0.25);
 }
 
 /* A spent limit turns its bar and number red. */
@@ -2213,7 +2276,6 @@ button.compact-note:hover {
 }
 
 @media (max-width: 479px) {
-  .quota-grid,
   .fallback-priority-grid {
     grid-template-columns: minmax(0, 1fr);
   }

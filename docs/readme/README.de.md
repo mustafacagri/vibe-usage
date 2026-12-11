@@ -53,7 +53,7 @@ Die App kann bei der Anmeldung starten.
 
 <img src="../media/main.png" width="100%" alt="Kontingentkarten für Claude, Codex, Cursor und Antigravity, die Konten jedes Tools nebeneinander" />
 
-<img src="../media/compact.png" width="100%" alt="Die kompakte Ansicht: eine Zeile pro Konto" />
+<img src="../media/compact.png" width="100%" alt="Die kompakte Ansicht: eine Zeile pro Tool, ein Kästchen pro Konto" />
 
 </td>
 </tr>
@@ -93,8 +93,10 @@ Wähle eine Sitzung aus Claude Code, Codex, Cursor Agent oder Antigravity. `VIBE
 
 Claude, Codex und Antigravity speichern eine Anmeldung pro Profilordner. **Konto hinzufügen** legt einen neuen Ordner an
 und öffnet dort die Anmeldung des Tools (`~/.claude-*`, `~/.codex-*` sowie isolierte `~/.antigravity-*`-Profile über
-`agy --gemini_dir`); selbst angelegte Ordner werden automatisch gefunden. Jedes Konto wird mit der E-Mail-Adresse seiner
-Anmeldung angezeigt. Für Antigravity lässt sich die aktive Geräteanmeldung manuell auf ein isoliertes Profil umstellen:
+`agy --gemini_dir`); selbst angelegte Ordner werden automatisch gefunden. Jedes Konto wird mit seinem Namen angezeigt:
+dem, den Sie ihm geben, sonst seiner E-Mail-Adresse bis zum @ (die vollständige Adresse bleibt in den Einstellungen
+und im Tooltip des Namens sichtbar).
+Für Antigravity lässt sich die aktive Geräteanmeldung manuell auf ein isoliertes Profil umstellen:
 Die vorherige Anmeldung im Anmeldeinformationsspeicher wird zuerst gesichert und bleibt jederzeit wiederherstellbar,
 `agy --hub` startet neu, und ein Neustart der IDE übernimmt das neue Konto; Vorschläge zum Weitermachen erfordern immer
 eine ausdrückliche Bestätigung. Wähle das Hauptkonto, starte Claude Code mit einem bestimmten Konto und lege die

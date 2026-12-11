@@ -163,7 +163,7 @@ async function check(language: Language): Promise<string[]> {
     });
     await quiet(win);
     // History charts load when opened; open them so they are checked too.
-    await run(win, "document.querySelectorAll('details.history, details.tokens').forEach(details => { details.open = true; })");
+    await run(win, 'document.querySelectorAll(\'.card-toggle[aria-expanded="false"]\').forEach(toggle => toggle.click())');
     await quiet(win);
     // The history opens on the day; the week's tab is used once, then the day's, so both draw.
     await run(
