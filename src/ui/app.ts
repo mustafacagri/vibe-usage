@@ -1304,7 +1304,8 @@ function compactTableRows(limits: readonly QuotaWindow[]): CompactTableRow[] {
   let group = '';
   for (const window of limits) {
     const scope = window.scope ?? '';
-    const length = shortLimit(window) || limitLabel(window);
+    // A limit without a length is named by its own label: its group is already said.
+    const length = shortLimit(window) || describeWindow(window, format()).label;
     if (sizes.size === 1 || !scope) rows.push({ window, label: length });
     else if (!grouped) rows.push({ window, label: scope });
     else {

@@ -52,7 +52,7 @@ disponibile. L’app può aprirsi all’accesso.
 
 <img src="../media/main.png" width="100%" alt="Schede delle quote di Claude, Codex, Cursor e Antigravity, con gli account di ogni strumento affiancati" />
 
-<img src="../media/compact.png" width="100%" alt="La vista compatta: una riga per strumento, un riquadro per account" />
+<img src="../media/compact.png" width="100%" alt="La vista compatta: una piccola tabella per strumento, una colonna per account, una riga per limite" />
 
 </td>
 </tr>

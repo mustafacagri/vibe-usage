@@ -52,7 +52,7 @@ voltar a ficar disponível. A app pode abrir ao iniciar sessão.
 
 <img src="../media/main.png" width="100%" alt="Cartões de cota do Claude, Codex, Cursor e Antigravity, com as contas de cada ferramenta lado a lado" />
 
-<img src="../media/compact.png" width="100%" alt="A vista compacta: uma linha por ferramenta, uma caixa por conta" />
+<img src="../media/compact.png" width="100%" alt="A vista compacta: uma pequena tabela por ferramenta, uma coluna por conta, uma linha por limite" />
 
 </td>
 </tr>

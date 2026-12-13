@@ -53,7 +53,7 @@ znów jest dostępny. Aplikacja może uruchamiać się po zalogowaniu.
 
 <img src="../media/main.png" width="100%" alt="Karty limitów dla Claude, Codex, Cursor i Antigravity, z kontami każdego narzędzia obok siebie" />
 
-<img src="../media/compact.png" width="100%" alt="Widok kompaktowy: jeden wiersz na narzędzie, jedno pole na konto" />
+<img src="../media/compact.png" width="100%" alt="Widok kompaktowy: mała tabela na narzędzie, kolumna na konto, wiersz na limit" />
 
 </td>
 </tr>

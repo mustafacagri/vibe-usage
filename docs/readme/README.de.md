@@ -53,7 +53,7 @@ Die App kann bei der Anmeldung starten.
 
 <img src="../media/main.png" width="100%" alt="Kontingentkarten für Claude, Codex, Cursor und Antigravity, die Konten jedes Tools nebeneinander" />
 
-<img src="../media/compact.png" width="100%" alt="Die kompakte Ansicht: eine Zeile pro Tool, ein Kästchen pro Konto" />
+<img src="../media/compact.png" width="100%" alt="Die kompakte Ansicht: eine kleine Tabelle pro Tool, eine Spalte pro Konto, eine Zeile pro Limit" />
 
 </td>
 </tr>

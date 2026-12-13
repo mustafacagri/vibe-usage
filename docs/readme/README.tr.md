@@ -52,7 +52,7 @@ Uygulama oturum açılışında başlayabilir.
 
 <img src="../media/main.png" width="100%" alt="Claude, Codex, Cursor ve Antigravity kota kartları; her aracın hesapları yan yana" />
 
-<img src="../media/compact.png" width="100%" alt="Kompakt görünüm: her araç için bir satır, her hesap için bir kutu" />
+<img src="../media/compact.png" width="100%" alt="Kompakt görünüm: her araç için küçük bir tablo, her hesap bir sütun, her limit bir satır" />
 
 </td>
 </tr>

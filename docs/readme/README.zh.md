@@ -43,7 +43,7 @@ Vibe Usage 读取你电脑上已经登录的会话，把所有额度并排展示
 
 <img src="../media/main.png" width="100%" alt="Claude、Codex、Cursor 和 Antigravity 的额度卡片，各工具的账户并排显示" />
 
-<img src="../media/compact.png" width="100%" alt="紧凑视图：每个工具一行，每个账户一个方框" />
+<img src="../media/compact.png" width="100%" alt="紧凑视图：每个工具一张小表，每个账户一列，每个限额一行" />
 
 </td>
 </tr>

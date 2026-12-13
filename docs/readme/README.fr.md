@@ -53,7 +53,7 @@ limite s’épuise ou redevient disponible. L’app peut s’ouvrir à l’ouver
 
 <img src="../media/main.png" width="100%" alt="Cartes de quota pour Claude, Codex, Cursor et Antigravity, les comptes de chaque outil côte à côte" />
 
-<img src="../media/compact.png" width="100%" alt="La vue compacte : une ligne par outil, une case par compte" />
+<img src="../media/compact.png" width="100%" alt="La vue compacte : un petit tableau par outil, une colonne par compte, une ligne par limite" />
 
 </td>
 </tr>

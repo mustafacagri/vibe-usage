@@ -53,7 +53,7 @@ Vibe Usage читает сессии, в которые вы уже вошли �
 
 <img src="../media/main.png" width="100%" alt="Карточки квот Claude, Codex, Cursor и Antigravity, аккаунты каждого инструмента рядом" />
 
-<img src="../media/compact.png" width="100%" alt="Компактный вид: одна строка на инструмент, по блоку на аккаунт" />
+<img src="../media/compact.png" width="100%" alt="Компактный вид: небольшая таблица на инструмент, столбец на аккаунт, строка на лимит" />
 
 </td>
 </tr>
