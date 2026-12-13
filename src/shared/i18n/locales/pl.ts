@@ -194,7 +194,7 @@ export const pl: Messages = {
   codexUseResetLeft: 'Użyj resetu (zostało {n})',
   inUseNote: 'W użyciu',
   compactWeekTag: 'TYG',
-  compactBackIn: 'wróci za {time}',
+  compactPaused: 'wstrzymany',
   notMeasuredYet: 'Jeszcze nie zmierzono',
   measurementTimeUnknown: 'Czas pomiaru nieznany',
   accountA: 'Konto A',

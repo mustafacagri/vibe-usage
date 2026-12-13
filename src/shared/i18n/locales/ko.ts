@@ -191,7 +191,7 @@ export const ko: Messages = {
   codexUseResetLeft: '초기화 사용 ({n}회 남음)',
   inUseNote: '사용 중',
   compactWeekTag: '주',
-  compactBackIn: '{time} 후 복귀',
+  compactPaused: '일시 중지',
   notMeasuredYet: '아직 측정되지 않음',
   measurementTimeUnknown: '측정 시간 알 수 없음',
   accountA: '계정 A',

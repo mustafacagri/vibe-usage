@@ -15,8 +15,8 @@ const OUT_DIR = path.join(ROOT, 'docs', 'media');
 const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
 const WIDTH = 430;
 const HEIGHT = 860;
-// The compact view's rows hold an account's name, bar, reset and next limit side by side.
-const COMPACT_WIDTH = 500;
+// The compact view's tables: wide enough that each box keeps its reset beside its number.
+const COMPACT_WIDTH = 620;
 // Settings, a screenshot per tab: the general options, what runs on its own, the data tools, and
 // the accounts (several of each tool, the main one starred).
 const SETTINGS_PARTS = [

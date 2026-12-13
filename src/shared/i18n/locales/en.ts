@@ -196,7 +196,7 @@ export const en = {
   codexUseResetLeft: 'Use a reset ({n} left)',
   inUseNote: 'In use',
   compactWeekTag: 'WK',
-  compactBackIn: 'back in {time}',
+  compactPaused: 'paused',
   notMeasuredYet: 'Not measured yet',
   measurementTimeUnknown: 'Measurement time unknown',
   accountA: 'Account A',
