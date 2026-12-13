@@ -72,27 +72,17 @@ export const needsSignIn = (account: MeasuredAccount): boolean =>
   !HEALTHY_STATUSES.has(account.status) &&
   (SIGN_IN_STATUSES.has(account.status) || isSignedOut(account) || (!account.windows.length && !WAITING_STATUSES.has(account.status)));
 
-export type KnownWindow = QuotaWindow & { remainingPercent: number };
+type KnownWindow = QuotaWindow & { remainingPercent: number };
 
 // Why a compact line shows no number.
 export type CompactNote = 'reading' | 'waiting' | 'signIn' | 'openApp' | 'notFound' | 'blocked' | 'noLimits' | 'noData';
 
 export interface CompactLine {
+  // The account with only the limits shown (a model group hidden in Settings is left out).
   account: MeasuredAccount;
-  // The account's session limit: its shortest window that covers the whole account (a spent
-  // per-model or per-API limit leaves the rest working).
-  window: KnownWindow | null;
-  // The account's other limit with the least left (the weekly one, say), shown beside it.
-  other: KnownWindow | null;
-  // The other limit, when it has less left than the session one: it runs out first.
-  tighter: KnownWindow | null;
-  // Every other limit shown (the weekly one, a model's), named beside the one that leads.
-  others: KnownWindow[];
-  // The number is the last one known, not a fresh reading.
+  // The numbers are the last ones known, not a fresh reading.
   stale: boolean;
-  // At or below the user's low line: the session limit, and the tighter one.
-  low: boolean;
-  tighterLow: boolean;
+  // Why the account has no number to show; null when it has.
   note: CompactNote | null;
 }
 
@@ -108,9 +98,6 @@ export function pausedBy(window: QuotaWindow, windows: readonly QuotaWindow[]): 
   return windows.find(other => other !== window && other.scope === window.scope && other.remainingPercent === 0 && Boolean(other.resetsAt));
 }
 
-const tightest = (windows: readonly KnownWindow[]): KnownWindow | null =>
-  [...windows].sort((p, q) => p.remainingPercent - q.remainingPercent)[0] ?? null;
-
 // Window length in minutes, falling back to semantic period labels for older persisted readings.
 export function cadenceMinutes(window: QuotaWindow): number {
   if (typeof window.durationMinutes === 'number' && Number.isFinite(window.durationMinutes) && window.durationMinutes > 0)
@@ -121,22 +108,6 @@ export function cadenceMinutes(window: QuotaWindow): number {
   if (window.labelKey === 'labelNDays' && Number.isFinite(n) && n > 0) return n * MINUTES.DAY;
   if (window.labelKey === 'labelWeekly') return MINUTES.WEEK;
   return Number.POSITIVE_INFINITY;
-}
-
-function limits(account: MeasuredAccount): Pick<CompactLine, 'window' | 'other' | 'tighter' | 'others'> {
-  const known = account.windows.filter(isKnown).filter(w => !pausedBy(w, account.windows));
-  const whole = known.filter(w => !w.scope && !w.partial);
-  const pool = whole.length ? whole : known;
-  const shortest = Math.min(...pool.map(cadenceMinutes));
-  const window = tightest(pool.filter(w => cadenceMinutes(w) === shortest));
-  // The other limit may be one model's or part of the account's: spent, it stops that work, so
-  // it is shown. Only a limit over the same work runs it out first, though: one model's limit
-  // (Claude's Fable) never leads the account's own.
-  const other = window ? tightest(known.filter(w => w !== window)) : null;
-  const rival = window ? tightest(pool.filter(w => w !== window && !w.partial && w.scope === window.scope)) : null;
-  const tighter = window && rival && rival.remainingPercent < window.remainingPercent ? rival : null;
-  const lead = tighter ?? window;
-  return { window, other, tighter, others: orderWindowsByCadence(known.filter(w => w !== lead)) };
 }
 
 function noteFor(account: MeasuredAccount): CompactNote {
@@ -168,32 +139,19 @@ export function visibleAccountWindows(account: MeasuredAccount, hiddenLimitGroup
 }
 
 // One line per account of the tool, its main account first.
-export function compactLines(
-  state: ProviderState,
-  lowQuotaPercent: number,
-  now = Date.now(),
-  hiddenLimitGroups: readonly string[] = []
-): CompactLine[] {
+export function compactLines(state: ProviderState, now = Date.now(), hiddenLimitGroups: readonly string[] = []): CompactLine[] {
   return [...state.accounts]
     .sort((a, b) => Number(b.primary) - Number(a.primary))
     .map(raw => {
       const account = { ...raw, windows: visibleAccountWindows(raw, hiddenLimitGroups) };
       const expired = account.windows.some(w => w.resetsAt && Date.parse(w.resetsAt) <= now && w.section !== 'details');
       const measured = account.status === 'ok' || (account.status === 'stale' && Boolean(account.fetchedAt) && !expired);
-      const { window, other, tighter, others } = measured ? limits(account) : { window: null, other: null, tighter: null, others: [] };
-      const isLow = (limit: KnownWindow | null): boolean => isLowQuota(limit?.remainingPercent ?? null, lowQuotaPercent);
       return {
         account,
-        window,
-        other,
-        tighter,
-        others,
         stale: account.status === 'stale',
-        low: isLow(window),
-        tighterLow: isLow(tighter),
         // Decide the note from the unfiltered account so hiding a model group on a stale account
         // reports "No data" rather than asking the user to sign in again.
-        note: window ? null : noteFor(raw)
+        note: measured && account.windows.some(isKnown) ? null : noteFor(raw)
       };
     });
 }

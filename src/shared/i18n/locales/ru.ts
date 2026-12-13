@@ -194,7 +194,7 @@ export const ru: Messages = {
   codexUseResetLeft: 'Использовать сброс (осталось {n})',
   inUseNote: 'Используется',
   compactWeekTag: 'НЕД',
-  compactBackIn: 'вернётся через {time}',
+  compactPaused: 'на паузе',
   notMeasuredYet: 'Ещё не измерено',
   measurementTimeUnknown: 'Время измерения неизвестно',
   accountA: 'Аккаунт A',

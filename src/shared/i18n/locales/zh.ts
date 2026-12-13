@@ -190,7 +190,7 @@ export const zh: Messages = {
   codexUseResetLeft: '使用一次重置(剩 {n} 次)',
   inUseNote: '使用中',
   compactWeekTag: '周',
-  compactBackIn: '{time} 后恢复',
+  compactPaused: '已暂停',
   notMeasuredYet: '尚未测定',
   measurementTimeUnknown: '测定时间未知',
   accountA: '账号 A',

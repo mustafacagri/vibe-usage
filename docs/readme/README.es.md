@@ -53,7 +53,7 @@ estar disponible. La app puede abrirse al iniciar sesión.
 
 <img src="../media/main.png" width="100%" alt="Tarjetas de cuota de Claude, Codex, Cursor y Antigravity, con las cuentas de cada herramienta lado a lado" />
 
-<img src="../media/compact.png" width="100%" alt="La vista compacta: una línea por herramienta, un recuadro por cuenta" />
+<img src="../media/compact.png" width="100%" alt="La vista compacta: una pequeña tabla por herramienta, una columna por cuenta, una fila por límite" />
 
 </td>
 </tr>

@@ -192,7 +192,7 @@ export const tr: Messages = {
   codexUseResetLeft: 'Bir reset kullan ({n} kaldı)',
   inUseNote: 'Kullanımda',
   compactWeekTag: 'HF',
-  compactBackIn: '{time} sonra döner',
+  compactPaused: 'duraklatıldı',
   notMeasuredYet: 'Henüz ölçülmedi',
   measurementTimeUnknown: 'Ölçüm zamanı bilinmiyor',
   accountA: 'Hesap A',

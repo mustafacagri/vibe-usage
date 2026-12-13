@@ -196,7 +196,7 @@ export const fr: Messages = {
   codexUseResetLeft: 'Utiliser une réinitialisation ({n} restantes)',
   inUseNote: 'Utilisé',
   compactWeekTag: 'SEM',
-  compactBackIn: 'retour dans {time}',
+  compactPaused: 'en pause',
   notMeasuredYet: 'Pas encore mesuré',
   measurementTimeUnknown: 'Heure de mesure inconnue',
   accountA: 'Compte A',

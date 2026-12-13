@@ -32,8 +32,7 @@ import {
   pausedBy,
   visibleAccountWindows,
   type CompactLine,
-  type CompactNote,
-  type KnownWindow
+  type CompactNote
 } from '../shared/account-state.ts';
 import {
   describeAccountMessage,
@@ -1291,97 +1290,182 @@ function shortLimit(window: QuotaWindow): string {
   return '';
 }
 
-// When a limit comes back: spent, when it resets; else when it runs out at this pace, or resets;
-// a limit whose clock has not started says it starts at first use; one without a reset shows its
-// length.
-function compactWhen(window: KnownWindow): { text: string; warn: boolean } {
-  if (window.startsOnUse) return { text: t('startsOnUse'), warn: false };
-  const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
-  const outMs = window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
-  if (window.remainingPercent <= 0 && resetMs > 0)
-    return { text: t('compactBackIn', { time: formatDuration(resetMs, language) }), warn: false };
-  if (outMs > 0) return { text: t('forecastOutIn', { time: formatDuration(outMs, language) }), warn: true };
-  if (resetMs > 0) return { text: t('resetsIn', { time: formatDuration(resetMs, language) }), warn: false };
-  return { text: window.durationMinutes ? formatDuration(window.durationMinutes * DURATION_MS.MINUTE, language) : '', warn: false };
+// A row of the table: one limit, named by its length, or a model group's name over its limits.
+type CompactTableRow = { group: string } | { window: QuotaWindow; label: string };
+
+// The limits as rows, named by length ("5H", "WK"). When model groups are shown beside each other,
+// each group of one limit is named by the group ("Fable"); when any group has several, every
+// group gets a line with its name above its limits, so no limit sits under another group's name.
+function compactTableRows(limits: readonly QuotaWindow[]): CompactTableRow[] {
+  const sizes = new Map<string, number>();
+  for (const w of limits) sizes.set(w.scope ?? '', (sizes.get(w.scope ?? '') ?? 0) + 1);
+  const grouped = [...sizes].some(([scope, size]) => scope && size > 1);
+  const rows: CompactTableRow[] = [];
+  let group = '';
+  for (const window of limits) {
+    const scope = window.scope ?? '';
+    // A limit without a length is named by its own label: its group is already said.
+    const length = shortLimit(window) || describeWindow(window, format()).label;
+    if (sizes.size === 1 || !scope) rows.push({ window, label: length });
+    else if (!grouped) rows.push({ window, label: scope });
+    else {
+      if (scope !== group) rows.push({ group: scope });
+      rows.push({ window, label: length });
+    }
+    group = scope;
+  }
+  return rows;
 }
 
-// One account's box in the row: its name, the limit that stops it first with what is left, the
-// bar, then when that limit comes back and the account's other shown limits; or a short note on why
-// there is no number (signing in is one click away).
-function compactSegment(provider: Provider, line: CompactLine, accounts: readonly MeasuredAccount[]): HTMLElement {
-  const inUse = isActiveAntigravity(provider, line.account);
-  const lead = line.tighter ?? line.window;
-  const low = lead ? isLowQuota(lead.remainingPercent, current().settings.lowQuotaPercent) : false;
-  const classes = ['compact-segment', low ? 'low' : '', line.stale ? 'stale' : '', inUse ? 'in-use' : ''].filter(Boolean).join(' ');
-  const segment = element('div', classes);
-  const top = element('div', 'compact-primary');
-  if (accounts.length > 1 || hasOwnName(line.account)) top.append(element('span', 'compact-account', pickerName(line.account)));
-  if (!lead) {
-    const note = line.note ?? 'noData';
-    const actionable = note === 'signIn' || note === 'openApp' || note === 'notFound' || note === 'blocked';
-    const cell = element(actionable ? 'button' : 'span', `compact-note ${note}`, t(COMPACT_NOTES[note]));
-    segment.title = [accountName(line.account), describeAccountMessage(line.account, accounts, t) || t('noDataYet')].join(' · ');
-    if (actionable) {
-      onStart(cell, async () => {
-        if (note === 'notFound' || note === 'blocked') ui.diagnosticsButton.click();
-        else await openSignIn(provider, line.account);
-      });
-    }
-    top.append(cell);
-    segment.append(top);
-    return segment;
+// Why an account has no number at all, in place of its cells: signing in is one click away.
+function compactNote(provider: Provider, line: CompactLine, accounts: readonly MeasuredAccount[]): HTMLElement {
+  const note = line.note ?? 'noData';
+  const actionable = note === 'signIn' || note === 'openApp' || note === 'notFound' || note === 'blocked';
+  const node = element(actionable ? 'button' : 'div', `compact-cell compact-gap ${note}`, t(COMPACT_NOTES[note]));
+  node.title = [accountName(line.account), describeAccountMessage(line.account, accounts, t) || t('noDataYet')].join(' · ');
+  if (actionable) {
+    onStart(node, async () => {
+      if (note === 'notFound' || note === 'blocked') ui.diagnosticsButton.click();
+      else await openSignIn(provider, line.account);
+    });
   }
-  const view = describeWindow(lead, format());
-  top.append(
-    element('span', 'compact-tag', shortLimit(lead)),
-    element('span', 'quota-value', formatPercent(lead.remainingPercent, language))
-  );
-  const when = compactWhen(lead);
-  // Each other limit carries its own reset, so no time on the line is left without its limit.
-  const others = line.others.map(w => {
-    // By its length ("5h", "wk"), with its model group when that differs from the lead's.
-    const group = w.scope && w.scope !== lead.scope ? w.scope : '';
-    const label = [group, shortLimit(w).toLowerCase()].filter(Boolean).join(' ') || limitLabel(w);
-    const name = `${label} ${formatPercent(w.remainingPercent, language)}`;
-    const resetMs = w.resetsAt ? Date.parse(w.resetsAt) - Date.now() : NaN;
-    return resetMs > 0 && w.remainingPercent < 100 ? `${name} (${formatDuration(resetMs, language)})` : name;
-  });
-  // Each part stays whole; a part that does not fit moves to the next line instead of being cut.
-  const sub = element('div', when.warn ? 'compact-other warn' : 'compact-other');
-  // The lead's model group, when the others name a different one: "5H 70%" alone would not say whose.
-  const leadGroup = lead.scope && line.others.some(w => w.scope !== lead.scope) ? lead.scope : '';
-  sub.append(
-    ...[inUse ? `● ${t('inUseNote')}` : '', leadGroup, when.text, ...others].filter(Boolean).map(part => element('span', '', part))
-  );
-  segment.append(top, quotaBar(lead.remainingPercent, view.label), sub);
-  const freshness = line.stale ? formatFreshness(line.account.fetchedAt, 'stale', format()) : '';
-  segment.title = [
-    accountName(line.account),
-    `${limitLabel(lead)}: ${view.value}`,
-    view.reset,
-    ...line.others.map(w => {
-      const other = describeWindow(w, format());
-      return [`${limitLabel(w)}: ${other.value}`, other.reset].filter(Boolean).join(' · ');
-    }),
-    freshness
+  return node;
+}
+
+// One account's number for one limit: what is left, when it resets, a bar; when the pace runs it
+// out first, that is said under the box, so every box keeps one size. A limit the account has
+// none of, or one paused, is a quiet dashed box.
+function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: boolean): HTMLElement {
+  const { account } = line;
+  const slot = element('div', 'compact-slot');
+  const paused = window ? pausedNote(window, account) : null;
+  const view = window && !paused ? describeWindow(window, { ...format(), account }) : null;
+  if (!window || !view) {
+    const gap = element('div', 'compact-cell compact-gap', paused ? t('compactPaused') : missingNote(account));
+    gap.title = [accountName(account), window ? limitLabel(window) : '', paused ?? ''].filter(Boolean).join(' · ');
+    slot.append(gap);
+    return slot;
+  }
+  const low = isLowQuota(view.percent, current().settings.lowQuotaPercent);
+  const classes = ['compact-cell', low ? 'low' : '', line.stale ? 'stale' : '', inUse ? 'in-use' : '', window.startsOnUse ? 'idle' : ''];
+  const cell = element('div', classes.filter(Boolean).join(' '));
+  const top = element('div', 'compact-top');
+  // A number from an older reading has no bar, as in the full card: only its value, quieter.
+  top.append(element('span', 'quota-value', view.percent === null ? view.value : formatPercent(view.percent, language)));
+  const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
+  if (window.startsOnUse) top.append(element('span', 'compact-reset', t('notStarted')));
+  else if (resetMs > 0) top.append(element('span', 'compact-reset', `↻ ${formatDuration(resetMs, language)}`));
+  cell.append(top);
+  if (view.percent !== null) cell.append(quotaBar(view.percent, `${accountName(account)} · ${limitLabel(window)}`));
+  cell.title = [
+    accountName(account),
+    `${limitLabel(window)}: ${view.value}`,
+    resetMs > 0 ? t('resetsIn', { time: formatDuration(resetMs, language) }) : view.reset,
+    view.resetAt,
+    line.stale ? formatFreshness(account.fetchedAt, 'stale', format()) : ''
   ]
     .filter(Boolean)
     .join(' · ');
-  return segment;
+  slot.append(cell);
+  const outMs = window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
+  if (outMs > 0) slot.append(element('div', 'compact-forecast', t('forecastOutIn', { time: formatDuration(outMs, language) })));
+  return slot;
 }
 
-// One row per tool, split evenly among its accounts, main account first.
+// An account's name over its column: the main one starred, the one the IDE uses marked. A tool's
+// only account without a name of its own ("Current account") needs none.
+function compactHead(provider: Provider, account: MeasuredAccount, many: boolean): HTMLElement {
+  const inUse = isActiveAntigravity(provider, account);
+  const text = many ? pickerName(account) : hasOwnName(account) ? accountName(account) : '';
+  const head = element('div', inUse ? 'compact-head in-use' : 'compact-head', text);
+  head.title = [accountName(account), inUse ? t('activeLoginBadge') : ''].filter(Boolean).join(' · ');
+  return head;
+}
+
+// One small table per tool: accounts are the columns and limits the rows, so a row compares one
+// limit across accounts. A tool with one account turns its limits into the columns instead, as its
+// full card does. A narrow window puts the tool's name on its own line above the table.
 function compactRow(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
-  const lines = compactLines(state, current().settings.lowQuotaPercent, Date.now(), current().settings.hiddenLimitGroups);
-  const row = element('section', 'provider compact-row');
+  const lines = compactLines(state, Date.now(), current().settings.hiddenLimitGroups);
+  const accounts = lines.map(line => line.account);
+  const samples = new Map<string, QuotaWindow>();
+  for (const line of lines) if (!line.note) for (const w of line.account.windows) if (!samples.has(w.id)) samples.set(w.id, w);
+  const rows = compactTableRows(cardWindows([...samples.values()]).limits);
+  const windowRows = rows.filter(row => 'window' in row);
+  // One account turns its limits into the columns, unless they come in model groups: those need
+  // their group's name over them, so they stay rows.
+  const single = lines.length === 1 && !rows.some(r => 'group' in r);
+  const row = element('section', single ? 'provider compact-row single' : 'provider compact-row');
   row.dataset.provider = provider.id;
-  const segments = element('div', 'compact-segments');
-  segments.style.setProperty('--per-line', String(perLine(Math.max(1, lines.length))));
-  segments.style.setProperty('--per-line-narrow', String(perLine(Math.max(1, lines.length), 2)));
-  if (lines.length) segments.append(...lines.map(line => compactSegment(provider, line, state.accounts)));
-  else segments.append(element('span', 'compact-note noData', statusMessage(state) || t('status_no_accounts')));
-  row.append(element('span', 'brand-avatar', provider.glyph), element('span', 'compact-name', provider.name), segments);
+  const table = element('div', 'compact-table');
+  const name = element('div', 'compact-name');
+  name.append(element('span', 'brand-avatar', provider.glyph), element('span', 'compact-tool', provider.name));
+  table.append(name, element('div', 'compact-spacer'));
+  if (!lines.length) {
+    table.style.setProperty('--columns', '1');
+    table.append(element('div', 'compact-cell compact-gap noData', statusMessage(state) || t('status_no_accounts')));
+    row.append(table);
+    return row;
+  }
+  const cellsOf = (line: CompactLine): Map<string, HTMLElement> => {
+    const inUse = isActiveAntigravity(provider, line.account);
+    return new Map(
+      windowRows.map(r => [
+        r.window.id,
+        compactCell(
+          line.account.windows.find(w => w.id === r.window.id),
+          line,
+          inUse
+        )
+      ])
+    );
+  };
+  const [line] = lines;
+  if (single && line) {
+    const columns = Math.max(1, windowRows.length);
+    table.style.setProperty('--columns', String(columns));
+    name.append(compactHead(provider, line.account, false));
+    if (line.note || !windowRows.length) {
+      const note = compactNote(provider, line, accounts);
+      note.style.gridColumn = `span ${columns}`;
+      table.append(element('div', 'compact-label'), note);
+    } else {
+      for (const r of windowRows) {
+        const head = element('div', 'compact-head compact-limit', r.label);
+        head.title = limitLabel(r.window);
+        table.append(head);
+      }
+      const cells = cellsOf(line);
+      table.append(
+        element('div', 'compact-label', hasOwnName(line.account) ? accountName(line.account) : ''),
+        ...windowRows.map(r => cells.get(r.window.id) ?? element('div'))
+      );
+    }
+    row.append(table);
+    return row;
+  }
+  table.style.setProperty('--columns', String(lines.length));
+  table.append(...lines.map(line => compactHead(provider, line.account, lines.length > 1)));
+  const cells = lines.map(line => (line.note ? null : cellsOf(line)));
+  let first = true;
+  for (const r of rows.length ? rows : [null]) {
+    if (r && 'group' in r) {
+      table.append(element('div', 'compact-group', r.group));
+      continue;
+    }
+    const label = element('div', 'compact-label', r?.label ?? '');
+    if (r) label.title = limitLabel(r.window);
+    table.append(label);
+    lines.forEach((line, i) => {
+      const own = cells[i];
+      if (own && r) table.append(own.get(r.window.id) ?? element('div'));
+      // An account without numbers keeps its column: its note in the first row, nothing below.
+      else table.append(first ? compactNote(provider, line, accounts) : element('div'));
+    });
+    first = false;
+  }
+  row.append(table);
   return row;
 }
 
@@ -1392,10 +1476,13 @@ for (const dialog of $$('dialog', HTMLDialogElement)) {
     fitCompactWindow(current().settings.compact);
   });
 }
+// What sits above the rows counts too: a notice or suggestion that goes away moves the rows up
+// without changing their size, and the window has to shrink with it.
 if (typeof ResizeObserver === 'function') {
-  new ResizeObserver(() => {
+  const observer = new ResizeObserver(() => {
     if (state?.settings.compact) fitCompactWindow(true);
-  }).observe(ui.providers);
+  });
+  for (const node of ui.providers.parentElement?.children ?? [ui.providers]) observer.observe(node);
 }
 
 function fitCompactWindow(compact: boolean): void {

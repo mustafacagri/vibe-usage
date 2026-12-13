@@ -194,7 +194,7 @@ export const de: Messages = {
   codexUseResetLeft: 'Reset nutzen (noch {n})',
   inUseNote: 'In Benutzung',
   compactWeekTag: 'WO',
-  compactBackIn: 'zurück in {time}',
+  compactPaused: 'pausiert',
   notMeasuredYet: 'Noch nicht gemessen',
   measurementTimeUnknown: 'Messzeit unbekannt',
   accountA: 'Konto A',

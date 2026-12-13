@@ -52,7 +52,7 @@ De app kan openen bij aanmelden.
 
 <img src="../media/main.png" width="100%" alt="Quotumkaarten voor Claude, Codex, Cursor en Antigravity, met de accounts van elke tool naast elkaar" />
 
-<img src="../media/compact.png" width="100%" alt="De compacte weergave: één regel per tool, een vak per account" />
+<img src="../media/compact.png" width="100%" alt="De compacte weergave: een kleine tabel per tool, een kolom per account, een rij per limiet" />
 
 </td>
 </tr>

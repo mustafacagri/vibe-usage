@@ -45,8 +45,8 @@ resets, and a limit that will run out before it resets says when, at the current
 model) counted from their own logs. When a tool's maker reports a problem on its status page, the card says so: a
 slow or failing tool may not be your limit. If a refresh fails, the last reading stays visible and is clearly marked as stale. Unknown numbers are
 never shown as a full quota. The tray icon is a ring that fills with what your first tool has left; hover it for every
-tool. Show each tool's accounts side by side, order the tools as you like, and switch to a compact view with one line
-per tool: a box per account, leading with the limit that stops it first. A model group you do not use (Claude's Fable,
+tool. Show each tool's accounts side by side, order the tools as you like, and switch to a compact view with a small table
+per tool: a column per account and a row per limit, so each row compares one limit across accounts. A model group you do not use (Claude's Fable,
 an Antigravity group) can be hidden in Settings, and then counts nowhere.
 
 </td>
@@ -54,7 +54,7 @@ an Antigravity group) can be hidden in Settings, and then counts nowhere.
 
 <img src="docs/media/main.png" width="100%" alt="Quota cards for Claude, Codex, Cursor and Antigravity, with each tool’s accounts side by side" />
 
-<img src="docs/media/compact.png" width="100%" alt="The compact view: one line per tool, a box per account" />
+<img src="docs/media/compact.png" width="100%" alt="The compact view: a small table per tool, a column per account, a row per limit" />
 
 </td>
 </tr>

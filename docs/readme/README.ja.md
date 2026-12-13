@@ -43,7 +43,7 @@ Vibe Usage は、お使いのマシンですでにサインインしているセ
 
 <img src="../media/main.png" width="100%" alt="Claude、Codex、Cursor、Antigravity のクォータカード（各ツールのアカウントを並べて表示）" />
 
-<img src="../media/compact.png" width="100%" alt="コンパクト表示: ツールごとに 1 行、アカウントごとに 1 つのボックス" />
+<img src="../media/compact.png" width="100%" alt="コンパクト表示: ツールごとに小さな表、アカウントごとに 1 列、上限ごとに 1 行" />
 
 </td>
 </tr>

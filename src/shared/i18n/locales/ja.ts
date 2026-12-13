@@ -191,7 +191,7 @@ export const ja: Messages = {
   codexUseResetLeft: 'リセットを使う(残り {n})',
   inUseNote: '使用中',
   compactWeekTag: '週',
-  compactBackIn: '{time} 後に復帰',
+  compactPaused: '一時停止',
   notMeasuredYet: '未測定',
   measurementTimeUnknown: '測定時刻不明',
   accountA: 'アカウント A',

@@ -43,7 +43,7 @@ Vibe Usage는 컴퓨터에 이미 로그인된 세션을 읽어 모든 한도를
 
 <img src="../media/main.png" width="100%" alt="Claude, Codex, Cursor, Antigravity의 할당량 카드 (도구별 계정을 나란히 표시)" />
 
-<img src="../media/compact.png" width="100%" alt="간단히 보기: 도구마다 한 줄, 계정마다 상자 하나" />
+<img src="../media/compact.png" width="100%" alt="간단히 보기: 도구마다 작은 표, 계정마다 열 하나, 한도마다 행 하나" />
 
 </td>
 </tr>

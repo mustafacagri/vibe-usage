@@ -193,7 +193,7 @@ export const nl: Messages = {
   codexUseResetLeft: 'Reset gebruiken (nog {n})',
   inUseNote: 'In gebruik',
   compactWeekTag: 'WK',
-  compactBackIn: 'terug over {time}',
+  compactPaused: 'gepauzeerd',
   notMeasuredYet: 'Nog niet gemeten',
   measurementTimeUnknown: 'Meettijd onbekend',
   accountA: 'Account A',
