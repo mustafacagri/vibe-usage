@@ -156,9 +156,16 @@ export function visibleAccountWindows(account: MeasuredAccount, hiddenLimitGroup
   return account.windows.filter(w => !w.scope || !hidden.has(limitGroupKey(account.providerId, w.scope)));
 }
 
-// One line per account of the tool, its main account first.
+export function displayAccounts(state: ProviderState): MeasuredAccount[] {
+  const order = state.smartOrder;
+  if (!order) return state.accounts.toSorted(primaryFirst);
+  const ranks = new Map(order.map((id, i) => [id, i]));
+  return state.accounts.toSorted((a, b) => (ranks.get(a.id) ?? order.length) - (ranks.get(b.id) ?? order.length));
+}
+
+// One line per account in the same order as the full card.
 export function compactLines(state: ProviderState, now = Date.now(), hiddenLimitGroups: readonly string[] = []): CompactLine[] {
-  return [...state.accounts].sort(primaryFirst).map(raw => {
+  return displayAccounts(state).map(raw => {
     const account = { ...raw, windows: visibleAccountWindows(raw, hiddenLimitGroups) };
     const expired = account.windows.some(w => w.resetsAt && Date.parse(w.resetsAt) <= now && w.section !== 'details');
     const measured = account.status === 'ok' || (account.status === 'stale' && Boolean(account.fetchedAt) && !expired);

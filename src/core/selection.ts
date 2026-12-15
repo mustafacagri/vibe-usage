@@ -1,8 +1,8 @@
 // Which account or provider can take new work. One rule for every provider: a fresh,
 // successful measurement whose relevant windows are all known and above the floor. Unknown
 // quota is never treated as available.
-import { primaryFirst, visibleAccountWindows } from '../shared/account-state.ts';
-import { DURATION_MS, normalizeProviderOrder, type ProviderId } from '../shared/catalog.ts';
+import { cadenceMinutes, primaryFirst, visibleAccountWindows } from '../shared/account-state.ts';
+import { DURATION_MS, MINUTES, normalizeProviderOrder, type ProviderId } from '../shared/catalog.ts';
 import type { MessageKey } from '../shared/i18n/index.ts';
 import type { Account, AutoContinue, MeasuredAccount, PassedOver, PassOverReason, QuotaWindow, Snapshot } from '../shared/types.ts';
 import { AppError } from './errors.ts';
@@ -18,7 +18,7 @@ const FRESH_READING_MAX_AGE_MS = 5 * DURATION_MS.MINUTE;
 // The parts of a snapshot selection reads.
 export type QuotaState = Pick<Snapshot, 'providers'> & {
   settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> &
-    Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups' | 'continueInOrder' | 'preferredCodexAccountId'>>;
+    Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups' | 'accountStrategy' | 'preferredCodexAccountId'>>;
 };
 
 interface Options {
@@ -52,7 +52,7 @@ export function isMeasurementFresh(account: MeasuredAccount | null, now: number)
   const fetchedAt = Date.parse(account?.fetchedAt ?? '');
   const age = now - fetchedAt;
   if (account?.status !== 'ok' || !Number.isFinite(fetchedAt) || age < 0) return false;
-  return age <= FRESH_READING_MAX_AGE_MS || (!resetSince(account, fetchedAt, now) && isSpent(account, now));
+  return !resetSince(account, fetchedAt, now) && (age <= FRESH_READING_MAX_AGE_MS || isSpent(account, now));
 }
 
 // Whether the reading is the latest word on the account: fresh, or within the wait the user chose
@@ -132,11 +132,83 @@ function measuredAccount(state: QuotaState, account: Account): MeasuredAccount |
   return measured && hidden?.length ? { ...measured, windows: visibleAccountWindows(measured, hidden) } : measured;
 }
 
-// A card selection is a soft preference for launches. Explicit requests and project
-// restrictions take precedence, and continuation still uses the separate fallback order.
-function launchOrder(state: QuotaState, providerId: ProviderId, accounts: Account[]): Account[] {
-  const preferred = providerId === 'codex' ? state.settings.preferredCodexAccountId : null;
-  return accounts.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred) || primaryFirst(a, b));
+// Estimated cost of one full Codex five-hour allowance in weekly percentage points.
+// Only convert when both periods are present. Never compare spare weeks as a tie-break.
+const CODEX_WEEKLY_COST = 17;
+
+function smartCapacity(account: MeasuredAccount | null, windows: QuotaWindow[]): number {
+  const convert = account?.providerId === 'codex' && windows.some(w => cadenceMinutes(w) === MINUTES.FIVE_HOURS);
+  let short = 100;
+  let weeklyFactor = 1;
+  let other = 100;
+  for (const window of windows) {
+    const left = window.remainingPercent ?? 0;
+    const minutes = cadenceMinutes(window);
+    if (convert && minutes === MINUTES.WEEK) weeklyFactor = Math.min(weeklyFactor, left / CODEX_WEEKLY_COST);
+    else if (convert && minutes === MINUTES.FIVE_HOURS) short = Math.min(short, left);
+    else other = Math.min(other, left);
+  }
+  return Math.min(other, short * weeklyFactor);
+}
+
+export function continuationCapacity(state: QuotaState, account: MeasuredAccount | null, model?: string): number {
+  if (account && state.settings.accountStrategy?.[account.providerId] === 'smart')
+    return smartCapacity(account, relevantWindows(account, model).windows);
+  return headroomPercent(account, model) ?? 0;
+}
+
+// Bound the time bonus so a nearly empty account cannot win just because it resets soon.
+function smartScore(account: MeasuredAccount | null, model: string | undefined, now: number): number {
+  const usable = usableModel(account, model, now);
+  if (!usable) return -1;
+  const { windows } = relevantWindows(account, usable.model);
+  const left = smartCapacity(account, windows);
+  const shortest = Math.min(...windows.map(cadenceMinutes));
+  if (!Number.isFinite(shortest) || shortest >= MINUTES.WEEK) return left;
+  // With several equally short applicable windows use the most conservative clock.
+  const elapsed = Math.min(
+    ...windows
+      .filter(w => cadenceMinutes(w) === shortest)
+      .map(w => {
+        const remaining = Date.parse(w.resetsAt ?? '') - now;
+        return !w.startsOnUse && remaining > 0 ? Math.max(0, 1 - remaining / (shortest * DURATION_MS.MINUTE)) : 0;
+      })
+  );
+  return left * (1 + 0.5 * elapsed);
+}
+
+// The green preference only applies to new launches. The star and saved ranks break
+// ties in smart mode. Scores never change the provider order or relax eligibility.
+function rankedAccounts(
+  state: QuotaState,
+  providerId: ProviderId,
+  accounts: Account[],
+  model: string | undefined,
+  now: number,
+  launch: boolean
+): Account[] {
+  const preferred = launch && providerId === 'codex' ? state.settings.preferredCodexAccountId : null;
+  const smart = state.settings.accountStrategy?.[providerId] === 'smart';
+  return accounts
+    .map(account => {
+      const score = smart ? smartScore(measuredAccount(state, account), model, now) : 0;
+      return { account, score, selected: Number(score >= 0 && account.id === preferred) };
+    })
+    .sort((a, b) => b.selected - a.selected || b.score - a.score || primaryFirst(a.account, b.account))
+    .map(entry => entry.account);
+}
+
+// Keep the displayed order independent of one-off launch preferences.
+export function withSmartOrder(snapshot: Snapshot, now = Date.now()): Snapshot {
+  return {
+    ...snapshot,
+    providers: snapshot.providers.map(provider => {
+      const id = provider.id;
+      if (snapshot.settings.accountStrategy[id] !== 'smart') return provider;
+      const order = rankedAccounts(snapshot, id, configuredAccounts(snapshot, id), snapshot.settings.preferredModels[id], now, false);
+      return { ...provider, smartOrder: order.map(a => a.id) };
+    })
+  };
 }
 
 // Explicit choice wins; otherwise the first eligible account, or null.
@@ -151,7 +223,10 @@ export function selectAccount(
     if (!chosen) throw new AppError('account_not_found');
     return chosen;
   }
-  return launchOrder(state, providerId, accounts).find(a => isAccountEligible(measuredAccount(state, a), { model, now })) ?? null;
+  return (
+    rankedAccounts(state, providerId, accounts, model, now, true).find(a => isAccountEligible(measuredAccount(state, a), { model, now })) ??
+    null
+  );
 }
 
 // The account a tool uses when nothing is verified: the user's primary, else the first.
@@ -199,7 +274,7 @@ export function selectProvider(
   );
   const passedOver: PassedOver[] = [];
   for (const [index, providerId] of order.entries()) {
-    const accounts = launchOrder(state, providerId, candidates(state, providerId, prefer));
+    const accounts = rankedAccounts(state, providerId, candidates(state, providerId, prefer), models[providerId], now, true);
     for (const account of accounts) {
       const usable = usableModel(measuredAccount(state, account), models[providerId], now);
       if (usable)
@@ -254,15 +329,15 @@ function successorForTool(
   now: number,
   model?: string
 ): Successor | null {
-  const ordered = state.settings.continueInOrder?.includes(providerId);
-  if (ordered) accounts.sort(primaryFirst);
+  const ordered = state.settings.accountStrategy?.[providerId];
+  if (ordered) accounts = rankedAccounts(state, providerId, accounts, model, now, false);
   let best: Successor | null = null;
   let most = -1;
   for (const account of accounts) {
     const measured = measuredAccount(state, account);
     const usable = usableModel(measured, model, now);
     if (!usable) continue;
-    const left = headroomPercent(measured, usable.model) ?? 0;
+    const left = continuationCapacity(state, measured, usable.model);
     if (left < minHeadroom || left <= most) continue;
     best = { providerId, account, ...(usable.model ? { model: usable.model } : {}) };
     if (ordered) break;

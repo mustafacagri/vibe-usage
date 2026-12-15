@@ -1470,7 +1470,7 @@ test('a waiting offer shows the quota left now and who would take the work now',
   assert.deepEqual(shown(), [['low:claude:a', 19, 'claude:b']]);
   const reordered = snapshot([reading(claudeA, 19), reading(claudeB, 80), reading(claudeC, 50)]);
   reordered.settings.accounts = [claudeA, claudeC, claudeB, codex];
-  reordered.settings.continueInOrder = ['claude'];
+  reordered.settings.accountStrategy = { claude: 'order' };
   assert.deepEqual(await watch(reordered), [], 'changing priority does not send another notice');
   assert.deepEqual(shown(), [['low:claude:a', 19, 'claude:c']]);
   assert.equal(continuity.transitions()[0]?.target.accountId, claudeC.id);

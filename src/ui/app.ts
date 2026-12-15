@@ -21,6 +21,7 @@ import {
 } from '../shared/catalog.ts';
 import {
   compactLines,
+  displayAccounts,
   defaultShownAccount,
   isLowQuota,
   isSignedOut,
@@ -1617,11 +1618,13 @@ function providerCard(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
   const section = element('section', 'provider');
   section.dataset.provider = provider.id;
-  const accounts = state.accounts.toSorted(primaryFirst);
+  const accounts = displayAccounts(state);
   const compare = current().settings.compareAccounts && accounts.length > 1;
   const shown = compare
     ? undefined
-    : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ?? accounts.find(selectedForCodex) ?? defaultShownAccount(accounts));
+    : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ??
+      accounts.find(selectedForCodex) ??
+      (state.smartOrder ? accounts[0] : defaultShownAccount(accounts)));
   section.append(cardHeader(provider, accounts, shown));
   const issue = current().serviceIssues?.find(entry => entry.providerId === provider.id);
   if (issue) section.append(serviceIssueNote(issue));
@@ -2069,9 +2072,9 @@ function accountRow(provider: Provider, account: Account, rank: number, count: n
     select.value = String(rank);
     onChange(select, async () => {
       const index = Number(select.value) - 1;
-      await editAccounts(({ accounts, continueInOrder }) => ({
+      await editAccounts(({ accounts, accountStrategy }) => ({
         accounts: moveAccount(accounts, account, index),
-        continueInOrder: [...new Set([...continueInOrder, provider.id])]
+        accountStrategy: { ...accountStrategy, [provider.id]: 'order' }
       }));
       ui.accountSettings.querySelector<HTMLSelectElement>(`[data-account="${account.id}"] .account-rank`)?.focus();
     });
@@ -2302,18 +2305,22 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
   if (provider.runsWork && owned.length > 1) {
-    const mode = element('label', 'toggle-row account-order');
-    const toggle = element('input');
-    toggle.type = 'checkbox';
-    toggle.checked = current().settings.continueInOrder.includes(provider.id);
-    onChange(toggle, async () => {
-      const checked = toggle.checked;
-      await editAccounts(({ continueInOrder }) => {
-        const others = continueInOrder.filter(id => id !== provider.id);
-        return { continueInOrder: checked ? [...others, provider.id] : others };
-      });
-    });
-    mode.append(toggle, element('span', '', t('continueInOrder')));
+    const mode = element('div', 'account-order');
+    mode.id = `strategy-${provider.id}`;
+    radioGroup(
+      mode,
+      ['default', 'order', 'smart'] as const,
+      {
+        default: 'mostQuotaOnStop',
+        order: 'continueInOrder',
+        smart: 'smartAccountOrder'
+      },
+      value =>
+        editAccounts(({ accountStrategy }) => {
+          const { [provider.id]: _old, ...others } = accountStrategy;
+          return { accountStrategy: value === 'default' ? others : { ...others, [provider.id]: value } };
+        })
+    )(current().settings.accountStrategy[provider.id] ?? 'default');
     rows.append(mode);
   }
   rows.append(...owned.map((account, i) => accountRow(provider, account, i + 1, owned.length)));
@@ -2540,6 +2547,7 @@ function radioGroup<T extends string>(
     input.value = value;
     const text = element('span');
     text.dataset.i18n = labels[value];
+    text.textContent = t(labels[value]);
     const row = element('label', 'toggle-row');
     row.append(input, text);
     return { value, input, row };

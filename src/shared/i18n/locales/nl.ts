@@ -154,6 +154,8 @@ export const nl: Messages = {
   windowSection: 'Venster',
   appSection: 'App',
   accountPriority: 'Accountprioriteit',
+  mostQuotaOnStop: 'Bij overdracht het meeste tegoed kiezen',
+  smartAccountOrder: 'Slim sorteren op tegoed en hersteltijd',
   continueInOrder: 'Deze volgorde gebruiken bij het bereiken van de limiet',
   accountsIntro: 'Tools in de volgorde van het hoofdvenster. ★ markeert het hoofdaccount; ⋯ bevat naam, uitlezen en verwijderen.',
   idleWindowsTitle: 'Ongebruikte vensters van 5 uur',

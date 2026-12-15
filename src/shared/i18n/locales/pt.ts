@@ -154,6 +154,8 @@ export const pt: Messages = {
   windowSection: 'Janela',
   appSection: 'App',
   accountPriority: 'Prioridade das contas',
+  mostQuotaOnStop: 'Na troca, escolher a maior cota restante',
+  smartAccountOrder: 'Ordem inteligente por cota e hora de renovação',
   continueInOrder: 'Usar esta ordem ao atingir o limite',
   accountsIntro: 'Ferramentas na ordem da janela principal. ★ marca a conta principal; ⋯ contém nome, leitura e remoção.',
   idleWindowsTitle: 'Janelas de 5 horas sem uso',

@@ -23,6 +23,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import electronUpdater from 'electron-updater';
+import { withSmartOrder } from '../core/selection.ts';
 import { createContinuity, type Notice } from '../core/continuity.ts';
 import { createToolProbe } from '../core/diagnostics.ts';
 import { AppError } from '../core/errors.ts';
@@ -416,7 +417,7 @@ async function start(): Promise<void> {
 
   // The snapshot as the window shows it: with forecasts, suggestions and a newer release.
   const view = (): Snapshot => ({
-    ...history.annotate(service.snapshot()),
+    ...withSmartOrder(history.annotate(service.snapshot())),
     appVersion: app.getVersion(),
     suggestions: continuity.suggestions(),
     ...(antigravityBackup ? { antigravityBackup: true } : {}),

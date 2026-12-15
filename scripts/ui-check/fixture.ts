@@ -48,7 +48,7 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
     serviceIssues: [{ providerId: 'cursor', status: 'partial_outage' }],
     settings: {
       schemaVersion: 4,
-      continueInOrder: [],
+      accountStrategy: {},
       language,
       intervalSeconds: 120,
       pinned: false,

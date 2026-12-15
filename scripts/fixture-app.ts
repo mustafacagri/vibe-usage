@@ -2,6 +2,7 @@
 // sandboxed preload, and the main process side of the IPC contract answered from fixture data.
 import { BrowserWindow, ipcMain, type NativeImage } from 'electron';
 import path from 'node:path';
+import { withSmartOrder } from '../src/core/selection.ts';
 import { envelope } from '../src/main/ipc-policy.ts';
 import {
   IPC_PREFIX,
@@ -39,7 +40,7 @@ export function serveFixture(fixture: Fixture): void {
   const current = (): Snapshot => {
     const base = fixture.snapshot();
     const settings = { ...base.settings, ...changed };
-    if (!('accounts' in changed)) return { ...base, settings };
+    if (!('accounts' in changed)) return withSmartOrder({ ...base, settings });
     // As in the service, account edits keep readings with their profiles in the saved order.
     const providers = base.providers.map(provider => ({
       ...provider,
@@ -48,7 +49,7 @@ export function serveFixture(fixture: Fixture): void {
         return measured && account.enabled ? [{ ...measured, ...account }] : [];
       })
     }));
-    return { ...base, settings, providers };
+    return withSmartOrder({ ...base, settings, providers });
   };
   const answers: { [K in Channel]: () => ReturnType<VibeMethods[K]> } = {
     snapshot: current,

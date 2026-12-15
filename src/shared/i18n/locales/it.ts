@@ -154,6 +154,8 @@ export const it: Messages = {
   windowSection: 'Finestra',
   appSection: 'App',
   accountPriority: 'Priorità degli account',
+  mostQuotaOnStop: 'Al cambio scegli la quota residua maggiore',
+  smartAccountOrder: 'Ordine intelligente per quota e ripristino',
   continueInOrder: 'Usa questo ordine al raggiungimento del limite',
   accountsIntro:
     'Gli strumenti nell’ordine della finestra principale. ★ indica l’account principale; ⋯ contiene nome, lettura e rimozione.',

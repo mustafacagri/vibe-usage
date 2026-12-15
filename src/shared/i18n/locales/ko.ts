@@ -153,6 +153,8 @@ export const ko: Messages = {
   windowSection: '창',
   appSection: '앱',
   accountPriority: '계정 우선순위',
+  mostQuotaOnStop: '전환 시 남은 할당량이 가장 많은 계정 선택',
+  smartAccountOrder: '할당량과 초기화 시간에 따른 스마트 정렬',
   continueInOrder: '한도에 도달하면 이 순서로 선택',
   accountsIntro: '도구는 기본 창의 순서대로 표시됩니다. ★는 기본 계정이며, ⋯에서 이름·읽기·삭제를 설정합니다.',
   idleWindowsTitle: '사용하지 않은 5시간 창',

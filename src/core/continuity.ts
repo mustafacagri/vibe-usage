@@ -85,6 +85,7 @@ import { projectPreference } from './settings.ts';
 import {
   chooseSuccessor,
   continueScope,
+  continuationCapacity,
   headroomPercent,
   isAccountEligible,
   isReadingCurrent,
@@ -898,7 +899,7 @@ export async function createContinuity({
   const roomy = (snapshot: Snapshot, id: string, model?: string, minHeadroom = SUCCESSOR_MIN_HEADROOM_PERCENT): boolean =>
     !!accountOf(snapshot, id) &&
     isAccountEligible(measuredOf(snapshot, id), { now: clock(), model }) &&
-    (headroomPercent(measuredOf(snapshot, id), model) ?? 0) >= minHeadroom;
+    continuationCapacity(snapshot, measuredOf(snapshot, id), model) >= minHeadroom;
   // The room an account needs to count as not running low: above the user's low line. An
   // account that ran low or stopped has room again only then, and work that is not stopped
   // (running low, going home, reopening at home) only moves to an account with as much, or it
@@ -1427,6 +1428,8 @@ export async function createContinuity({
     for (const { account, window, kind } of low) {
       if (kind !== 'low' || offers.has(suggestionIds.low(account.id)) || !accountOf(snapshot, account.id)) continue;
       const session = await recent(account, RECENT_SESSION_MS);
+      if (session && snapshot.settings.accountStrategy[account.providerId] === 'smart' && recovered(snapshot, account.id, session.model))
+        continue;
       const to = session && (await successor(snapshot, account, session, 'tools', false));
       if (session && to)
         notices.push({

@@ -75,7 +75,7 @@ export function snapshot(
     refreshing: false,
     settings: {
       schemaVersion: 4,
-      continueInOrder: [],
+      accountStrategy: {},
       language,
       intervalSeconds: 120,
       pinned: false,

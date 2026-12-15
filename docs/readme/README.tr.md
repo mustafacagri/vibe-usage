@@ -100,10 +100,20 @@ azaldığında devam etme önerisi yalnızca açık onayınızla çalışır. An
 başlat, yedek araç sırasını ve her araç için tercih edilen modeli belirle.
 Karşılaştırma kartındaki **Hesap önceliği** düğmesinden veya **Ayarlar › Hesaplar** bölümünden her hesabın
 sıra numarasını seçebilirsin. İlk sıradaki hesap ana hesap olur (★). Değişiklik yeni başlatmalarda hemen geçerli olur
-ve araç için **Limit dolunca bu sırayı kullan** seçeneğini açar. Bu seçeneği kapatırsan devir sırasında yine en çok
-kotası kalan hesap seçilir. Limit nedeniyle duran bir iş için ilgili her limitte en az %20 doğrulanmış kota gerekir.
-Aynı Codex kotasını paylaşan profiller atlanır. Otomatik devam etmeyi **Ayarlar › Otomasyon** bölümünden açabilirsin.
-Sıralamayı değiştirmek çalışan oturumu veya IDE’de açık olan hesabı değiştirmez.
+ve **Limit dolunca bu sırayı kullan** seçeneğini açar. Varsayılan modda önce ★ ile başlanır ve devir sırasında en çok
+kotası kalan hesap seçilir. **Akıllı sıra** hem yeni başlatmalarda hem de devirde geçerlidir. Puanlar eşitse elle
+verdiğin sıra kullanılır. Mod değiştirince kaydettiğin sıra ve yıldız korunur.
+
+Codex’te iki limit de varsa taban puan `5 saatlik kalan yüzde × min(1, haftalık kalan yüzde / 17)` olur.
+%17 bir tam pencere için tahmini haftalık maliyettir. Diğer araçlarda ilgili limitlerin en düşük yüzdesi kullanılır.
+Kısa sürenin geçen bölümüyle orantılı olarak en fazla %50 ek puan verilir. Yenilenmeye 1 saat kala %80 kotanın
+puanı haftalık %17 ve üzerinde 112, haftalık %8,5 ise 56 olur. Başlamamış veya zamanı bilinmeyen süre ek puan getirmez.
+Kartlarda gerçek yüzdeler görünür. `vibe-skills` içindeki **Vibe Usage sırası** gibi seçenekler güncel sırayı
+`settings.json` dosyasından okuyabilir. Akıllı modda `status --json` çıktısına `smartOrder` da eklenir.
+
+Her ilgili limitin %5’in üzerinde olduğu doğrulanmalıdır. Duran işi devralmak için akıllı modda zaman eklenmeden
+önce en az 20 puan, diğer modlarda her limitte en az %20 gerekir. Tükenen Codex kotasını paylaşan profiller atlanır.
+Otomatik devamı **Ayarlar › Otomasyon** bölümünden açabilirsin. Sıralamayı değiştirmek çalışan oturumu etkilemez.
 
 Codex kartında **Hesabına geç** düğmesiyle seçtiğin hesap yeşil çerçeveyle gösterilir. Vibe Usage yeni Codex
 başlatmalarında önce bu hesabı dener. Tekrar tıklayarak seçimi kaldırabilirsin. Ana hesap (★), yedek sırası ve

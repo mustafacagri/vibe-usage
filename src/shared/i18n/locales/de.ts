@@ -154,6 +154,8 @@ export const de: Messages = {
   windowSection: 'Fenster',
   appSection: 'App',
   accountPriority: 'Kontopriorität',
+  mostQuotaOnStop: 'Bei Übergabe das größte Restkontingent wählen',
+  smartAccountOrder: 'Intelligent nach Kontingent und Rücksetzzeit sortieren',
   continueInOrder: 'Bei erreichtem Limit diese Reihenfolge verwenden',
   accountsIntro: 'Tools in der Reihenfolge des Hauptfensters. ★ markiert das Hauptkonto; ⋯ enthält Name, Abfrage und Entfernen.',
   idleWindowsTitle: 'Ungenutzte 5-Stunden-Fenster',

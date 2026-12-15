@@ -156,6 +156,8 @@ export const ru: Messages = {
   windowSection: 'Окно',
   appSection: 'Приложение',
   accountPriority: 'Приоритет аккаунтов',
+  mostQuotaOnStop: 'При передаче выбирать наибольший остаток',
+  smartAccountOrder: 'Умный порядок по квоте и времени сброса',
   continueInOrder: 'При достижении лимита использовать этот порядок',
   accountsIntro: 'Инструменты в порядке главного окна. ★ отмечает основной аккаунт; в ⋯ — имя, чтение и удаление.',
   idleWindowsTitle: 'Неначатые 5-часовые окна',

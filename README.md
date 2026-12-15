@@ -128,11 +128,20 @@ and `agy --hub` restarts automatically. Pick the primary account, launch Claude 
 order and the preferred model per tool.
 
 Open **Account priority** on a comparison card or go to **Settings › Accounts**. Pick a number to move an account.
-Rank 1 is the main account (★). Changes apply immediately to new launches and turn on **Use this order when a limit
-runs out** for that tool. Clear the checkbox to return to choosing the account with the most quota for continuation.
-A stopped session needs at least 20% verified quota in every relevant limit. Other profiles sharing the same Codex
-quota are skipped. For automatic continuation, choose the scope in **Settings › Automation**. Changing the order
-leaves running sessions and the active IDE login alone.
+Rank 1 is the main account (★). Moving an account immediately selects **Use this order when a limit runs out**.
+The default starts with ★ and picks the most remaining quota for handover. **Smart order** ranks eligible accounts
+for both launches and handovers. Ties follow the saved order. The manual ranks and ★ survive a switch back.
+
+For Codex with both limits, smart order estimates usable quota as `5h remaining × min(1, weekly remaining / 17)`,
+using percentage points. The 17% weekly cost is an estimate. Other tools use their lowest relevant remaining
+percentage. A running short window earns a bonus of up to 50%, proportional to the time elapsed. At one hour
+to reset, 80% scores 112 with 17% or more weekly, or 56 with 8.5% weekly. An idle or missing clock adds nothing.
+Scores only determine order. Actual percentages stay visible. The effective order is available to readers of
+`settings.json` such as the Vibe Usage order option in vibe-skills. `status --json` includes `smartOrder` in smart mode.
+
+Each relevant limit must be verified above 5%. A stopped session also needs 20% capacity, measured in smart
+mode before the time bonus and otherwise against each limit. Profiles sharing the spent Codex quota are skipped.
+Choose the automatic continuation scope in **Settings › Automation**. Changing the order leaves running sessions alone.
 
 On a Codex card, **Switch to** marks the preferred profile for new launches from Vibe Usage in green. Click it
 again to clear the preference. It leaves ★, the backup order and open Codex windows unchanged. Explicit project

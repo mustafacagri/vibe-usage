@@ -153,6 +153,8 @@ export const tr: Messages = {
   windowSection: 'Pencere',
   appSection: 'Uygulama',
   accountPriority: 'Hesap önceliği',
+  mostQuotaOnStop: 'Limit dolunca en çok kotası kalana geç',
+  smartAccountOrder: 'Akıllı sıra · kota ve yenilenme zamanı',
   continueInOrder: 'Limit dolunca bu sırayı kullan',
   accountsIntro: 'Araçlar ana penceredeki sırayla. ★ ana hesabı gösterir; ⋯ adını, okunmasını ve kaldırılmasını içerir.',
   idleWindowsTitle: 'Boştaki 5 saatlik pencereler',

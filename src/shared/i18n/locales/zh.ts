@@ -152,6 +152,8 @@ export const zh: Messages = {
   windowSection: '窗口',
   appSection: '应用',
   accountPriority: '账号优先级',
+  mostQuotaOnStop: '切换时选择剩余额度最多的账号',
+  smartAccountOrder: '按额度和重置时间智能排序',
   continueInOrder: '达到上限后按此顺序选择账号',
   accountsIntro: '工具按主窗口的顺序排列。★ 表示主账户；⋯ 中可设置名称、读取和移除。',
   idleWindowsTitle: '未开始的 5 小时窗口',

@@ -156,6 +156,8 @@ export const pl: Messages = {
   windowSection: 'Okno',
   appSection: 'Aplikacja',
   accountPriority: 'Priorytet kont',
+  mostQuotaOnStop: 'Przy zmianie wybierz największy zapas',
+  smartAccountOrder: 'Inteligentna kolejność według limitu i czasu odnowienia',
   continueInOrder: 'Po osiągnięciu limitu użyj tej kolejności',
   accountsIntro: 'Narzędzia w kolejności okna głównego. ★ oznacza konto główne; ⋯ zawiera nazwę, odczyt i usuwanie.',
   idleWindowsTitle: 'Nieużywane okna 5-godzinne',

@@ -155,6 +155,8 @@ export const en = {
   windowSection: 'Window',
   appSection: 'App',
   accountPriority: 'Account priority',
+  mostQuotaOnStop: 'Most quota on handover',
+  smartAccountOrder: 'Smart order by quota and reset time',
   continueInOrder: 'Use this order when a limit runs out',
   accountsIntro: 'Tools in the order of the main window. ★ marks the main account; ⋯ holds its name, reading and removal.',
   idleWindowsTitle: 'Idle 5-hour windows',

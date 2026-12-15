@@ -56,6 +56,8 @@ const SETTINGS_KEYS = [
   'window',
   'dismissedAccountIds',
   'providerOrder',
+  'accountStrategy',
+  'manualAccounts',
   'continueInOrder',
   'preferredCodexAccountId',
   'homeOrder',
@@ -105,7 +107,7 @@ export function defaultSettings(): Settings {
     accounts: [],
     dismissedAccountIds: [],
     providerOrder: [...WORK_PROVIDER_IDS],
-    continueInOrder: [],
+    accountStrategy: {},
     hiddenProviders: [],
     hiddenLimitGroups: [],
     preferredModels: {},
@@ -265,6 +267,16 @@ function legacyHiddenGroups(value: unknown): string[] {
   return validateHiddenLimitGroups(value.map((name: unknown) => (typeof name === 'string' ? `antigravity:${name}` : name)));
 }
 
+function validateAccountStrategy(value: unknown): Settings['accountStrategy'] {
+  assertShape(value, WORK_PROVIDER_IDS, 'invalid_provider_order');
+  const result: Settings['accountStrategy'] = {};
+  for (const [id, strategy] of Object.entries(value)) {
+    check(isProviderId(id) && (strategy === 'order' || strategy === 'smart'), 'invalid_provider_order');
+    result[id] = strategy;
+  }
+  return result;
+}
+
 function validatePreferredModels(value: unknown): Settings['preferredModels'] {
   assertShape(value, PROVIDER_IDS, 'invalid_preferred_models');
   const models: Settings['preferredModels'] = {};
@@ -414,7 +426,26 @@ export function validateSettings(document: unknown): Settings {
   );
   const ids = new Set<string>();
   const primaries = new Set<ProviderId>();
-  const validatedAccounts = accounts.map(account => validateAccount(account, ids, primaries));
+  let validatedAccounts = accounts.map(account => validateAccount(account, ids, primaries));
+  // External readers see the effective order. Recover the user's stable order and star
+  // from a validated permutation, without duplicating any profile data.
+  if (input.manualAccounts !== undefined) {
+    const manual = input.manualAccounts;
+    check(Array.isArray(manual) && manual.length === validatedAccounts.length, 'invalid_accounts');
+    const byId = new Map(validatedAccounts.map(a => [a.id, a]));
+    primaries.clear();
+    validatedAccounts = manual.map(item => {
+      assertShape(item, ['id', 'primary'], 'invalid_accounts');
+      const account = typeof item.id === 'string' && byId.get(item.id);
+      check(!!account && typeof item.primary === 'boolean', 'invalid_accounts');
+      byId.delete(account.id);
+      check(!item.primary || !primaries.has(account.providerId), 'duplicate_primary');
+      if (item.primary) primaries.add(account.providerId);
+      return { ...account, primary: item.primary };
+    });
+  }
+  const ordered =
+    input.continueInOrder === undefined ? [] : validateToolList(input.continueInOrder, WORK_PROVIDER_IDS, 'invalid_provider_order');
   const preferred = input.preferredCodexAccountId;
   check(preferred == null || (typeof preferred === 'string' && ACCOUNT_ID_PATTERN.test(preferred)), 'invalid_account');
   const defaults = defaultSettings();
@@ -433,10 +464,10 @@ export function validateSettings(document: unknown): Settings {
       input.providerOrder === undefined
         ? defaults.providerOrder
         : validateToolList(input.providerOrder, WORK_PROVIDER_IDS, 'invalid_provider_order'),
-    continueInOrder:
-      input.continueInOrder === undefined
-        ? defaults.continueInOrder
-        : validateToolList(input.continueInOrder, WORK_PROVIDER_IDS, 'invalid_provider_order'),
+    accountStrategy:
+      input.accountStrategy === undefined
+        ? Object.fromEntries(ordered.map(id => [id, 'order' as const]))
+        : validateAccountStrategy(input.accountStrategy),
     hiddenProviders: input.hiddenProviders === undefined ? defaults.hiddenProviders : validateHiddenProviders(input.hiddenProviders),
     hiddenLimitGroups:
       input.hiddenLimitGroups !== undefined
@@ -545,7 +576,7 @@ export async function loadSettingsWithRecovery(file: string): Promise<LoadedSett
 }
 
 export interface SettingsTransaction extends LoadedSettings {
-  save(input: unknown): Promise<LoadedSettings>;
+  save(input: unknown, order?: AccountOrder): Promise<LoadedSettings>;
 }
 
 // Every writer reloads under the same OS lock. Callers apply a narrow change to these
@@ -556,10 +587,10 @@ export function transactSettings<T>(file: string, task: (transaction: SettingsTr
     let revision = loaded.revision;
     return task({
       ...loaded,
-      async save(input) {
+      async save(input, order) {
         // Detect an older app/editor which did not participate in the locking protocol.
         if ((await loadSettingsWithRecovery(file)).revision !== revision) throw new AppError('settings_locked');
-        await writeSettings(file, input);
+        await writeSettings(file, input, order);
         const written = await loadSettingsWithRecovery(file);
         revision = written.revision;
         return written;
@@ -584,12 +615,29 @@ function attemptValidate(text: string): Settings | null {
   }
 }
 
+type AccountOrder = (settings: Settings) => Account[];
+
+// vibe-skills reads primary first, then array order. A green launch preference is local.
+function settingsDocument(settings: Settings, order?: AccountOrder) {
+  const accounts = order?.(settings) ?? settings.accounts;
+  const changed = accounts.some((a, i) => a.id !== settings.accounts[i]?.id || a.primary !== settings.accounts[i].primary);
+  const continueInOrder = Object.keys(settings.accountStrategy);
+  return {
+    ...settings,
+    accounts,
+    ...(continueInOrder.length ? { continueInOrder } : {}),
+    ...(changed ? { manualAccounts: settings.accounts.map(({ id, primary }) => ({ id, primary })) } : {})
+  };
+}
+
 // Validates and writes atomically: a crash mid-write never leaves a truncated file. The
 // document it replaces becomes the backup when it was valid, or is kept aside when it was
 // not; a newer version's document is never replaced.
-async function writeSettings(file: string, input: unknown): Promise<Settings> {
+async function writeSettings(file: string, input: unknown, order?: AccountOrder): Promise<Settings> {
   const settings = validateSettings(input);
   const previous = await readStored(file);
+  const text = `${JSON.stringify(settingsDocument(settings, order), null, 2)}\n`;
+  if (order && previous === text && Object.values(settings.accountStrategy).includes('smart')) return settings;
   if (typeof previous === 'string' && isFutureDocument(attemptParse(previous))) throw new AppError('settings_locked');
   let damaged: string | undefined;
   if (typeof previous === 'string' && attemptValidate(previous)) await keepBackup(file, previous);
@@ -598,7 +646,7 @@ async function writeSettings(file: string, input: unknown): Promise<Settings> {
     await fsp.rename(file, damaged);
   }
   try {
-    await writeFileAtomic(file, `${JSON.stringify(settings, null, 2)}\n`);
+    await writeFileAtomic(file, text);
   } catch (error) {
     // A failed explicit repair must not turn a damaged document into a missing one on the
     // next load. Its original bytes (or directory) still exist even if restoration fails.

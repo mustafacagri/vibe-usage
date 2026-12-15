@@ -1204,7 +1204,7 @@ test('Codex priority keeps readings attached, survives restart and does not enab
   assert.equal(chooseSuccessor(before, source, 'accounts')?.account?.id, other.id);
   const after = await service.updateSettingsFrom({
     accounts: moveAccount(before.settings.accounts, selected, 1),
-    continueInOrder: ['codex']
+    accountStrategy: { codex: 'order' }
   });
   assert.equal(chooseSuccessor(after, source, 'accounts')?.account?.id, backup.id);
   assert.equal(measured(service, 'codex', 1).windows[0]?.remainingPercent, 30);
@@ -1213,4 +1213,52 @@ test('Codex priority keeps readings attached, survives restart and does not enab
   assert.deepEqual(ids(restarted), [main.id, backup.id, other.id]);
   assert.equal(restarted.snapshot().settings.autoContinue, 'off');
   assert.equal(chooseSuccessor(restarted.snapshot(), source, 'accounts')?.account?.id, backup.id);
+});
+
+test('smart ranking reaches Vibe Usage order readers without replacing the manual order or launch choice', async t => {
+  const profiles = ['main', 'full', 'soon'].map((id, i) => found(`codex:${id}`, { providerId: 'codex', primary: i === 0 }));
+  let weekly = 17;
+  const providers = [
+    adapter(
+      'codex',
+      () => profiles,
+      a => {
+        const soon = a.id === 'codex:soon';
+        return Promise.resolve({
+          windows: [
+            {
+              id: 'short',
+              durationMinutes: 300,
+              remainingPercent: soon ? 80 : a.primary ? 10 : 100,
+              resetsAt: new Date(Date.now() + (soon ? 1 : 5) * 3600000).toISOString()
+            },
+            { id: 'weekly', durationMinutes: 10080, remainingPercent: soon ? weekly : 100 }
+          ]
+        });
+      }
+    )
+  ];
+  const { service, settingsPath } = await start(t, { providers });
+  await service.refresh();
+  const original = ids(service);
+  const external = async () => {
+    const doc = JSON.parse(await fs.readFile(settingsPath, 'utf8')) as { accounts: Account[]; continueInOrder: string[] };
+    assert.deepEqual(doc.continueInOrder, ['codex']);
+    assert.deepEqual(
+      doc.accounts.map(a => a.primary),
+      [true, false, false]
+    );
+    return doc.accounts.map(a => a.id);
+  };
+  await service.updateSettings({ accountStrategy: { codex: 'smart' }, preferredCodexAccountId: 'codex:full' });
+  assert.deepEqual(await external(), ['codex:soon', 'codex:full', 'codex:main']);
+  weekly = 8;
+  await service.refresh();
+  assert.deepEqual(await external(), ['codex:full', 'codex:soon', 'codex:main']);
+  const restarted = await createService({ settingsPath, providers });
+  assert.deepEqual(ids(restarted), original);
+  assert.equal(restarted.snapshot().settings.accounts[0]?.primary, true);
+  assert.equal(restarted.snapshot().settings.preferredCodexAccountId, 'codex:full');
+  await restarted.updateSettings({ accountStrategy: { codex: 'order' } });
+  assert.deepEqual(await external(), original);
 });

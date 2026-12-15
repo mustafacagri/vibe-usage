@@ -153,6 +153,8 @@ export const ja: Messages = {
   windowSection: 'ウィンドウ',
   appSection: 'アプリ',
   accountPriority: 'アカウントの優先順位',
+  mostQuotaOnStop: '引き継ぎ時に残量が最も多いアカウントを選択',
+  smartAccountOrder: '残量とリセット時刻で自動並べ替え',
   continueInOrder: '上限に達したらこの順序で選択する',
   accountsIntro: 'メインウィンドウの順にツールを表示します。★ はメインアカウント、⋯ には名前・読み取り・削除があります。',
   idleWindowsTitle: '未使用の 5 時間枠',

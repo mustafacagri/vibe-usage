@@ -230,11 +230,16 @@ async function checkAccountPriority(): Promise<void> {
   delete state.update;
   state.settings.hiddenProviders = ['cursor', 'antigravity', 'copilot'];
   codex.status = 'ok';
-  codex.accounts = profiles.map(profile => ({
+  codex.accounts = profiles.map((profile, i) => ({
     ...profile,
     status: 'ok',
     plan: 'plus',
-    windows: sample.windows.slice(0, 2)
+    fetchedAt: new Date().toISOString(),
+    windows: sample.windows.slice(0, 2).map((w, index) => {
+      const left = index ? (i === 1 ? 17 : 80) : i === 1 ? 80 : i === 2 ? 100 : 40;
+      const hours = index ? 48 : i === 1 ? 1 : 5;
+      return { ...w, usedPercent: 100 - left, remainingPercent: left, resetsAt: new Date(Date.now() + hours * 3600000).toISOString() };
+    })
   }));
   const win = await openFixtureWindow(780, 980);
   try {
@@ -260,7 +265,7 @@ async function checkAccountPriority(): Promise<void> {
     }`
     );
     await quiet(win);
-    assert.equal(await run(win, `document.querySelector('${panel} .account-order input').checked`), true);
+    assert.equal(await run(win, `document.querySelector('${panel} .account-order input[value="order"]').checked`), true);
     assert.deepEqual(await run(win, `[...document.querySelectorAll('${panel} .account-item-name')].map(el => el.textContent)`), [
       'Ana',
       'Yedek',
@@ -312,6 +317,14 @@ async function checkAccountPriority(): Promise<void> {
       'Proje',
       'Ofis'
     ]);
+    await run(win, `document.querySelector('${panel} .account-order input[value="smart"]').click()`);
+    await quiet(win);
+    await run(win, "document.querySelector('#settings-dialog').close()");
+    await quiet(win);
+    assert.deepEqual(
+      await run(win, `[...document.querySelectorAll('${card} .compare .account-name')].slice(0, 3).map(el => el.textContent)`),
+      ['Proje', 'Ofis', '★ Ana']
+    );
   } finally {
     win.destroy();
   }

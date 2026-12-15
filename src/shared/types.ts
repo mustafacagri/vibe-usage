@@ -198,8 +198,8 @@ export interface Settings {
   accounts: Account[];
   dismissedAccountIds: string[];
   providerOrder: ProviderId[];
-  // Tools that continue in account order (primary first) instead of maximizing remaining quota.
-  continueInOrder: ProviderId[];
+  // Unset keeps primary-first launches and maximum remaining quota for continuation.
+  accountStrategy: Partial<Record<ProviderId, 'order' | 'smart'>>;
   // First choice for new Codex launches only. Never changes the desktop login or backup order.
   preferredCodexAccountId?: string | null;
   // The order the window and the tray list tools in; without one, `providerOrder`.
@@ -281,6 +281,8 @@ export interface PassedOver {
 }
 
 export interface ProviderState {
+  // Computed for the desktop view and JSON status. Settings retain their manual order.
+  smartOrder?: string[];
   id: ProviderId;
   status: ProviderStatus;
   accounts: MeasuredAccount[];
