@@ -412,6 +412,8 @@ export const ja: Messages = {
   accountNotSignedIn: '現在サインインしていません。',
   error_antigravity_switch_failed: 'アクティブな Antigravity のサインインを切り替えられませんでした。',
   error_antigravity_no_backup: 'このデバイスにバックアップ済みの Antigravity サインインが見つかりませんでした。',
+  codexSelected: '選択中 · {name}',
+  codexSelectionHint: 'Vibe Usage から Codex を新しく起動するときに使います。選択中のアカウントをクリックすると解除できます。',
   switchAccountBtn: '{name} に切り替え',
   activeLoginBadge: 'Antigravity は現在このアカウントで動作中',
   switchAntigravityBtn: 'アカウントを切り替え',

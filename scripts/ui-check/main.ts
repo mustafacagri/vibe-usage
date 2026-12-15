@@ -276,7 +276,20 @@ async function checkAccountPriority(): Promise<void> {
       await run(win, `[...document.querySelectorAll('${card} .compare .account-name')].slice(0, 3).map(el => el.textContent)`),
       ['★ Ana', 'Yedek', 'Proje']
     );
+    const choose = async () => {
+      await run(win, `document.querySelectorAll('${card} .codex-choice')[1].click()`);
+      await quiet(win);
+    };
+    await choose();
+    assert.equal(await visible(`${card} .quota.codex-selected`), 2);
+    assert.deepEqual(
+      await run(win, `[...document.querySelectorAll('${card} .quota.codex-selected .account-name')].map(el => el.textContent)`),
+      ['Yedek', 'Yedek']
+    );
+    assert.equal(await run(win, `document.querySelector('${card} .quota .account-name').textContent`), '★ Ana');
     await screenshot(win, 'tr-accounts-compare.png');
+    await choose();
+    assert.equal(await visible(`${card} .quota.codex-selected`), 0);
     await run(win, `document.querySelector('${card} .account-priority').click()`);
     await quiet(win);
     // Issue two changes in one turn, before either IPC reply can arrive.

@@ -105,6 +105,11 @@ kotası kalan hesap seçilir. Limit nedeniyle duran bir iş için ilgili her lim
 Aynı Codex kotasını paylaşan profiller atlanır. Otomatik devam etmeyi **Ayarlar › Otomasyon** bölümünden açabilirsin.
 Sıralamayı değiştirmek çalışan oturumu veya IDE’de açık olan hesabı değiştirmez.
 
+Codex kartında **Hesabına geç** düğmesiyle seçtiğin hesap yeşil çerçeveyle gösterilir. Vibe Usage yeni Codex
+başlatmalarında önce bu hesabı dener. Tekrar tıklayarak seçimi kaldırabilirsin. Ana hesap (★), yedek sırası ve
+açık Codex pencereleri değişmez. Projeye özel hesap ve CLI üzerinden yapılan açık seçim önceliklidir.
+Seçtiğin hesabın kotası uygun değilse normal hesap sırası kullanılır.
+
 On dakika içinde tamamlanmayan bir giriş hesabı yeniden kaldırır; sonraki hesap onun klasörünü kullanır.
 
 </td>

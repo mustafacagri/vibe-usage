@@ -408,6 +408,8 @@ export const tr: Messages = {
   accountNotSignedIn: 'Şu anda giriş yapılı değil.',
   error_antigravity_switch_failed: 'Etkin Antigravity oturumu değiştirilemedi.',
   error_antigravity_no_backup: 'Bu cihazda yedeklenmiş bir Antigravity oturumu bulunamadı.',
+  codexSelected: 'Seçili · {name}',
+  codexSelectionHint: 'Vibe Usage üzerinden yeni Codex başlatmaları için. Seçimi kaldırmak için seçili hesaba tıkla.',
   switchAccountBtn: '{name} hesabına geç',
   activeLoginBadge: 'Antigravity şu an bu hesapla çalışıyor',
   switchAntigravityBtn: 'Hesabı değiştir',

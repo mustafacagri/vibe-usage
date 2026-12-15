@@ -420,6 +420,8 @@ export const pt: Messages = {
   accountNotSignedIn: 'Sem login no momento.',
   error_antigravity_switch_failed: 'Não foi possível trocar o login ativo do Antigravity.',
   error_antigravity_no_backup: 'Nenhum backup de login do Antigravity foi encontrado neste dispositivo.',
+  codexSelected: 'Selecionada · {name}',
+  codexSelectionHint: 'Para novas sessões do Codex no Vibe Usage. Clique na conta selecionada para desmarcá-la.',
   switchAccountBtn: 'Trocar para {name}',
   activeLoginBadge: 'O Antigravity usa esta conta agora',
   switchAntigravityBtn: 'Trocar conta',

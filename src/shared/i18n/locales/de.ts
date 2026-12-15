@@ -424,6 +424,8 @@ export const de: Messages = {
   accountNotSignedIn: 'Derzeit nicht angemeldet.',
   error_antigravity_switch_failed: 'Die aktive Antigravity-Anmeldung konnte nicht gewechselt werden.',
   error_antigravity_no_backup: 'Auf diesem Gerät wurde keine gesicherte Antigravity-Anmeldung gefunden.',
+  codexSelected: 'Gewählt · {name}',
+  codexSelectionHint: 'Für neue Codex-Starts in Vibe Usage. Zum Abwählen auf das gewählte Konto klicken.',
   switchAccountBtn: 'Zu {name} wechseln',
   activeLoginBadge: 'Antigravity läuft gerade mit diesem Konto',
   switchAntigravityBtn: 'Konto wechseln',

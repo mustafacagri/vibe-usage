@@ -536,8 +536,9 @@ function pausedNote(window: QuotaWindow, account: MeasuredAccount): string | nul
 }
 
 // The place of a limit an account has no number for: why, in a quiet dashed box.
-function gapCell(note: string): HTMLElement {
+function gapCell(note: string, account: MeasuredAccount): HTMLElement {
   const cell = element('div', 'quota missing');
+  cell.classList.toggle('codex-selected', selectedForCodex(account));
   cell.append(element('span', 'quota-note', note));
   return cell;
 }
@@ -548,7 +549,7 @@ function gapCell(note: string): HTMLElement {
 function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string, owner?: string): HTMLElement {
   const paused = pausedNote(window, account);
   if (paused) {
-    const cell = gapCell(paused);
+    const cell = gapCell(paused, account);
     if (label) cell.prepend(element('span', 'quota-label', label));
     return cell;
   }
@@ -557,6 +558,7 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
   const inUse = isActiveAntigravity(providerById(account.providerId), account);
   // An old number stays readable but quieter; how old it is, the card's last line says, and the box's tooltip.
   const cell = element('div', ['quota', low ? 'low' : '', inUse ? 'in-use' : '', view.freshness ? 'stale' : ''].filter(Boolean).join(' '));
+  cell.classList.toggle('codex-selected', selectedForCodex(account));
   if (view.freshness) cell.title = view.freshness;
   if (label) {
     const name = element('span', 'quota-label', label);
@@ -718,6 +720,22 @@ const isActiveAntigravity = (provider: Provider, account: MeasuredAccount): bool
   provider.id === 'antigravity' && Boolean(account.configDir) && account.activeLogin === true;
 const pickerName = (account: Account): string => `${account.primary ? '★ ' : ''}${accountName(account)}`;
 
+const selectedForCodex = (account: Account): boolean =>
+  account.providerId === 'codex' && current().settings.preferredCodexAccountId === account.id;
+
+function codexSelectionButton(account: MeasuredAccount): HTMLButtonElement {
+  const selected = selectedForCodex(account);
+  const name = accountName(account);
+  const button = element('button', 'launch-button codex-choice');
+  const label = t(selected ? 'codexSelected' : 'switchAccountBtn', { name });
+  button.append(element('span', '', label));
+  button.type = 'button';
+  button.title = `${label}\n${t('codexSelectionHint')}`;
+  button.setAttribute('aria-pressed', String(selected));
+  onStart(button, () => saveSettings({ preferredCodexAccountId: selected ? null : account.id }));
+  return button;
+}
+
 function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
   const name = accountName(account);
   const button = element('button', 'launch-button', t('switchAccountBtn', { name }));
@@ -820,6 +838,7 @@ function cardWindows(windows: readonly QuotaWindow[]): { limits: QuotaWindow[]; 
 function accountHead(provider: Provider, account: MeasuredAccount, compared = false): HTMLElement {
   const inUse = isActiveAntigravity(provider, account);
   const head = element('div', inUse ? 'account-head in-use' : 'account-head');
+  head.classList.toggle('codex-selected', selectedForCodex(account));
   const name = element('span', 'account-name', pickerName(account));
   name.title = [accountName(account), account.configDir, inUse ? t('activeLoginBadge') : '']
     .filter((part, i, all) => part && all.indexOf(part) === i)
@@ -848,6 +867,8 @@ function accountActions(
   // Claude's page of limit resets is the same for every account: compared, it is shown once.
   const resets = compare && provider.id === 'claude' ? [] : resetControls(account, accounts);
   const nodes: HTMLElement[] = [...resets];
+  if (provider.id === 'codex' && (selectedForCodex(account) || (accounts.length > 1 && account.status === 'ok')))
+    nodes.unshift(codexSelectionButton(account));
   if (canLaunch(provider, account))
     nodes.push(launchButton(provider, account, t('launchAccountBtn', { name: compare ? name : provider.name })));
   if (canSwitchAntigravity(provider, account)) nodes.push(switchAntigravityButton(account));
@@ -910,7 +931,7 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
     compareGrid(
       accounts.map(account => {
         const window = shownWindows(account).find(w => w.id === sample.id);
-        const cell = window ? quotaCell(window, account, undefined, pickerName(account)) : gapCell(missingNote(account));
+        const cell = window ? quotaCell(window, account, undefined, pickerName(account)) : gapCell(missingNote(account), account);
         cell.prepend(accountHead(providerById(account.providerId), account, true));
         return cell;
       })
@@ -1340,6 +1361,7 @@ function compactNote(provider: Provider, line: CompactLine, accounts: readonly M
   const note = line.note ?? 'noData';
   const actionable = note === 'signIn' || note === 'openApp' || note === 'notFound' || note === 'blocked';
   const node = element(actionable ? 'button' : 'div', `compact-cell compact-gap ${note}`, t(COMPACT_NOTES[note]));
+  node.classList.toggle('codex-selected', selectedForCodex(line.account));
   node.title = [accountName(line.account), describeAccountMessage(line.account, accounts, t) || t('noDataYet')].join(' · ');
   if (actionable) {
     onStart(node, async () => {
@@ -1360,6 +1382,7 @@ function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: 
   const view = window && !paused ? describeWindow(window, { ...format(), account }) : null;
   if (!window || !view) {
     const gap = element('div', 'compact-cell compact-gap', paused ? t('compactPaused') : missingNote(account));
+    gap.classList.toggle('codex-selected', selectedForCodex(account));
     gap.title = [accountName(account), window ? limitLabel(window) : '', paused ?? ''].filter(Boolean).join(' · ');
     slot.append(gap);
     return slot;
@@ -1367,6 +1390,7 @@ function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: 
   const low = isLowQuota(view.percent, current().settings.lowQuotaPercent);
   const classes = ['compact-cell', low ? 'low' : '', line.stale ? 'stale' : '', inUse ? 'in-use' : '', window.startsOnUse ? 'idle' : ''];
   const cell = element('div', classes.filter(Boolean).join(' '));
+  cell.classList.toggle('codex-selected', selectedForCodex(account));
   const top = element('div', 'compact-top');
   // A number from an older reading has no bar, as in the full card: only its value, quieter.
   top.append(element('span', 'quota-value', view.percent === null ? view.value : formatPercent(view.percent, language)));
@@ -1396,6 +1420,7 @@ function compactHead(provider: Provider, account: MeasuredAccount, many: boolean
   const inUse = isActiveAntigravity(provider, account);
   const text = many ? pickerName(account) : hasOwnName(account) ? accountName(account) : '';
   const head = element('div', inUse ? 'compact-head in-use' : 'compact-head', text);
+  head.classList.toggle('codex-selected', selectedForCodex(account));
   head.title = [accountName(account), inUse ? t('activeLoginBadge') : ''].filter(Boolean).join(' · ');
   return head;
 }
@@ -1594,7 +1619,9 @@ function providerCard(state: ProviderState): HTMLElement {
   section.dataset.provider = provider.id;
   const accounts = state.accounts.toSorted(primaryFirst);
   const compare = current().settings.compareAccounts && accounts.length > 1;
-  const shown = compare ? undefined : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ?? defaultShownAccount(accounts));
+  const shown = compare
+    ? undefined
+    : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ?? accounts.find(selectedForCodex) ?? defaultShownAccount(accounts));
   section.append(cardHeader(provider, accounts, shown));
   const issue = current().serviceIssues?.find(entry => entry.providerId === provider.id);
   if (issue) section.append(serviceIssueNote(issue));
@@ -1605,6 +1632,8 @@ function providerCard(state: ProviderState): HTMLElement {
       element('div', 'empty', statusMessage(state) || t('status_no_accounts')),
       toolCannotStart(state) ? checkInstallButton() : signInButton(provider)
     );
+  if (provider.id === 'codex' && section.querySelector('.codex-choice'))
+    section.append(element('div', 'codex-choice-hint', t('codexSelectionHint')));
   const inView = accountsInView(accounts, compare, shown);
   if (provider.id === 'antigravity' && current().antigravityBackup) section.append(restoreAntigravityButton());
   const panels: CardPanel[] = [];

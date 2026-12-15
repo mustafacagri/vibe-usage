@@ -418,6 +418,8 @@ export const en = {
   accountNotSignedIn: 'Not signed in right now.',
   error_antigravity_switch_failed: 'Could not switch the active Antigravity sign-in.',
   error_antigravity_no_backup: 'No backed-up Antigravity sign-in was found on this device.',
+  codexSelected: 'Selected · {name}',
+  codexSelectionHint: 'For new Codex launches in Vibe Usage. Click the selected account to clear.',
   switchAccountBtn: 'Switch to {name}',
   activeLoginBadge: 'Antigravity runs with this account now',
   switchAntigravityBtn: 'Switch account',

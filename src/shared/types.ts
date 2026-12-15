@@ -200,6 +200,8 @@ export interface Settings {
   providerOrder: ProviderId[];
   // Tools that continue in account order (primary first) instead of maximizing remaining quota.
   continueInOrder: ProviderId[];
+  // First choice for new Codex launches only. Never changes the desktop login or backup order.
+  preferredCodexAccountId?: string | null;
   // The order the window and the tray list tools in; without one, `providerOrder`.
   homeOrder?: ProviderId[];
   // Tools the window and the tray leave out: their quota is not read and they raise no alerts.

@@ -422,6 +422,8 @@ export const nl: Messages = {
   accountNotSignedIn: 'Momenteel niet ingelogd.',
   error_antigravity_switch_failed: 'De actieve Antigravity-aanmelding kon niet worden gewisseld.',
   error_antigravity_no_backup: 'Er is geen back-up van een Antigravity-aanmelding op dit apparaat gevonden.',
+  codexSelected: 'Gekozen · {name}',
+  codexSelectionHint: 'Voor nieuwe Codex-sessies via Vibe Usage. Klik op het gekozen account om de selectie te wissen.',
   switchAccountBtn: 'Overschakelen naar {name}',
   activeLoginBadge: 'Antigravity draait nu met dit account',
   switchAntigravityBtn: 'Account wisselen',

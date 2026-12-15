@@ -426,6 +426,8 @@ export const it: Messages = {
   accountNotSignedIn: 'Accesso non effettuato al momento.',
   error_antigravity_switch_failed: 'Impossibile cambiare l’accesso attivo di Antigravity.',
   error_antigravity_no_backup: 'Nessun backup dell’accesso Antigravity trovato su questo dispositivo.',
+  codexSelected: 'Selezionato · {name}',
+  codexSelectionHint: 'Per i nuovi avvii di Codex in Vibe Usage. Fai clic sull’account selezionato per deselezionarlo.',
   switchAccountBtn: 'Passa a {name}',
   activeLoginBadge: 'Antigravity usa questo account ora',
   switchAntigravityBtn: 'Cambia account',

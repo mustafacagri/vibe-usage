@@ -134,6 +134,10 @@ A stopped session needs at least 20% verified quota in every relevant limit. Oth
 quota are skipped. For automatic continuation, choose the scope in **Settings › Automation**. Changing the order
 leaves running sessions and the active IDE login alone.
 
+On a Codex card, **Switch to** marks the preferred profile for new launches from Vibe Usage in green. Click it
+again to clear the preference. It leaves ★, the backup order and open Codex windows unchanged. Explicit project
+and CLI choices take precedence. If the preferred profile lacks verified quota, normal account selection applies.
+
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
 Each account can be read less often than the refresh interval (Settings › Accounts, the account's ⋯ menu: 5 minutes to
 24 hours); one whose

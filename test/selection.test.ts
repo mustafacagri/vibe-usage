@@ -368,3 +368,29 @@ test('a Codex profile that shares the spent quota cannot take over even with a h
     assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id, other.id);
   }
 });
+
+test('a Codex launch preference leaves the star, fallback order and hard overrides alone', () => {
+  const state = snapshot([
+    { id: 'codex:main', providerId: 'codex', primary: true, windows: general(50, 60) },
+    { id: 'codex:backup', providerId: 'codex', primary: false, windows: general(40, 40) },
+    { id: 'codex:choice', providerId: 'codex', primary: false, windows: general(70, 70) }
+  ]);
+  const [main, backup, choice] = state.settings.accounts;
+  assert.ok(main && backup && choice);
+  state.settings.continueInOrder = ['codex'];
+  state.settings.preferredCodexAccountId = choice.id;
+  assert.equal(selectProvider(state, { now: NOW }).account?.id, choice.id);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, choice.id);
+  assert.equal(selectProvider(state, { now: NOW, prefer: { accountId: backup.id } }).account?.id, backup.id);
+  assert.equal(selectAccount(state, 'codex', { now: NOW, accountId: main.id })?.id, main.id);
+  assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id, backup.id);
+  assert.equal(main.primary, true);
+  const reading = state.providers[0]?.accounts[2];
+  assert.ok(reading);
+  reading.windows = general(80, 0);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, main.id);
+  assert.equal(selectProvider(state, { now: NOW }).account?.id, main.id);
+  reading.windows = general(80, 80);
+  state.settings.preferredCodexAccountId = null;
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, main.id);
+});

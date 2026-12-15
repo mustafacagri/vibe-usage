@@ -742,6 +742,37 @@ main {
   font-weight: 600;
 }
 
+/* The Codex profile preferred for new launches is independent of the main-account star. */
+.provider .quota.codex-selected,
+.provider .compact-cell.codex-selected,
+.launch-button.codex-choice[aria-pressed='true'] {
+  border-color: var(--accent-codex);
+  background: color-mix(in srgb, var(--accent-codex) 9%, transparent);
+}
+
+.account-head.codex-selected .account-name,
+.compact-head.codex-selected,
+.launch-button.codex-choice[aria-pressed='true'] {
+  color: #6ee7b7;
+}
+
+.compact-head.codex-selected::before,
+.account-head.codex-selected .account-name::before {
+  content: '✓ ';
+}
+
+.codex-choice > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.codex-choice-hint {
+  margin-top: -8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 /* Spending / Details */
 .spending {
   border-top: 1px dashed rgba(255, 255, 255, 0.08);

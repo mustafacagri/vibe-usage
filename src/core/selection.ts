@@ -18,7 +18,7 @@ const FRESH_READING_MAX_AGE_MS = 5 * DURATION_MS.MINUTE;
 // The parts of a snapshot selection reads.
 export type QuotaState = Pick<Snapshot, 'providers'> & {
   settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> &
-    Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups' | 'continueInOrder'>>;
+    Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups' | 'continueInOrder' | 'preferredCodexAccountId'>>;
 };
 
 interface Options {
@@ -132,7 +132,14 @@ function measuredAccount(state: QuotaState, account: Account): MeasuredAccount |
   return measured && hidden?.length ? { ...measured, windows: visibleAccountWindows(measured, hidden) } : measured;
 }
 
-// Explicit choice wins; otherwise the primary-first eligible account, or null.
+// A card selection is a soft preference for launches. Explicit requests and project
+// restrictions take precedence, and continuation still uses the separate fallback order.
+function launchOrder(state: QuotaState, providerId: ProviderId, accounts: Account[]): Account[] {
+  const preferred = providerId === 'codex' ? state.settings.preferredCodexAccountId : null;
+  return accounts.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred) || primaryFirst(a, b));
+}
+
+// Explicit choice wins; otherwise the first eligible account, or null.
 export function selectAccount(
   state: QuotaState,
   providerId: ProviderId,
@@ -144,7 +151,7 @@ export function selectAccount(
     if (!chosen) throw new AppError('account_not_found');
     return chosen;
   }
-  return accounts.sort(primaryFirst).find(a => isAccountEligible(measuredAccount(state, a), { model, now })) ?? null;
+  return launchOrder(state, providerId, accounts).find(a => isAccountEligible(measuredAccount(state, a), { model, now })) ?? null;
 }
 
 // The account a tool uses when nothing is verified: the user's primary, else the first.
@@ -192,7 +199,7 @@ export function selectProvider(
   );
   const passedOver: PassedOver[] = [];
   for (const [index, providerId] of order.entries()) {
-    const accounts = candidates(state, providerId, prefer).sort(primaryFirst);
+    const accounts = launchOrder(state, providerId, candidates(state, providerId, prefer));
     for (const account of accounts) {
       const usable = usableModel(measuredAccount(state, account), models[providerId], now);
       if (usable)

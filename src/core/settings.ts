@@ -32,7 +32,7 @@ import { hasControlChars, normalizeEmail } from './model.ts';
 import { withSettingsLock } from './settings-lock.ts';
 
 // 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows, startHiddenGroups.
-// 4: continueInOrder. An older reader
+// 4: account order and Codex launch preference. An older reader
 // refuses a key it does not know and would call the file damaged; the higher version tells it the
 // file is a newer version's, which it then leaves alone. Older files read here unchanged.
 const SETTINGS_SCHEMA_VERSION = 4;
@@ -57,6 +57,7 @@ const SETTINGS_KEYS = [
   'dismissedAccountIds',
   'providerOrder',
   'continueInOrder',
+  'preferredCodexAccountId',
   'homeOrder',
   'hiddenProviders',
   'hiddenLimitGroups',
@@ -413,12 +414,19 @@ export function validateSettings(document: unknown): Settings {
   );
   const ids = new Set<string>();
   const primaries = new Set<ProviderId>();
+  const validatedAccounts = accounts.map(account => validateAccount(account, ids, primaries));
+  const preferred = input.preferredCodexAccountId;
+  check(preferred == null || (typeof preferred === 'string' && ACCOUNT_ID_PATTERN.test(preferred)), 'invalid_account');
   const defaults = defaultSettings();
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     pinned,
     intervalSeconds,
-    accounts: accounts.map(account => validateAccount(account, ids, primaries)),
+    accounts: validatedAccounts,
+    // Forget a removed or disabled profile so a future account cannot inherit its selection.
+    ...(typeof preferred === 'string' && validatedAccounts.some(a => a.id === preferred && a.enabled && a.providerId === 'codex')
+      ? { preferredCodexAccountId: preferred }
+      : {}),
     dismissedAccountIds:
       input.dismissedAccountIds === undefined ? defaults.dismissedAccountIds : validateDismissed(input.dismissedAccountIds),
     providerOrder:
