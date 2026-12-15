@@ -98,17 +98,32 @@ interface PosixLauncher {
   dataDir: string;
   shell: string;
   extension: string;
+  hostPath: string | undefined;
+}
+
+// Desktop terminals (ptyxis, gnome-terminal, macOS Terminal) often run launcher scripts under
+// the graphical session's minimal PATH, missing version managers (fnm, nvm, volta, Homebrew).
+// Prepending the tool's folder and valid host PATH entries lets shebang CLIs (`#!/usr/bin/env node`)
+// resolve their runtime without mutating any relative or non-POSIX PATH entries.
+function posixPathPrefix(binary: string, hostPath: string | undefined): string[] {
+  const binaryDir = path.posix.isAbsolute(binary) ? path.posix.dirname(binary) : '';
+  const directories = [binaryDir, ...(hostPath ?? '').split(':')].filter(
+    dir => dir.length > 0 && path.posix.isAbsolute(dir) && !hasControlChars(dir)
+  );
+  return [...new Set(directories)];
 }
 
 // A one-off script a POSIX terminal runs; it removes itself once started, so none accumulate.
-async function writePosixLauncher({ cwd, command, changes, title, dataDir, shell, extension }: PosixLauncher): Promise<string> {
+async function writePosixLauncher({ cwd, command, changes, title, dataDir, shell, extension, hostPath }: PosixLauncher): Promise<string> {
   const dir = path.join(dataDir, LAUNCHER_DIR);
   const script = path.join(dir, `${path.basename(command[0])}-${randomBytes(6).toString('hex')}.${extension}`);
+  const pathPrefix = Object.hasOwn(changes.set, 'PATH') ? [] : posixPathPrefix(command[0], hostPath);
   const lines = [
     `#!${shell}`,
     `rm -f -- ${shellQuote(script)}`,
     `cd -- ${shellQuote(cwd)} || exit 1`,
     changes.unset.length ? `unset ${changes.unset.join(' ')}` : '',
+    pathPrefix.length ? `export PATH=${shellQuote(pathPrefix.join(':'))}\${PATH:+":$PATH"}` : '',
     ...Object.entries(changes.set).map(([name, value]) => `export ${name}=${shellQuote(value)}`),
     title ? `printf '%s\\n' ${shellQuote(title)}` : '',
     `exec ${command.map(shellQuote).join(' ')}`
@@ -202,7 +217,8 @@ export async function openInTerminal({
       title,
       dataDir,
       shell: '/bin/zsh',
-      extension: 'command'
+      extension: 'command',
+      hostPath: hostEnv.PATH
     });
     return startProcess(spawnProcess, MAC_OPEN, ['-a', 'Terminal', script], DETACHED);
   }
@@ -216,7 +232,8 @@ export async function openInTerminal({
       title,
       dataDir,
       shell: '/bin/sh',
-      extension: 'sh'
+      extension: 'sh',
+      hostPath: hostEnv.PATH
     });
     return startProcess(spawnProcess, terminal.binary, terminal.args(script), DETACHED);
   }
