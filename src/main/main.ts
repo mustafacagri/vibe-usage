@@ -344,8 +344,8 @@ async function start(): Promise<void> {
   followLoginItem();
   const faults = createFaultLog();
   watchMainThread(faults);
-  // The tools are looked up on PATH, which a copy opened from the Dock or Finder has only in part.
-  if (process.platform === 'darwin') {
+  // The tools are looked up on PATH, which a GUI-launched copy on macOS or Linux has only in part.
+  if (process.platform === 'darwin' || process.platform === 'linux') {
     const folders = await loginShellPath();
     if (folders.length) process.env.PATH = mergePath(folders, process.env.PATH);
   }

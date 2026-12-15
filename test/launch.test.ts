@@ -353,6 +353,71 @@ test('a Linux launcher script removes itself when it runs', { skip: process.plat
   assert.deepEqual(await fs.readdir(path.dirname(script)), []);
 });
 
+test('POSIX launcher scripts export the tool folder and host PATH so shebang CLIs find node under a minimal terminal PATH', async t => {
+  const cwd = await tempDir(t, 'vibe-posix-path-cwd-');
+  const dataDir = await tempDir(t, 'vibe-posix-path-data-');
+  const calls: string[][] = [];
+  await openInTerminal({
+    cwd,
+    binary: '/home/me/.fnm/bin/codex',
+    args: ['login'],
+    env: {},
+    dataDir,
+    platform: 'darwin',
+    hostEnv: { PATH: 'relative:/home/me/.nvm/bin:/home/me/.fnm/bin:bad\npath:/usr/bin' },
+    spawnProcess: fakeSpawn(calls)
+  });
+  const content = await fs.readFile(calls[0]?.at(-1) ?? '', 'utf8');
+  assert.ok(content.includes(`export PATH='/home/me/.fnm/bin:/home/me/.nvm/bin:/usr/bin'\${PATH:+":$PATH"}\n`));
+
+  // An explicit PATH override in `env.set` is preserved without emitting a second PATH export.
+  const explicitCalls: string[][] = [];
+  await openInTerminal({
+    cwd,
+    binary: '/home/me/.fnm/bin/codex',
+    args: ['login'],
+    env: { set: { PATH: '/custom/bin' } },
+    dataDir,
+    platform: 'darwin',
+    hostEnv: { PATH: '/usr/bin' },
+    spawnProcess: fakeSpawn(explicitCalls)
+  });
+  const explicit = await fs.readFile(explicitCalls[0]?.at(-1) ?? '', 'utf8');
+  assert.equal(explicit.match(/^export PATH=/gm)?.length, 1);
+  assert.ok(explicit.includes("export PATH='/custom/bin'\n"));
+});
+
+test(
+  'a Linux launcher script runs a #!/usr/bin/env shebang CLI even when the terminal daemon has only /usr/bin on PATH',
+  { skip: process.platform !== 'linux' && 'needs Linux /bin/sh and /usr/bin/env' },
+  async t => {
+    const cwd = await tempDir(t, 'vibe-shebang-cwd-');
+    const dataDir = await tempDir(t, 'vibe-shebang-data-');
+    const termDir = await tempDir(t, 'vibe-shebang-term-');
+    const toolDir = await tempDir(t, 'vibe-shebang-tool-');
+    await fs.writeFile(path.join(termDir, 'xterm'), '');
+    const fakeRuntime = path.join(toolDir, 'vibe-fake-node');
+    await fs.writeFile(fakeRuntime, '#!/bin/sh\nprintf "runtime-ok:%s\\n" "$1"\n', { mode: 0o700 });
+    const fakeCli = path.join(toolDir, 'codex');
+    await fs.writeFile(fakeCli, '#!/usr/bin/env vibe-fake-node\n', { mode: 0o700 });
+    const calls: string[][] = [];
+    await openInTerminal({
+      cwd,
+      binary: fakeCli,
+      args: ['login'],
+      env: {},
+      dataDir,
+      platform: 'linux',
+      hostEnv: { PATH: termDir },
+      home: dataDir,
+      spawnProcess: fakeSpawn(calls)
+    });
+    const script = calls[0]?.at(-1) ?? '';
+    const output = execFileSync('/bin/sh', [script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } });
+    assert.equal(output.trim(), `runtime-ok:${fakeCli}`);
+  }
+);
+
 test('Claude signs in with `claude auth login`, which works even over expired credentials', async t => {
   const binary = path.join(await tempDir(t, 'vibe-bin-'), 'claude');
   await fs.writeFile(binary, '');
