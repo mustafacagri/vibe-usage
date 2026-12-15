@@ -64,12 +64,13 @@ an Antigravity group) can be hidden in Settings, and then counts nowhere.
 ### Keep working when a limit runs out
 
 When Claude Code or Codex stops because its account hit the usage limit, the session continues where there is room:
-on the same tool's account with the most quota left, then, if you allow it, on the next tool in your fallback order.
+on the same tool's first eligible account in your chosen order (by default, the one with the most quota left),
+then, if you allow it, on the next tool in your fallback order.
 Opt in and it happens on its own; otherwise it is one click. The trigger is the tool's own "usage limit reached"
 record, never a percentage, so two agents never work on the same folder at once. A Claude Code session moves to your
 other Claude account **whole** and goes on by itself; other tools get a handover brief (kept out of `git status`).
 An account running low offers the same move early, and warns if its session is still running. Antigravity accounts running
-low also offer continuing on the sibling account with the most remaining quota (or the next fallback tool) with a handover
+low also offer continuing on an eligible sibling account (or the next fallback tool) with a handover
 brief, always waiting for your explicit confirmation — Antigravity logins are never rotated silently. When the first
 Claude account has quota again, bringing the work back is one click.
 
@@ -125,6 +126,14 @@ whoever the app is signed in with; the account the app runs with now is framed. 
 to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is backed up first and can be restored anytime,
 and `agy --hub` restarts automatically. Pick the primary account, launch Claude Code with a specific account, and set the fallback
 order and the preferred model per tool.
+
+Open **Account priority** on a comparison card or go to **Settings › Accounts**. Pick a number to move an account.
+Rank 1 is the main account (★). Changes apply immediately to new launches and turn on **Use this order when a limit
+runs out** for that tool. Clear the checkbox to return to choosing the account with the most quota for continuation.
+A stopped session needs at least 20% verified quota in every relevant limit. Other profiles sharing the same Codex
+quota are skipped. For automatic continuation, choose the scope in **Settings › Automation**. Changing the order
+leaves running sessions and the active IDE login alone.
+
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
 Each account can be read less often than the refresh interval (Settings › Accounts, the account's ⋯ menu: 5 minutes to
 24 hours); one whose

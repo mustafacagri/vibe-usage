@@ -198,12 +198,14 @@ export interface Settings {
   accounts: Account[];
   dismissedAccountIds: string[];
   providerOrder: ProviderId[];
+  // Tools that continue in account order (primary first) instead of maximizing remaining quota.
+  continueInOrder: ProviderId[];
   // The order the window and the tray list tools in; without one, `providerOrder`.
   homeOrder?: ProviderId[];
   // Tools the window and the tray leave out: their quota is not read and they raise no alerts.
   // At least one tool stays visible.
   hiddenProviders: ProviderId[];
-  // Antigravity model-family groups (e.g. "Claude and GPT models") hidden from cards, compact view and tray.
+  // Model groups (e.g. "Claude and GPT models") hidden from cards, compact view and tray.
   hiddenLimitGroups: string[];
   preferredModels: Partial<Record<ProviderId, string>>;
   language: Language;

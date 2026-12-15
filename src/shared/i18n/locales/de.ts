@@ -77,7 +77,7 @@ export const de: Messages = {
   updateOpen: 'Release öffnen ↗',
   autoContinueTitle: 'Wenn ein Limit aufgebraucht ist',
   autoContinueSubtitle:
-    'Wenn ein Agent stoppt, weil sein Konto das Nutzungslimit erreicht hat, kann seine Sitzung auf dem Konto mit dem meisten Spielraum weiterlaufen. Eine Claude-Code-Sitzung zieht vollständig auf Ihr anderes Claude-Konto um und arbeitet von selbst weiter; andere Tools bekommen ein Übergabe-Briefing. Ein Konto, dessen Claude-Code-Anmeldung im Leerlauf abgelaufen ist, erneuert Claude Code zuvor selbst mit einer kleinen Anfrage.',
+    'Bei Erreichen des Limits übernimmt das erste geeignete Konto in Ihrer Reihenfolge. Standardmäßig übernimmt das Konto mit dem meisten Restkontingent. Eine Claude-Code-Sitzung zieht vollständig auf Ihr anderes Claude-Konto um und arbeitet von selbst weiter; andere Tools bekommen ein Übergabe-Briefing. Ein Konto, dessen Claude-Code-Anmeldung im Leerlauf abgelaufen ist, erneuert Claude Code zuvor selbst mit einer kleinen Anfrage.',
   warnSessionRunning:
     'Diese Sitzung wurde gerade erst geschrieben; ihr Agent läuft vermutlich noch in seinem Terminal. Die Sitzung auch anderswo fortzusetzen hieße, dass zwei Agenten dieselben Dateien bearbeiten. Stoppen Sie ihn dort zuerst oder fahren Sie trotzdem fort.',
   autoContinueOff: 'Nur vorschlagen',
@@ -153,6 +153,8 @@ export const de: Messages = {
   notificationsSection: 'Benachrichtigungen',
   windowSection: 'Fenster',
   appSection: 'App',
+  accountPriority: 'Kontopriorität',
+  continueInOrder: 'Bei erreichtem Limit diese Reihenfolge verwenden',
   accountsIntro: 'Tools in der Reihenfolge des Hauptfensters. ★ markiert das Hauptkonto; ⋯ enthält Name, Abfrage und Entfernen.',
   idleWindowsTitle: 'Ungenutzte 5-Stunden-Fenster',
   isPrimary: '{name} ist das Hauptkonto',

@@ -24,7 +24,9 @@ import {
   defaultShownAccount,
   isLowQuota,
   isSignedOut,
+  moveAccount,
   needsSignIn,
+  primaryFirst,
   orderWindowsByCadence,
   toolCannotStart,
   cadenceMinutes,
@@ -534,21 +536,19 @@ function pausedNote(window: QuotaWindow, account: MeasuredAccount): string | nul
 }
 
 // The place of a limit an account has no number for: why, in a quiet dashed box.
-// Compared, `owner` names the account, shown when the columns wrap.
-function gapCell(note: string, owner?: string): HTMLElement {
+function gapCell(note: string): HTMLElement {
   const cell = element('div', 'quota missing');
-  if (owner) cell.append(element('span', 'quota-account', owner));
   cell.append(element('span', 'quota-note', note));
   return cell;
 }
 
 // One limit of one account: what is left, when it resets, the bar, and when it runs out at this
 // pace. `label` names the limit when the cell stands alone. Compared, the column names the
-// account; the cell names it too (`owner`) for screen readers and for when the columns wrap.
+// account; the bar names it too (`owner`) for screen readers.
 function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string, owner?: string): HTMLElement {
   const paused = pausedNote(window, account);
   if (paused) {
-    const cell = gapCell(paused, owner);
+    const cell = gapCell(paused);
     if (label) cell.prepend(element('span', 'quota-label', label));
     return cell;
   }
@@ -563,7 +563,6 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
     name.title = label;
     cell.append(name);
   }
-  if (owner) cell.append(element('span', 'quota-account', owner));
   const line = element('div', 'quota-line');
   line.append(element('span', 'quota-value', view.value));
   // The countdown alone: the date it falls on is the tooltip.
@@ -639,12 +638,14 @@ function groupWindows(windows: readonly QuotaWindow[]): WindowGroups {
 }
 
 // What the toast says once work went on: the session itself, or a new one from a brief.
-const continuedMessage = (result: ContinueOutcome, target: string): string =>
-  result.switchedAntigravity
+function continuedMessage(result: ContinueOutcome, from: ProviderId): string {
+  const target = successorName(from, { providerId: result.to, accountId: result.accountId }, current().settings.accounts, t);
+  return result.switchedAntigravity
     ? t('continuedAntigravitySwitched', { target })
     : result.resumed
       ? t('continuedResumed', { target })
       : t(LAUNCH_MESSAGES[result.mode], { tool: target });
+}
 
 const statusMessage = (entity: { messageCode?: string } | undefined): string => (entity?.messageCode ? describe(entity.messageCode) : '');
 
@@ -741,14 +742,26 @@ function cardHeader(provider: Provider, accounts: readonly MeasuredAccount[], sh
   const brand = element('div', 'provider-brand');
   brand.append(element('span', 'brand-avatar', provider.glyph), element('h2', '', provider.name));
   const meta = element('div', 'provider-header-meta');
-  if (accounts.length > 1) {
-    if (shown?.plan) meta.append(element('span', 'plan-pill', shown.plan.toUpperCase()));
+  if (accounts.length > 1 && provider.runsWork && !shown) {
+    const priority = element('button', 'account-priority', `⇅ ${t('accountPriority')}`);
+    priority.type = 'button';
+    priority.setAttribute('aria-label', `${provider.name} · ${t('accountPriority')}`);
+    onClick(priority, async () => {
+      settingsTab = 'accounts';
+      await openSettings();
+      const card = ui.accountSettings.querySelector(`.provider-settings-card[data-provider="${provider.id}"]`);
+      card?.scrollIntoView({ block: 'center' });
+      card?.querySelector<HTMLSelectElement>('.account-rank')?.focus({ preventScroll: true });
+    });
+    meta.append(priority);
+  } else if (accounts.length > 1 && shown) {
+    if (shown.plan) meta.append(element('span', 'plan-pill', shown.plan.toUpperCase()));
     const picker = element('select', 'account-picker');
     picker.setAttribute('aria-label', `${provider.name} ${t('accountLabelPlaceholder')}`);
     fillSelect(
       picker,
       accounts.map(a => [a.id, pickerName(a)] as const),
-      shown?.id
+      shown.id
     );
     picker.addEventListener('change', () => {
       selectedAccount.set(provider.id, picker.value);
@@ -804,7 +817,7 @@ function cardWindows(windows: readonly QuotaWindow[]): { limits: QuotaWindow[]; 
 
 // An account's name and plan; the name the tool uses now is marked. Its folder is in the tooltip;
 // its e-mail is never shown.
-function accountHead(provider: Provider, account: MeasuredAccount): HTMLElement {
+function accountHead(provider: Provider, account: MeasuredAccount, compared = false): HTMLElement {
   const inUse = isActiveAntigravity(provider, account);
   const head = element('div', inUse ? 'account-head in-use' : 'account-head');
   const name = element('span', 'account-name', pickerName(account));
@@ -812,7 +825,7 @@ function accountHead(provider: Provider, account: MeasuredAccount): HTMLElement 
     .filter((part, i, all) => part && all.indexOf(part) === i)
     .join('\n');
   // An account without a name of its own ("Current account") is the tool's only one: its plan says enough.
-  if (hasOwnName(account) || !account.plan) head.append(name);
+  if (compared || hasOwnName(account) || !account.plan) head.append(name);
   if (account.plan) head.append(element('span', 'plan-badge', account.plan.toUpperCase()));
   if (inUse) head.setAttribute('aria-label', `${pickerName(account)} · ${t('activeLoginBadge')}`);
   return head;
@@ -897,8 +910,9 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
     compareGrid(
       accounts.map(account => {
         const window = shownWindows(account).find(w => w.id === sample.id);
-        const owner = pickerName(account);
-        return window ? quotaCell(window, account, undefined, owner) : gapCell(missingNote(account), owner);
+        const cell = window ? quotaCell(window, account, undefined, pickerName(account)) : gapCell(missingNote(account));
+        cell.prepend(accountHead(providerById(account.providerId), account, true));
+        return cell;
       })
     )
   );
@@ -927,7 +941,11 @@ function compareBody(provider: Provider, accounts: readonly MeasuredAccount[]): 
   const samples = new Map<string, QuotaWindow>();
   for (const window of accounts.flatMap(shownWindows)) if (!samples.has(window.id)) samples.set(window.id, window);
   const { limits, details } = cardWindows([...samples.values()]);
-  const nodes = [compareGrid(accounts.map(account => accountHead(provider, account))), ...limits.map(w => compareRow(w, accounts))];
+  // On wrapping grids the names and plans move into the cells. Without any visible
+  // limits keep the headings, even when all that is shown is a status or sign-in.
+  const heads = compareGrid(accounts.map(account => accountHead(provider, account, true)));
+  if (limits.length) heads.classList.add('compare-heads');
+  const nodes = [heads, ...limits.map(w => compareRow(w, accounts))];
   if (details.length) nodes.push(spendingDetails(details.map(w => compareRow(w, accounts))));
   const actions = accounts.map(account => compareActions(provider, account, accounts));
   if (actions.some(column => column.childElementCount)) nodes.push(compareGrid(actions));
@@ -1538,7 +1556,7 @@ function suggestionCard(suggestion: Suggestion): HTMLElement {
   onClick(go, async () => {
     const result = await vibe.continueWork(suggestion.id);
     if (result.status === 'canceled') return;
-    toast(continuedMessage(result, target));
+    toast(continuedMessage(result, suggestion.providerId));
   });
   const dismiss = element('button', 'suggestion-dismiss', '✕');
   dismiss.title = t('dismissSuggestion');
@@ -1574,10 +1592,10 @@ function providerCard(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
   const section = element('section', 'provider');
   section.dataset.provider = provider.id;
-  const { accounts } = state;
+  const accounts = state.accounts.toSorted(primaryFirst);
   const compare = current().settings.compareAccounts && accounts.length > 1;
   const shown = compare ? undefined : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ?? defaultShownAccount(accounts));
-  section.append(cardHeader(provider, compare ? [] : accounts, shown));
+  section.append(cardHeader(provider, accounts, shown));
   const issue = current().serviceIssues?.find(entry => entry.providerId === provider.id);
   if (issue) section.append(serviceIssueNote(issue));
   if (compare) section.append(...compareBody(provider, accounts));
@@ -1914,10 +1932,7 @@ function transitionItem(record: TransitionRecord): HTMLElement {
     retry.type = 'button';
     onClick(retry, async () => {
       const result = await vibe.retryTransition(record.id);
-      if (result.status === 'continued') {
-        const target = successorName(record.source.providerId, { providerId: result.to, accountId: result.accountId }, accounts, t);
-        toast(continuedMessage(result, target));
-      }
+      if (result.status === 'continued') toast(continuedMessage(result, record.source.providerId));
       await renderTransitions();
     });
     item.append(retry);
@@ -1998,12 +2013,41 @@ const measuredAccount = (account: Account): MeasuredAccount | undefined =>
 const readEveryText = (minutes: number): string =>
   new Intl.DurationFormat(language, { style: 'long' }).format({ hours: Math.floor(minutes / 60), minutes: minutes % 60 });
 
+// Each edit builds on the previous reply. Two quick moves (or a rename and a move)
+// otherwise each send the original list, silently losing the first edit.
+let accountEdits = Promise.resolve();
+function editAccounts(patch: (settings: Snapshot['settings']) => SettingsPatch): Promise<void> {
+  const edit = accountEdits.then(async () => {
+    await saveSettings(patch(current().settings));
+    renderAccounts();
+  });
+  accountEdits = edit.catch(() => undefined);
+  return edit;
+}
+
 // One line per account: the main-account star, its name, plan and state; naming, reading and
 // removal sit behind its menu.
-function accountRow(provider: Provider, account: Account): HTMLElement {
+function accountRow(provider: Provider, account: Account, rank: number, count: number): HTMLElement {
   const item = element('div', 'account-item');
   item.dataset.account = account.id;
-  const name = accountName(account);
+  const measured = measuredAccount(account);
+  const name = accountName(measured ?? account);
+  if (provider.runsWork && count > 1) {
+    const select = element('select', 'account-rank');
+    select.title = `${t('accountPriority')} · ${name}`;
+    select.setAttribute('aria-label', select.title);
+    for (let i = 1; i <= count; i++) select.append(option(String(i), String(i)));
+    select.value = String(rank);
+    onChange(select, async () => {
+      const index = Number(select.value) - 1;
+      await editAccounts(({ accounts, continueInOrder }) => ({
+        accounts: moveAccount(accounts, account, index),
+        continueInOrder: [...new Set([...continueInOrder, provider.id])]
+      }));
+      ui.accountSettings.querySelector<HTMLSelectElement>(`[data-account="${account.id}"] .account-rank`)?.focus();
+    });
+    item.append(select);
+  }
   const star = element('button', `star-button${account.primary ? ' is-primary' : ''}`, account.primary ? '★' : '☆');
   star.type = 'button';
   star.title = t(account.primary ? 'isPrimary' : 'makePrimary', { name });
@@ -2011,12 +2055,8 @@ function accountRow(provider: Provider, account: Account): HTMLElement {
   star.setAttribute('aria-pressed', String(account.primary));
   onClick(star, async () => {
     if (account.primary) return;
-    await saveSettings({
-      accounts: current().settings.accounts.map(a => (a.providerId === provider.id ? { ...a, primary: a.id === account.id } : a))
-    });
-    renderAccounts();
+    await editAccounts(({ accounts }) => ({ accounts: moveAccount(accounts, account, 0) }));
   });
-  const measured = measuredAccount(account);
   item.append(star, element('span', 'account-item-name', name));
   if (measured?.plan) item.append(element('span', 'plan-pill', measured.plan.toUpperCase()));
   if (measured && isActiveAntigravity(provider, measured)) item.append(element('span', 'account-in-use', `● ${t('inUseNote')}`));
@@ -2047,14 +2087,13 @@ function accountRow(provider: Provider, account: Account): HTMLElement {
   // Clearing a custom name restores the app-supplied one when there is one.
   onChange(input, async () => {
     const label = input.value.trim();
-    await saveSettings({
-      accounts: current().settings.accounts.map(a => {
+    await editAccounts(({ accounts }) => ({
+      accounts: accounts.map(a => {
         if (a.id !== account.id) return a;
         const { label: _old, ...rest } = a;
         return label ? { ...rest, label } : rest;
       })
-    });
-    renderAccounts();
+    }));
   });
   const inputWrap = element('label', 'field');
   inputWrap.append(element('span', '', t('accountLabelTitle')), input);
@@ -2091,14 +2130,13 @@ function readEverySelect(provider: Provider, account: Account): HTMLElement {
   select.title = t('accountReadAutoDetail');
   onChange(select, async () => {
     const minutes = Number(select.value);
-    await saveSettings({
-      accounts: current().settings.accounts.map(a => {
+    await editAccounts(({ accounts }) => ({
+      accounts: accounts.map(a => {
         if (a.id !== account.id) return a;
         const { readEveryMinutes: _old, ...rest } = a;
         return minutes ? { ...rest, readEveryMinutes: minutes } : rest;
       })
-    });
-    renderAccounts();
+    }));
   });
   const wrap = element('label', 'field');
   wrap.append(element('span', '', t('accountReadTitle')), select);
@@ -2178,7 +2216,7 @@ function eyeIcon(struck: boolean): SVGSVGElement {
 
 function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement {
   const { accounts, hiddenProviders } = current().settings;
-  const owned = accounts.filter(a => a.providerId === provider.id);
+  const owned = accounts.filter(a => a.providerId === provider.id).sort(primaryFirst);
   const hidden = hiddenProviders.includes(provider.id);
   const card = element('div', 'provider-settings-card');
   card.dataset.provider = provider.id;
@@ -2234,7 +2272,22 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   card.append(header);
   // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
-  rows.append(...owned.map(account => accountRow(provider, account)));
+  if (provider.runsWork && owned.length > 1) {
+    const mode = element('label', 'toggle-row account-order');
+    const toggle = element('input');
+    toggle.type = 'checkbox';
+    toggle.checked = current().settings.continueInOrder.includes(provider.id);
+    onChange(toggle, async () => {
+      const checked = toggle.checked;
+      await editAccounts(({ continueInOrder }) => {
+        const others = continueInOrder.filter(id => id !== provider.id);
+        return { continueInOrder: checked ? [...others, provider.id] : others };
+      });
+    });
+    mode.append(toggle, element('span', '', t('continueInOrder')));
+    rows.append(mode);
+  }
+  rows.append(...owned.map((account, i) => accountRow(provider, account, i + 1, owned.length)));
   card.append(rows);
   const footer = element('div', 'provider-card-footer');
   const groupsControl = limitGroupsControl(provider);

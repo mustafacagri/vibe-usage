@@ -17,6 +17,7 @@ import {
   usableModel,
   type QuotaState
 } from '../src/core/selection.ts';
+import { moveAccount } from '../src/shared/account-state.ts';
 import { PROVIDER_IDS, type ProviderId } from '../src/shared/catalog.ts';
 import type { AccountStatus, MeasuredAccount, QuotaWindow } from '../src/shared/types.ts';
 import { account, measuredAccount, quotaWindow, tempDir } from './helpers/fixtures.ts';
@@ -307,4 +308,63 @@ test('a spent reading holds until its reset; one within its chosen wait is curre
     false,
     'its reset came since'
   );
+});
+
+test('account ranks apply immediately to launch and optionally to continuation, within one tool', () => {
+  const state = snapshot(
+    [
+      { id: 'codex:main', providerId: 'codex', primary: true, windows: general(0, 70) },
+      { id: 'claude:a', providerId: 'claude', primary: true, windows: general(0, 0) },
+      { id: 'codex:b', providerId: 'codex', primary: false, windows: general(90, 90) },
+      { id: 'codex:c', providerId: 'codex', primary: false, windows: general(45, 20) }
+    ],
+    ['codex', 'claude']
+  );
+  const { settings } = state;
+  const [main, other, b, c] = settings.accounts;
+  assert.ok(main && b && c && other);
+  const next = () => chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id;
+  assert.equal(next(), b.id);
+  settings.accounts = moveAccount(settings.accounts, c, 1);
+  assert.deepEqual(settings.accounts, [main, other, c, b]);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, c.id);
+  assert.equal(selectProvider(state, { now: NOW }).account?.id, c.id);
+  assert.equal(next(), b.id, 'most quota remains the default');
+  settings.continueInOrder = ['codex'];
+  assert.equal(next(), c.id, 'the chosen backup has less room but meets the threshold');
+  assert.equal(chooseSuccessor(state, other, 'tools', { now: NOW })?.account?.id, c.id);
+  assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW, prefer: { accountId: b.id } })?.account?.id, b.id);
+  const target = state.providers[0]?.accounts.find(a => a.id === c.id);
+  assert.ok(target);
+  target.windows = general(90, 19);
+  assert.equal(next(), b.id, 'a nearly spent week still rules the account out');
+  target.windows = general(90, 0);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, b.id);
+  target.windows = general(90, 90);
+  target.status = 'stale';
+  assert.equal(next(), b.id);
+  target.status = 'ok';
+  settings.accounts = moveAccount(settings.accounts, b, 0);
+  assert.deepEqual(
+    settings.accounts.filter(a => a.primary).map(a => a.id),
+    [b.id, other.id]
+  );
+  assert.equal(next(), b.id);
+  settings.accounts = settings.accounts.map(a => (a.id === b.id ? { ...a, enabled: false } : a));
+  assert.equal(next(), c.id);
+});
+
+test('a Codex profile that shares the spent quota cannot take over even with a higher reading', () => {
+  const state = snapshot([
+    { id: 'codex:main', providerId: 'codex', primary: true, windows: general(0, 80) },
+    { id: 'codex:copy', providerId: 'codex', primary: false, windows: general(90, 90) },
+    { id: 'codex:other', providerId: 'codex', primary: false, windows: general(30, 40) }
+  ]);
+  const [main, copy, other] = state.providers[0]?.accounts ?? [];
+  assert.ok(main && copy && other);
+  main.accountKey = copy.accountKey = 'shared';
+  for (const ordered of [false, true]) {
+    state.settings.continueInOrder = ordered ? ['codex'] : [];
+    assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id, other.id);
+  }
 });

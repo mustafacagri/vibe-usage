@@ -1,7 +1,7 @@
 // What an account's state means for what the window shows: when signing in is the next step,
 // and the one line per account the compact view gives.
 import { MINUTES, type ProviderId } from './catalog.ts';
-import type { AccountStatus, MeasuredAccount, ProviderState, ProviderStatus, QuotaWindow } from './types.ts';
+import type { Account, AccountStatus, MeasuredAccount, ProviderState, ProviderStatus, QuotaWindow } from './types.ts';
 
 // States of an account read just now with a working sign-in: quota, or none to report.
 export const HEALTHY_STATUSES: ReadonlySet<AccountStatus> = new Set(['ok', 'no_limits_reported']);
@@ -17,6 +17,25 @@ export function aggregateProviderStatus(accounts: readonly MeasuredAccount[]): P
   const hasHealthy = accounts.some(a => HEALTHY_STATUSES.has(a.status));
   if (hasHealthy && accounts.every(a => HEALTHY_STATUSES.has(a.status) || isSignedOut(a))) return 'ok';
   return accounts.some(a => a.fetchedAt) ? 'stale' : (accounts[0]?.status ?? 'unavailable');
+}
+
+// Stable within each tool: after its main account, the saved order decides.
+export const primaryFirst = (a: Account, b: Account): number => Number(b.primary) - Number(a.primary);
+
+// Insert a profile at the chosen rank without moving another tool's slots. Rank one owns the star.
+export function moveAccount(accounts: readonly Account[], account: Account, index: number): Account[] {
+  const owned = accounts.filter(a => a.providerId === account.providerId).sort(primaryFirst);
+  const from = owned.findIndex(a => a.id === account.id);
+  if (from < 0 || index < 0 || index >= owned.length) return [...accounts];
+  const [moved] = owned.splice(from, 1);
+  if (!moved) return [...accounts];
+  owned.splice(index, 0, moved);
+  let slot = 0;
+  return accounts.map(a => {
+    if (a.providerId !== account.providerId) return a;
+    const next = owned[slot++];
+    return next ? { ...next, primary: next === owned[0] } : a;
+  });
 }
 
 // The account a card shows when the user has not picked one: the primary, unless it is signed
@@ -126,7 +145,6 @@ export function orderWindowsByCadence<T extends QuotaWindow>(windows: readonly T
   return [...windows].sort((a, b) => cadenceMinutes(a) - cadenceMinutes(b));
 }
 
-// Excludes Antigravity model groups the user explicitly hid in Settings.
 // A tool's model group the user hid in Settings, as `hiddenLimitGroups` names it.
 export const limitGroupKey = (providerId: ProviderId, group: string): string => `${providerId}:${group.trim().toLowerCase()}`;
 
@@ -140,18 +158,16 @@ export function visibleAccountWindows(account: MeasuredAccount, hiddenLimitGroup
 
 // One line per account of the tool, its main account first.
 export function compactLines(state: ProviderState, now = Date.now(), hiddenLimitGroups: readonly string[] = []): CompactLine[] {
-  return [...state.accounts]
-    .sort((a, b) => Number(b.primary) - Number(a.primary))
-    .map(raw => {
-      const account = { ...raw, windows: visibleAccountWindows(raw, hiddenLimitGroups) };
-      const expired = account.windows.some(w => w.resetsAt && Date.parse(w.resetsAt) <= now && w.section !== 'details');
-      const measured = account.status === 'ok' || (account.status === 'stale' && Boolean(account.fetchedAt) && !expired);
-      return {
-        account,
-        stale: account.status === 'stale',
-        // Decide the note from the unfiltered account so hiding a model group on a stale account
-        // reports "No data" rather than asking the user to sign in again.
-        note: measured && account.windows.some(isKnown) ? null : noteFor(raw)
-      };
-    });
+  return [...state.accounts].sort(primaryFirst).map(raw => {
+    const account = { ...raw, windows: visibleAccountWindows(raw, hiddenLimitGroups) };
+    const expired = account.windows.some(w => w.resetsAt && Date.parse(w.resetsAt) <= now && w.section !== 'details');
+    const measured = account.status === 'ok' || (account.status === 'stale' && Boolean(account.fetchedAt) && !expired);
+    return {
+      account,
+      stale: account.status === 'stale',
+      // Decide the note from the unfiltered account so hiding a model group on a stale account
+      // reports "No data" rather than asking the user to sign in again.
+      note: measured && account.windows.some(isKnown) ? null : noteFor(raw)
+    };
+  });
 }

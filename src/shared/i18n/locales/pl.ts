@@ -79,7 +79,7 @@ export const pl: Messages = {
   updateOpen: 'Otwórz wydanie ↗',
   autoContinueTitle: 'Gdy limit się wyczerpie',
   autoContinueSubtitle:
-    'Gdy agent zatrzyma się, bo jego konto osiągnęło limit użycia, sesja może kontynuować na koncie z największym zapasem. Sesja Claude Code przenosi się w całości na twoje drugie konto Claude i sama pracuje dalej; inne narzędzia dostają podsumowanie przekazania. Konto, którego logowanie do Claude Code wygasło w bezczynności, najpierw odnawia sam Claude Code jednym małym zapytaniem.',
+    'Po osiągnięciu limitu pracę przejmuje pierwsze dostępne konto w wybranej kolejności. Domyślnie wybierane jest konto z największym pozostałym limitem. Sesja Claude Code przenosi się w całości na twoje drugie konto Claude i sama pracuje dalej; inne narzędzia dostają podsumowanie przekazania. Konto, którego logowanie do Claude Code wygasło w bezczynności, najpierw odnawia sam Claude Code jednym małym zapytaniem.',
   warnSessionRunning:
     'Ta sesja była zapisywana przed chwilą, więc jej agent prawdopodobnie wciąż działa w terminalu. Kontynuowanie jej także gdzie indziej oznacza, że dwa agenty będą edytować te same pliki. Najpierw go tam zatrzymaj albo kontynuuj mimo to.',
   autoContinueOff: 'Tylko proponuj',
@@ -155,6 +155,8 @@ export const pl: Messages = {
   notificationsSection: 'Powiadomienia',
   windowSection: 'Okno',
   appSection: 'Aplikacja',
+  accountPriority: 'Priorytet kont',
+  continueInOrder: 'Po osiągnięciu limitu użyj tej kolejności',
   accountsIntro: 'Narzędzia w kolejności okna głównego. ★ oznacza konto główne; ⋯ zawiera nazwę, odczyt i usuwanie.',
   idleWindowsTitle: 'Nieużywane okna 5-godzinne',
   isPrimary: '{name} to konto główne',

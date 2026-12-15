@@ -61,9 +61,12 @@ test('provider order and preferred models are validated', () => {
   const valid = validateSettings({
     ...base,
     providerOrder: ['codex', 'cursor', 'claude', 'antigravity'],
+    continueInOrder: ['codex'],
     preferredModels: { codex: 'gpt-6-luna', claude: 'opus' }
   });
   assert.deepEqual(valid.providerOrder, ['codex', 'cursor', 'claude', 'antigravity']);
+  assert.deepEqual(valid.continueInOrder, ['codex']);
+  assert.deepEqual(validateSettings({ ...base, schemaVersion: 3 }).continueInOrder, []);
   assert.equal(valid.preferredModels.claude, 'opus');
   assert.equal(valid.homeOrder, undefined, 'without a home order the fallback order is shown');
   assert.deepEqual(validateSettings({ ...base, homeOrder: ['cursor', 'claude'] }).homeOrder, ['cursor', 'claude']);
@@ -71,6 +74,8 @@ test('provider order and preferred models are validated', () => {
     { homeOrder: ['claude', 'claude'] },
     { providerOrder: ['codex', 'codex'] },
     { providerOrder: ['nope'] },
+    { continueInOrder: ['codex', 'codex'] },
+    { continueInOrder: ['copilot'] },
     { preferredModels: { unknown: 'model' } },
     { preferredModels: { codex: 'bad model' } },
     { preferredModels: { codex: '--flag' } },

@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import electronUpdater from 'electron-updater';
 import { createContinuity, type Notice } from '../core/continuity.ts';
 import { createToolProbe } from '../core/diagnostics.ts';
@@ -485,7 +486,8 @@ async function start(): Promise<void> {
         }
       })
       .then(notices => {
-        if (notices.length) send(view());
+        // Re-ranking an existing suggestion changes its target without creating a new notice.
+        if (notices.length || !isDeepStrictEqual(snapshot.suggestions, continuity.suggestions())) send(view());
         if (quiet()) return;
         const { notifications } = service.snapshot().settings;
         const suggested = new Set(notices.flatMap(n => (n.kind === 'suggested' ? [n.suggestion.accountId] : [])));

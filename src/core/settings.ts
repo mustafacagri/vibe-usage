@@ -31,11 +31,12 @@ import { isObject, parseJson, pathKey, samePath, writeFileAtomic, type JsonObjec
 import { hasControlChars, normalizeEmail } from './model.ts';
 import { withSettingsLock } from './settings-lock.ts';
 
-// 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows, startHiddenGroups. An older reader
+// 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows, startHiddenGroups.
+// 4: continueInOrder. An older reader
 // refuses a key it does not know and would call the file damaged; the higher version tells it the
 // file is a newer version's, which it then leaves alone. Older files read here unchanged.
-const SETTINGS_SCHEMA_VERSION = 3;
-const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, 2, SETTINGS_SCHEMA_VERSION];
+const SETTINGS_SCHEMA_VERSION = 4;
+const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, 2, 3, SETTINGS_SCHEMA_VERSION];
 const SETTINGS_FILE = 'settings.json';
 // The last document that validated before it was replaced.
 const BACKUP_SUFFIX = '.bak';
@@ -55,6 +56,7 @@ const SETTINGS_KEYS = [
   'window',
   'dismissedAccountIds',
   'providerOrder',
+  'continueInOrder',
   'homeOrder',
   'hiddenProviders',
   'hiddenLimitGroups',
@@ -102,6 +104,7 @@ export function defaultSettings(): Settings {
     accounts: [],
     dismissedAccountIds: [],
     providerOrder: [...WORK_PROVIDER_IDS],
+    continueInOrder: [],
     hiddenProviders: [],
     hiddenLimitGroups: [],
     preferredModels: {},
@@ -422,6 +425,10 @@ export function validateSettings(document: unknown): Settings {
       input.providerOrder === undefined
         ? defaults.providerOrder
         : validateToolList(input.providerOrder, WORK_PROVIDER_IDS, 'invalid_provider_order'),
+    continueInOrder:
+      input.continueInOrder === undefined
+        ? defaults.continueInOrder
+        : validateToolList(input.continueInOrder, WORK_PROVIDER_IDS, 'invalid_provider_order'),
     hiddenProviders: input.hiddenProviders === undefined ? defaults.hiddenProviders : validateHiddenProviders(input.hiddenProviders),
     hiddenLimitGroups:
       input.hiddenLimitGroups !== undefined

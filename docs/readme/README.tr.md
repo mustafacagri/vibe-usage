@@ -98,6 +98,13 @@ oturumunu manuel olarak başka bir izole profile geçirebilirsin: önceki sistem
 zaman geri yüklenebilir, `agy --hub` yeniden başlatılır ve IDE yeniden başlatıldığında yeni hesaba geçer; kota
 azaldığında devam etme önerisi yalnızca açık onayınızla çalışır. Ana hesabı seç, Claude Code’u belirli bir hesapla
 başlat, yedek araç sırasını ve her araç için tercih edilen modeli belirle.
+Karşılaştırma kartındaki **Hesap önceliği** düğmesinden veya **Ayarlar › Hesaplar** bölümünden her hesabın
+sıra numarasını seçebilirsin. İlk sıradaki hesap ana hesap olur (★). Değişiklik yeni başlatmalarda hemen geçerli olur
+ve araç için **Limit dolunca bu sırayı kullan** seçeneğini açar. Bu seçeneği kapatırsan devir sırasında yine en çok
+kotası kalan hesap seçilir. Limit nedeniyle duran bir iş için ilgili her limitte en az %20 doğrulanmış kota gerekir.
+Aynı Codex kotasını paylaşan profiller atlanır. Otomatik devam etmeyi **Ayarlar › Otomasyon** bölümünden açabilirsin.
+Sıralamayı değiştirmek çalışan oturumu veya IDE’de açık olan hesabı değiştirmez.
+
 On dakika içinde tamamlanmayan bir giriş hesabı yeniden kaldırır; sonraki hesap onun klasörünü kullanır.
 
 </td>

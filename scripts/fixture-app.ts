@@ -38,7 +38,17 @@ export function serveFixture(fixture: Fixture): void {
   let changed: object = {};
   const current = (): Snapshot => {
     const base = fixture.snapshot();
-    return { ...base, settings: { ...base.settings, ...changed } };
+    const settings = { ...base.settings, ...changed };
+    if (!('accounts' in changed)) return { ...base, settings };
+    // As in the service, account edits keep readings with their profiles in the saved order.
+    const providers = base.providers.map(provider => ({
+      ...provider,
+      accounts: settings.accounts.flatMap(account => {
+        const measured = provider.accounts.find(a => a.id === account.id);
+        return measured && account.enabled ? [{ ...measured, ...account }] : [];
+      })
+    }));
+    return { ...base, settings, providers };
   };
   const answers: { [K in Channel]: () => ReturnType<VibeMethods[K]> } = {
     snapshot: current,

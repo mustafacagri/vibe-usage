@@ -1,7 +1,7 @@
 // Which account or provider can take new work. One rule for every provider: a fresh,
 // successful measurement whose relevant windows are all known and above the floor. Unknown
 // quota is never treated as available.
-import { visibleAccountWindows } from '../shared/account-state.ts';
+import { primaryFirst, visibleAccountWindows } from '../shared/account-state.ts';
 import { DURATION_MS, normalizeProviderOrder, type ProviderId } from '../shared/catalog.ts';
 import type { MessageKey } from '../shared/i18n/index.ts';
 import type { Account, AutoContinue, MeasuredAccount, PassedOver, PassOverReason, QuotaWindow, Snapshot } from '../shared/types.ts';
@@ -17,7 +17,8 @@ const FRESH_READING_MAX_AGE_MS = 5 * DURATION_MS.MINUTE;
 
 // The parts of a snapshot selection reads.
 export type QuotaState = Pick<Snapshot, 'providers'> & {
-  settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> & Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups'>>;
+  settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> &
+    Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups' | 'continueInOrder'>>;
 };
 
 interface Options {
@@ -107,8 +108,6 @@ export function usableModel(
     if (alternative !== model?.toLowerCase() && isAccountEligible(account, { model: alternative, now })) return { model: alternative };
   return null;
 }
-
-const primaryFirst = (a: Account, b: Account): number => Number(b.primary) - Number(a.primary);
 
 function configuredAccounts(state: QuotaState, providerId: ProviderId): Account[] {
   return state.settings.accounts.filter(a => a.providerId === providerId && a.enabled);
@@ -239,30 +238,33 @@ export interface Successor {
 // again within minutes and bounce the work on.
 export const SUCCESSOR_MIN_HEADROOM_PERCENT = 20;
 
-// The tool's eligible account with the most headroom, at least `minHeadroom`, and the model it
-// takes the work with.
-function roomiest(
+// The saved order can break the search early, but never relaxes quota checks.
+function successorForTool(
   state: QuotaState,
-  accounts: readonly Account[],
+  providerId: ProviderId,
+  accounts: Account[],
   minHeadroom: number,
   now: number,
   model?: string
-): { account: Account; model: string | undefined } | null {
-  return (
-    accounts
-      .map(account => {
-        const measured = measuredAccount(state, account);
-        const usable = usableModel(measured, model, now);
-        return { account, model: usable?.model, headroom: usable ? (headroomPercent(measured, usable.model) ?? 0) : -1 };
-      })
-      .filter(candidate => candidate.headroom >= minHeadroom)
-      .sort((a, b) => b.headroom - a.headroom)[0] ?? null
-  );
+): Successor | null {
+  const ordered = state.settings.continueInOrder?.includes(providerId);
+  if (ordered) accounts.sort(primaryFirst);
+  let best: Successor | null = null;
+  let most = -1;
+  for (const account of accounts) {
+    const measured = measuredAccount(state, account);
+    const usable = usableModel(measured, model, now);
+    if (!usable) continue;
+    const left = headroomPercent(measured, usable.model) ?? 0;
+    if (left < minHeadroom || left <= most) continue;
+    best = { providerId, account, ...(usable.model ? { model: usable.model } : {}) };
+    if (ordered) break;
+    most = left;
+  }
+  return best;
 }
 
-// Who takes over from `from`: the same tool's other account with the most verified headroom,
-// else, within `scope`, the first other tool in the fallback order with such an account. A
-// preferred tool comes first among the other tools.
+// Try the same tool first, then other tools in fallback order if allowed.
 export function chooseSuccessor(
   state: QuotaState,
   from: Account,
@@ -276,15 +278,21 @@ export function chooseSuccessor(
 ): Successor | null {
   // The preferred account running out leaves its tool's other accounts to take over.
   const narrowed = prefer.accountId === from.id ? { tool: prefer.tool } : prefer;
-  const others = (providerId: ProviderId) => candidates(state, providerId, narrowed).filter(a => a.id !== from.id);
-  const sibling = roomiest(state, others(from.providerId), minHeadroom, now, models[from.providerId]);
-  if (sibling) return { providerId: from.providerId, account: sibling.account, ...(sibling.model ? { model: sibling.model } : {}) };
-  if (scope === 'accounts') return null;
+  // Two Codex profiles can share a quota. A different folder cannot take over a spent limit.
+  const sharedKey = from.providerId === 'codex' ? measuredAccount(state, from)?.accountKey : undefined;
+  const find = (providerId: ProviderId) => {
+    const others = candidates(state, providerId, narrowed).filter(
+      a => a.id !== from.id && (!sharedKey || providerId !== 'codex' || measuredAccount(state, a)?.accountKey !== sharedKey)
+    );
+    return successorForTool(state, providerId, others, minHeadroom, now, models[providerId]);
+  };
+  const sibling = find(from.providerId);
+  if (sibling || scope === 'accounts') return sibling;
   const order = normalizeProviderOrder(state.settings.providerOrder).filter(id => id !== from.providerId);
   const preferred = order.filter(id => id === prefer.tool);
   for (const providerId of [...preferred, ...order.filter(id => id !== prefer.tool)]) {
-    const found = roomiest(state, others(providerId), minHeadroom, now, models[providerId]);
-    if (found) return { providerId, account: found.account, ...(found.model ? { model: found.model } : {}) };
+    const found = find(providerId);
+    if (found) return found;
   }
   return null;
 }

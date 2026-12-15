@@ -1468,6 +1468,14 @@ test('a waiting offer shows the quota left now and who would take the work now',
   await watch(snapshot([reading(claudeA, 19), reading(claudeB, 80), reading(claudeC, 50)]));
   const shown = () => continuity.suggestions().map(s => [s.id, s.remainingPercent, s.target.accountId]);
   assert.deepEqual(shown(), [['low:claude:a', 19, 'claude:b']]);
+  const reordered = snapshot([reading(claudeA, 19), reading(claudeB, 80), reading(claudeC, 50)]);
+  reordered.settings.accounts = [claudeA, claudeC, claudeB, codex];
+  reordered.settings.continueInOrder = ['claude'];
+  assert.deepEqual(await watch(reordered), [], 'changing priority does not send another notice');
+  assert.deepEqual(shown(), [['low:claude:a', 19, 'claude:c']]);
+  assert.equal(continuity.transitions()[0]?.target.accountId, claudeC.id);
+  await watch(snapshot([reading(claudeA, 6), reading(claudeB, 0), reading(claudeC, 0)]));
+  assert.deepEqual(shown(), [], 'no card advertising a spent destination');
   await watch(snapshot([reading(claudeA, 6), reading(claudeB, 0), reading(claudeC, 50)]));
   assert.deepEqual(shown(), [['low:claude:a', 6, 'claude:c']], 'not the 19% and the account that ran out since');
 });
@@ -1583,6 +1591,7 @@ test('a stop offered outside its scope before goes back to waiting for a retry',
   );
   await offered.continuity.observe(snapshot([reading(claudeA, 0), reading(claudeB, 3), reading(codex, 90)], 'accounts'), { low: [] });
   assert.deepEqual(offered.continuity.suggestions(), [], 'no card with a tool out of scope');
+  assert.equal(offered.continuity.transitions()[0]?.retryable, true, 'a stranded stop can still be retried');
 });
 
 test('cut off by a limit where it moved, a session goes back to the main account once it resets, and goes on', async t => {

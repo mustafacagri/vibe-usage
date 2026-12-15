@@ -1332,19 +1332,37 @@ export async function createContinuity({
   // A waiting offer says what holds now, not what held when it was made: the quota left on its
   // account and, for work to move, who would take it, chosen the way the offer was made (a stop
   // within its scope, running low within every tool). A stop no one could take waits in the
-  // history for an explicit retry and is not brought back as a card; with no one to take it now
-  // an offer keeps its last target, and accepting checks again.
+  // history for an explicit retry. Hide an early warning while no eligible target exists.
   async function freshen(snapshot: Snapshot, pending: Offer): Promise<void> {
     const left = headroomPercent(measuredOf(snapshot, pending.suggestion.accountId));
     if (left !== null && !pending.stopped) pending.suggestion.remainingPercent = left;
-    if (pending.suggestion.kind !== 'low' || pending.suggestion.target.accountId === null) return;
+    if (pending.suggestion.kind !== 'low') return;
+    const record = recordOf(pending);
+    if (pending.stopped && pending.suggestion.target.accountId === null && record?.status === 'failed') return;
     const scope = pending.stopped ? stopScope(snapshot, pending.session) : 'tools';
     const to = await successor(snapshot, pending.holder, pending.session, continueScope(scope), pending.stopped);
-    // A stop no one in its scope can take any more is stranded again (no card, the history's retry).
-    if (!to && pending.stopped) pending.suggestion.target = { providerId: pending.suggestion.providerId, accountId: null };
-    if (!to) return;
+    if (!to) {
+      pending.suggestion.target = { providerId: pending.suggestion.providerId, accountId: null };
+      // During refresh the preferred account may simply not have reported yet.
+      if (
+        pending.stopped &&
+        record?.status === 'offered' &&
+        !snapshot.refreshing &&
+        !unmeasured(snapshot, pending.holder, continueScope(scope))
+      )
+        status(pending, 'failed', { code: 'no_verified_quota' });
+      return;
+    }
     pending.to = to;
     pending.suggestion.target = { providerId: to.providerId, accountId: to.account?.id ?? null };
+    // The history of an outstanding offer must follow its current destination. Never
+    // rewrite the destination of an actual failed dispatch.
+    if (record?.status === 'offered') {
+      record.target = {
+        ...pending.suggestion.target,
+        sessionId: movesWhole(pending.session.providerId, to.providerId) ? pending.session.sessionId : null
+      };
+    }
   }
 
   // A stop offered for the copy a session was moved with: the stop is the other account's (an

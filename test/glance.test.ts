@@ -182,3 +182,17 @@ test('hidden Antigravity model groups do not pull down the tray icon, tooltip or
   state.settings.hiddenLimitGroups = ['antigravity:claude and gpt models', 'antigravity:gemini models'];
   assert.deepEqual(watch(state), [], 'hiding all groups clears tracked headroom without firing');
 });
+
+test('hiding a Claude model resets only Claude alerts while other tools still cross their thresholds', () => {
+  const watch = createQuotaWatch(20);
+  const claude = reading('claude:a', 'claude', 80);
+  claude.windows.push(quotaWindow({ scope: 'Fable', remainingPercent: 0 }));
+  const before = snapshot([claude, reading('antigravity:a', 'antigravity', 40)]);
+  const after = snapshot([claude, reading('antigravity:a', 'antigravity', 0)]);
+  after.settings.hiddenLimitGroups = ['claude:fable'];
+  assert.deepEqual(watch(before), []);
+  assert.deepEqual(
+    watch(after).map(alert => [alert.providerId, alert.kind]),
+    [['antigravity', 'low']]
+  );
+});

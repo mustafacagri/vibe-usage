@@ -47,7 +47,8 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
     appVersion: '0.2.2',
     serviceIssues: [{ providerId: 'cursor', status: 'partial_outage' }],
     settings: {
-      schemaVersion: 1,
+      schemaVersion: 4,
+      continueInOrder: [],
       language,
       intervalSeconds: 120,
       pinned: false,

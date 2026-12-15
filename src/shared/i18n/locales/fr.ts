@@ -77,7 +77,7 @@ export const fr: Messages = {
   updateOpen: 'Ouvrir la version ↗',
   autoContinueTitle: 'Quand une limite est épuisée',
   autoContinueSubtitle:
-    'Quand un agent s’arrête parce que son compte a atteint la limite d’utilisation, sa session peut continuer sur le compte qui a le plus de marge. Une session Claude Code passe entière sur votre autre compte Claude et reprend d’elle-même ; les autres outils reçoivent un brief de transfert. Un compte dont la connexion Claude Code a expiré pendant l’inactivité est d’abord renouvelé par Claude Code lui-même, avec une petite requête.',
+    'Une fois la limite atteinte, le premier compte disponible dans l’ordre choisi prend le relais. Par défaut, le compte avec le plus de quota restant est choisi. Une session Claude Code passe entière sur votre autre compte Claude et reprend d’elle-même ; les autres outils reçoivent un brief de transfert. Un compte dont la connexion Claude Code a expiré pendant l’inactivité est d’abord renouvelé par Claude Code lui-même, avec une petite requête.',
   warnSessionRunning:
     'Cette session vient d’être écrite : son agent tourne sans doute encore dans son terminal. La poursuivre aussi ailleurs ferait modifier les mêmes fichiers par deux agents. Arrêtez-le d’abord, ou continuez quand même.',
   autoContinueOff: 'Seulement le suggérer',
@@ -153,6 +153,8 @@ export const fr: Messages = {
   notificationsSection: 'Notifications',
   windowSection: 'Fenêtre',
   appSection: 'Application',
+  accountPriority: 'Priorité des comptes',
+  continueInOrder: 'Suivre cet ordre une fois la limite atteinte',
   accountsIntro:
     'Les outils dans l’ordre de la fenêtre principale. ★ marque le compte principal ; ⋯ contient son nom, sa lecture et sa suppression.',
   idleWindowsTitle: 'Fenêtres de 5 heures inutilisées',

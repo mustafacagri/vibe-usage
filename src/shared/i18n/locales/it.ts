@@ -77,7 +77,7 @@ export const it: Messages = {
   updateOpen: 'Apri la versione ↗',
   autoContinueTitle: 'Quando un limite si esaurisce',
   autoContinueSubtitle:
-    'Quando un agente si ferma perché il suo account ha raggiunto il limite di utilizzo, la sessione può continuare sull’account con più margine. Una sessione di Claude Code passa intera all’altro account Claude e prosegue da sola; gli altri strumenti ricevono un riepilogo di trasferimento. Un account il cui accesso a Claude Code è scaduto mentre era inattivo viene prima rinnovato da Claude Code stesso, con una piccola richiesta.',
+    'Al raggiungimento del limite subentra il primo account idoneo nell’ordine scelto. Per impostazione predefinita viene scelto quello con più quota residua. Una sessione di Claude Code passa intera all’altro account Claude e prosegue da sola; gli altri strumenti ricevono un riepilogo di trasferimento. Un account il cui accesso a Claude Code è scaduto mentre era inattivo viene prima rinnovato da Claude Code stesso, con una piccola richiesta.',
   warnSessionRunning:
     'Questa sessione è stata scritta poco fa: il suo agente probabilmente è ancora in esecuzione nel terminale. Continuarla anche altrove farebbe modificare gli stessi file a due agenti. Fermalo prima lì, oppure continua comunque.',
   autoContinueOff: 'Solo suggerirlo',
@@ -153,6 +153,8 @@ export const it: Messages = {
   notificationsSection: 'Notifiche',
   windowSection: 'Finestra',
   appSection: 'App',
+  accountPriority: 'Priorità degli account',
+  continueInOrder: 'Usa questo ordine al raggiungimento del limite',
   accountsIntro:
     'Gli strumenti nell’ordine della finestra principale. ★ indica l’account principale; ⋯ contiene nome, lettura e rimozione.',
   idleWindowsTitle: 'Finestre di 5 ore inattive',

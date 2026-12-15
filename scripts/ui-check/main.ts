@@ -4,6 +4,7 @@
 // with a saved snapshot (`--snapshot=FILE`, e.g. the output of `npm run cli -- status --json`).
 // Usage: npm run ui-check [-- --width=340] [--snapshot=FILE]   Screenshots: artifacts/ui-check/
 import { app, type BrowserWindow } from 'electron';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LOCALES, SUPPORTED_LANGUAGES, type Language } from '../../src/shared/i18n/index.ts';
@@ -150,11 +151,11 @@ serveFixture({
 // The whole view, a dialog to its bottom included; the window gets its height back afterwards,
 // so every view is inspected at the same size.
 async function screenshot(win: BrowserWindow, file: string): Promise<void> {
-  const height = win.getContentSize()[1] ?? INITIAL_HEIGHT;
+  const [width = WIDTH, height = INITIAL_HEIGHT] = win.getContentSize();
   const needed = await runFor(win, `(${captureHeight.toString()})()`, isNumber);
-  win.setContentSize(WIDTH, Math.min(needed, MAX_HEIGHT));
+  win.setContentSize(width, Math.min(needed, MAX_HEIGHT));
   fs.writeFileSync(path.join(OUT_DIR, file), (await capture(win)).toPNG());
-  win.setContentSize(WIDTH, height);
+  win.setContentSize(width, height);
 }
 
 async function check(language: Language): Promise<string[]> {
@@ -209,6 +210,100 @@ async function check(language: Language): Promise<string[]> {
   return problems;
 }
 
+// Compare a wrapped six-profile grid with a single row, then edit the last profile in place.
+async function checkAccountPriority(): Promise<void> {
+  state = snapshot('tr');
+  const codex = state.providers.find(p => p.id === 'codex');
+  const sample = state.providers.find(p => p.id === 'claude')?.accounts[0];
+  assert.ok(codex && sample);
+  const profiles = ['Ana', 'Proje', 'Ofis', 'Kişisel', 'Test', 'Yedek'].map((label, i) => ({
+    id: `codex:profile${i}`,
+    providerId: codex.id,
+    label,
+    primary: i === 0,
+    enabled: true
+  }));
+  state.settings.accounts = [...profiles, ...state.settings.accounts.filter(a => a.providerId !== 'codex')];
+  state.settings.compareAccounts = true;
+  state.suggestions = [];
+  delete state.settingsNotice;
+  delete state.update;
+  state.settings.hiddenProviders = ['cursor', 'antigravity', 'copilot'];
+  codex.status = 'ok';
+  codex.accounts = profiles.map(profile => ({
+    ...profile,
+    status: 'ok',
+    plan: 'plus',
+    windows: sample.windows.slice(0, 2)
+  }));
+  const win = await openFixtureWindow(780, 980);
+  try {
+    await quiet(win);
+    const visible = (selector: string) =>
+      run(win, `[...document.querySelectorAll('${selector}')].filter(el => el.checkVisibility()).length`);
+    const card = '.provider[data-provider="codex"]';
+    assert.equal(await visible(`${card} .compare-heads`), 0);
+    assert.equal(await visible(`${card} .quota .account-name`), 12);
+    assert.equal(await visible(`${card} .quota .plan-badge`), 12);
+    assert.equal(await visible('.provider[data-provider="claude"] .compare-heads'), 1);
+    assert.equal(await visible('.provider[data-provider="claude"] .quota .account-name'), 0);
+    await run(win, `document.querySelector('${card} .account-priority').click()`);
+    await quiet(win);
+    const panel = '.provider-settings-card[data-provider="codex"]';
+    assert.equal(await visible(`${panel} .account-rank`), 6);
+    await run(
+      win,
+      `{
+      const rank = document.querySelector('[data-account="codex:profile5"] .account-rank');
+      rank.value = '2';
+      rank.dispatchEvent(new Event('change'));
+    }`
+    );
+    await quiet(win);
+    assert.equal(await run(win, `document.querySelector('${panel} .account-order input').checked`), true);
+    assert.deepEqual(await run(win, `[...document.querySelectorAll('${panel} .account-item-name')].map(el => el.textContent)`), [
+      'Ana',
+      'Yedek',
+      'Proje',
+      'Ofis',
+      'Kişisel',
+      'Test'
+    ]);
+    await screenshot(win, 'tr-account-priority.png');
+    await run(win, "document.querySelector('#settings-dialog').close()");
+    await quiet(win);
+    assert.deepEqual(
+      await run(win, `[...document.querySelectorAll('${card} .compare .account-name')].slice(0, 3).map(el => el.textContent)`),
+      ['★ Ana', 'Yedek', 'Proje']
+    );
+    await screenshot(win, 'tr-accounts-compare.png');
+    await run(win, `document.querySelector('${card} .account-priority').click()`);
+    await quiet(win);
+    // Issue two changes in one turn, before either IPC reply can arrive.
+    await run(
+      win,
+      `{
+      const controls = document.querySelectorAll('${panel} .account-rank');
+      for (const [index, rank] of [[4, '2'], [5, '3']]) {
+        controls[index].value = rank;
+        controls[index].dispatchEvent(new Event('change'));
+      }
+    }`
+    );
+    await quiet(win);
+    assert.deepEqual(await run(win, `[...document.querySelectorAll('${panel} .account-item-name')].map(el => el.textContent)`), [
+      'Ana',
+      'Kişisel',
+      'Test',
+      'Yedek',
+      'Proje',
+      'Ofis'
+    ]);
+  } finally {
+    win.destroy();
+  }
+}
+
 setTimeout(() => {
   console.error('ui-check timed out');
   process.exit(1);
@@ -232,6 +327,13 @@ void app.whenReady().then(async () => {
   } catch (error) {
     failed = true;
     console.error('✖ handover ordering', error);
+  }
+  try {
+    await checkAccountPriority();
+    console.log('✔ wrapped account labels and live priority editing');
+  } catch (error) {
+    failed = true;
+    console.error('✖ account priority', error);
   }
   console.log(`Screenshots: ${OUT_DIR}`);
   app.exit(failed ? 1 : 0);

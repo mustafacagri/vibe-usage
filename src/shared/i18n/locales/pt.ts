@@ -77,7 +77,7 @@ export const pt: Messages = {
   updateOpen: 'Abrir a versão ↗',
   autoContinueTitle: 'Quando um limite acaba',
   autoContinueSubtitle:
-    'Quando um agente para porque a conta atingiu o limite de uso, a sessão pode continuar na conta com mais folga. Uma sessão do Claude Code vai inteira para sua outra conta Claude e segue sozinha; as outras ferramentas recebem um resumo de transferência. Uma conta cujo login no Claude Code expirou enquanto estava ociosa é renovada antes pelo próprio Claude Code, com uma pequena solicitação.',
+    'Ao atingir o limite, a primeira conta elegível na ordem escolhida assume o trabalho. Por padrão é usada a conta com mais cota restante. Uma sessão do Claude Code vai inteira para sua outra conta Claude e segue sozinha; as outras ferramentas recebem um resumo de transferência. Uma conta cujo login no Claude Code expirou enquanto estava ociosa é renovada antes pelo próprio Claude Code, com uma pequena solicitação.',
   warnSessionRunning:
     'Esta sessão foi escrita há instantes, então o agente provavelmente ainda está rodando no terminal. Continuá-la também em outro lugar faria dois agentes editarem os mesmos arquivos. Pare-o lá primeiro ou continue mesmo assim.',
   autoContinueOff: 'Apenas sugerir',
@@ -153,6 +153,8 @@ export const pt: Messages = {
   notificationsSection: 'Notificações',
   windowSection: 'Janela',
   appSection: 'App',
+  accountPriority: 'Prioridade das contas',
+  continueInOrder: 'Usar esta ordem ao atingir o limite',
   accountsIntro: 'Ferramentas na ordem da janela principal. ★ marca a conta principal; ⋯ contém nome, leitura e remoção.',
   idleWindowsTitle: 'Janelas de 5 horas sem uso',
   isPrimary: '{name} é a conta principal',

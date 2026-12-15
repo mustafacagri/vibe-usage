@@ -64,22 +64,19 @@ export interface QuotaAlert {
 // baseline.
 export function createQuotaWatch(threshold?: number): (snapshot: Snapshot) => QuotaAlert[] {
   const lastHeadroom = new Map<string, number>();
-  let lastHiddenAntigravity: string | null = null;
+  const lastHiddenGroups = new Map<ProviderId, string>();
   return snapshot => {
     const line = threshold ?? snapshot.settings.lowQuotaPercent;
     const hidden = snapshot.settings.hiddenLimitGroups;
-    const hiddenKey = hidden
-      .map(name => name.trim().toLowerCase())
-      .sort()
-      .join('\0');
-    const antigravityGroupsChanged = lastHiddenAntigravity !== null && lastHiddenAntigravity !== hiddenKey;
-    lastHiddenAntigravity = hiddenKey;
-    // What a hidden tool did meanwhile is no change to tell about: forget it until it is shown again.
-    // Changing hidden Antigravity model groups also resets that provider's baseline so toggling a
-    // checkbox does not trigger a spurious low/available notification.
+    // A different set of visible limits changes the baseline for that tool alone.
     for (const provider of snapshot.providers) {
-      if (snapshot.settings.hiddenProviders.includes(provider.id) || (antigravityGroupsChanged && provider.id === 'antigravity'))
+      const groups = hidden
+        .filter(key => key.startsWith(`${provider.id}:`))
+        .sort()
+        .join('\0');
+      if (snapshot.settings.hiddenProviders.includes(provider.id) || lastHiddenGroups.get(provider.id) !== groups)
         for (const account of provider.accounts) lastHeadroom.delete(account.id);
+      lastHiddenGroups.set(provider.id, groups);
     }
     return snapshot.providers
       .filter(provider => !snapshot.settings.hiddenProviders.includes(provider.id))
