@@ -425,6 +425,7 @@ export const es: Messages = {
   accountNotSignedIn: 'No ha iniciado sesión ahora mismo.',
   error_antigravity_switch_failed: 'No se pudo cambiar la sesión activa de Antigravity.',
   error_antigravity_no_backup: 'No se encontró ninguna copia de seguridad de sesión de Antigravity en este dispositivo.',
+  monitorCodexLogin: 'Supervisar la sesión predeterminada de Codex',
   codexDefaultLogin: 'Sesión predeterminada · {name}',
   switchAccountBtn: 'Cambiar a {name}',
   activeLoginBadge: 'Antigravity usa esta cuenta ahora',

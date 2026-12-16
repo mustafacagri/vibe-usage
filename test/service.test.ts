@@ -7,7 +7,7 @@ import { ProviderError } from '../src/core/errors.ts';
 import { createService, SIGN_IN_WINDOW_MS, type Service } from '../src/core/service.ts';
 import { defaultSettings, saveSettings, transactSettings } from '../src/core/settings.ts';
 import { moveAccount } from '../src/shared/account-state.ts';
-import { chooseSuccessor, isAccountEligible, selectAccount } from '../src/core/selection.ts';
+import { chooseSuccessor, isAccountEligible, selectAccount, withSmartOrder } from '../src/core/selection.ts';
 import { createClaudeProvider } from '../src/providers/claude.ts';
 import type { Clock } from '../src/providers/common.ts';
 import type { DiscoveredAccount, FetchResult, ProviderAdapter, RefreshContext } from '../src/providers/types.ts';
@@ -1332,6 +1332,14 @@ test('a monitored default login is readable but never a CLI candidate or an exte
   assert.equal(external.accounts.find(a => a.id === main.id)?.enabled, false);
   const again = await createService({ settingsPath, providers: [p] });
   assert.equal(again.snapshot().settings.accounts[0]?.monitorOnly, true);
+  const off = await again.updateSettings({ accounts: [{ ...main, enabled: false, primary: false }, other] });
+  assert.deepEqual(
+    off.providers.find(p => p.id === 'codex')?.accounts.map(a => a.id),
+    [other.id]
+  );
+  assert.equal(off.settings.accounts.find(a => a.id === other.id)?.primary, true);
+  const on = await again.updateSettings({ accounts: [{ ...main, enabled: false, primary: false, monitorOnly: true }, other] });
+  assert.deepEqual(withSmartOrder(on).providers.find(p => p.id === 'codex')?.smartOrder, [other.id]);
   await again.updateSettings({ accounts: [main, other] });
   assert.equal(selectAccount(await again.refresh(), 'codex')?.id, other.id);
 });

@@ -409,6 +409,7 @@ export const ko: Messages = {
   accountNotSignedIn: '현재 로그인되어 있지 않습니다.',
   error_antigravity_switch_failed: '활성 Antigravity 로그인을 전환하지 못했습니다.',
   error_antigravity_no_backup: '이 기기에서 백업된 Antigravity 로그인을 찾을 수 없습니다.',
+  monitorCodexLogin: 'Codex 기본 로그인 모니터링',
   codexDefaultLogin: '기본 로그인 · {name}',
   switchAccountBtn: '{name} 계정으로 전환',
   activeLoginBadge: 'Antigravity가 지금 이 계정으로 실행 중',

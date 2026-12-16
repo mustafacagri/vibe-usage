@@ -424,6 +424,7 @@ export const nl: Messages = {
   accountNotSignedIn: 'Momenteel niet ingelogd.',
   error_antigravity_switch_failed: 'De actieve Antigravity-aanmelding kon niet worden gewisseld.',
   error_antigravity_no_backup: 'Er is geen back-up van een Antigravity-aanmelding op dit apparaat gevonden.',
+  monitorCodexLogin: 'Standaardaanmelding van Codex volgen',
   codexDefaultLogin: 'Standaardaanmelding · {name}',
   switchAccountBtn: 'Overschakelen naar {name}',
   activeLoginBadge: 'Antigravity draait nu met dit account',

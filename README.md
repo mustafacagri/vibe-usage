@@ -128,7 +128,9 @@ and `agy --hub` restarts automatically. Pick the primary account, launch Claude 
 order and the preferred model per tool.
 
 Use **Add Codex account** to sign in separately for each account. Vibe Usage starts with the first free
-folder from `~/.codex-1`. It keeps the standard `~/.codex` login out of the work queue and quota cards.
+folder from `~/.codex-1`. The standard `~/.codex` login is excluded from work. With no separate profiles,
+you can still see its quota. Under **Settings › Accounts › Codex**, turn on **Monitor the default Codex login**
+to highlight a matching profile. If you previously disabled the default login, monitoring stays off until you enable it.
 While the window is visible, Vibe Usage checks for local login changes every 15 seconds. It never copies
 credentials. A signed-out profile needs a fresh sign-in to report live quotas.
 

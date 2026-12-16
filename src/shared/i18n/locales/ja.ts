@@ -414,6 +414,7 @@ export const ja: Messages = {
   accountNotSignedIn: '現在サインインしていません。',
   error_antigravity_switch_failed: 'アクティブな Antigravity のサインインを切り替えられませんでした。',
   error_antigravity_no_backup: 'このデバイスにバックアップ済みの Antigravity サインインが見つかりませんでした。',
+  monitorCodexLogin: 'Codex の既定のログインを監視',
   codexDefaultLogin: '既定のログイン · {name}',
   switchAccountBtn: '{name} に切り替え',
   activeLoginBadge: 'Antigravity は現在このアカウントで動作中',

@@ -100,7 +100,9 @@ azaldığında devam etme önerisi yalnızca açık onayınızla çalışır. An
 başlat, yedek araç sırasını ve her araç için tercih edilen modeli belirle.
 
 Her hesap için **Codex hesabı ekle** ile ayrı giriş yap. Vibe Usage, `~/.codex-1` ile başlayıp ilk boş
-klasörü kullanır. Standart `~/.codex` oturumunu iş sırasına ve kota kartlarına eklemez. Pencere açıkken
+klasörü kullanır. Standart `~/.codex` oturumu iş sırasına girmez. Ayrı profilin yoksa bu oturumun kotasını görebilirsin.
+**Ayarlar › Hesaplar › Codex** altında **Varsayılan Codex oturumunu izle** seçeneği eşleşen profili vurgular.
+Önceki sürümde varsayılan hesabı devre dışı bıraktıysan izleme sen açana kadar kapalı kalır. Pencere açıkken
 yerel oturum değişikliklerini 15 saniyede bir kontrol eder. Giriş bilgilerini kopyalamaz. Oturumu kapanan
 profilin güncel kotasını görmek için o profilde tekrar giriş yapman gerekir.
 

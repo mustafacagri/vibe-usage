@@ -410,6 +410,7 @@ export const tr: Messages = {
   accountNotSignedIn: 'Şu anda giriş yapılı değil.',
   error_antigravity_switch_failed: 'Etkin Antigravity oturumu değiştirilemedi.',
   error_antigravity_no_backup: 'Bu cihazda yedeklenmiş bir Antigravity oturumu bulunamadı.',
+  monitorCodexLogin: 'Varsayılan Codex oturumunu izle',
   codexDefaultLogin: 'Varsayılan oturum · {name}',
   switchAccountBtn: '{name} hesabına geç',
   activeLoginBadge: 'Antigravity şu an bu hesapla çalışıyor',

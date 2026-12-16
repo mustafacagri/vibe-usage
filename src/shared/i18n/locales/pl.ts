@@ -420,6 +420,7 @@ export const pl: Messages = {
   accountNotSignedIn: 'Obecnie nie jest zalogowane.',
   error_antigravity_switch_failed: 'Nie udało się przełączyć aktywnego logowania Antigravity.',
   error_antigravity_no_backup: 'Na tym urządzeniu nie znaleziono kopii zapasowej logowania Antigravity.',
+  monitorCodexLogin: 'Monitoruj domyślne logowanie do Codex',
   codexDefaultLogin: 'Sesja domyślna · {name}',
   switchAccountBtn: 'Przełącz na {name}',
   activeLoginBadge: 'Antigravity działa teraz na tym koncie',

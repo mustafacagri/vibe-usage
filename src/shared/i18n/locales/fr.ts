@@ -424,6 +424,7 @@ export const fr: Messages = {
   accountNotSignedIn: 'Non connecté actuellement.',
   error_antigravity_switch_failed: 'Impossible de changer la connexion Antigravity active.',
   error_antigravity_no_backup: 'Aucune sauvegarde de connexion Antigravity n’a été trouvée sur cet appareil.',
+  monitorCodexLogin: 'Suivre la session Codex par défaut',
   codexDefaultLogin: 'Session par défaut · {name}',
   switchAccountBtn: 'Basculer vers {name}',
   activeLoginBadge: 'Antigravity utilise ce compte en ce moment',

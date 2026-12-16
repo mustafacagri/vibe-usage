@@ -422,6 +422,7 @@ export const pt: Messages = {
   accountNotSignedIn: 'Sem login no momento.',
   error_antigravity_switch_failed: 'Não foi possível trocar o login ativo do Antigravity.',
   error_antigravity_no_backup: 'Nenhum backup de login do Antigravity foi encontrado neste dispositivo.',
+  monitorCodexLogin: 'Monitorar a sessão padrão do Codex',
   codexDefaultLogin: 'Sessão padrão · {name}',
   switchAccountBtn: 'Trocar para {name}',
   activeLoginBadge: 'O Antigravity usa esta conta agora',

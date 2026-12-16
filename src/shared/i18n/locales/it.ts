@@ -428,6 +428,7 @@ export const it: Messages = {
   accountNotSignedIn: 'Accesso non effettuato al momento.',
   error_antigravity_switch_failed: 'Impossibile cambiare l’accesso attivo di Antigravity.',
   error_antigravity_no_backup: 'Nessun backup dell’accesso Antigravity trovato su questo dispositivo.',
+  monitorCodexLogin: 'Monitora la sessione predefinita di Codex',
   codexDefaultLogin: 'Sessione predefinita · {name}',
   switchAccountBtn: 'Passa a {name}',
   activeLoginBadge: 'Antigravity usa questo account ora',

@@ -1,5 +1,6 @@
 // Hands a task from one AI tool to another: the selected session is summarised into a brief
 // in the project folder, then the target tool starts with a prompt pointing at it.
+import { isCodexHome } from '../shared/account-state.ts';
 import { constants } from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -382,8 +383,7 @@ async function resolveHandover(
     return { to: choice.providerId, decision: choice };
   };
   const { to, decision } = target();
-  if (to === 'codex' && state.settings.accounts.some(a => a.monitorOnly) && !primaryAccount(state, to))
-    throw new AppError('no_verified_quota');
+  if (to === 'codex' && state.settings.accounts.some(isCodexHome) && !primaryAccount(state, to)) throw new AppError('no_verified_quota');
   const mapping = await getMappedModel(context.sessionModel, to, state.settings.preferredModels, {
     homeDir,
     cacheDir: dataDir,

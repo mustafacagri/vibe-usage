@@ -396,6 +396,7 @@ export const zh: Messages = {
   accountNotSignedIn: '当前未登录。',
   error_antigravity_switch_failed: '无法切换当前活动的 Antigravity 登录。',
   error_antigravity_no_backup: '在此设备上未找到备份的 Antigravity 登录。',
+  monitorCodexLogin: '监测 Codex 默认登录状态',
   codexDefaultLogin: '默认登录 · {name}',
   switchAccountBtn: '切换到 {name}',
   activeLoginBadge: 'Antigravity 当前正使用此账号',

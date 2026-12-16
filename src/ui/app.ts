@@ -24,6 +24,7 @@ import {
   compactLines,
   displayAccounts,
   defaultShownAccount,
+  isCodexHome,
   isLowQuota,
   isSignedOut,
   moveAccount,
@@ -1638,7 +1639,19 @@ function providerCard(state: ProviderState): HTMLElement {
       monitor.status === 'ok' && monitor.signedInAs
         ? formatAccountName({ signedInAs: monitor.signedInAs }, t)
         : accountMessage(provider, monitor, state.accounts) || t('noDataYet');
-    section.append(element('div', 'codex-monitor', t('codexDefaultLogin', { name: login })), addAccountButton('codex'));
+    section.append(element('div', 'codex-monitor', t('codexDefaultLogin', { name: login })));
+    // A first-time user can inspect quota without making the mutable login a worker.
+    if (!accounts.length && monitor.status === 'ok') {
+      const limits = cardWindows(shownWindows(monitor)).limits;
+      if (limits.length)
+        section.append(
+          limitGrid(
+            limits.map(w => quotaCell(w, monitor, limitLabel(w))),
+            perLine(limits.length, 3)
+          )
+        );
+    }
+    section.append(addAccountButton('codex'));
   }
   if (compare) section.append(...compareBody(provider, accounts));
   else if (shown) section.append(...accountBody(provider, shown, accounts));
@@ -2270,7 +2283,7 @@ function eyeIcon(struck: boolean): SVGSVGElement {
 
 function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement {
   const { accounts, hiddenProviders } = current().settings;
-  const owned = accounts.filter(a => a.providerId === provider.id && !a.monitorOnly).sort(primaryFirst);
+  const owned = accounts.filter(a => a.providerId === provider.id && !isCodexHome(a)).sort(primaryFirst);
   const hidden = hiddenProviders.includes(provider.id);
   const card = element('div', 'provider-settings-card');
   card.dataset.provider = provider.id;
@@ -2326,12 +2339,28 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   card.append(header);
   // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
-  const home = accounts.find(a => a.providerId === provider.id && a.monitorOnly);
+  const home = provider.id === 'codex' && accounts.find(isCodexHome);
   if (home) {
     const measured = measuredAccount(home);
     const name =
       measured?.status === 'ok' && measured.signedInAs ? formatAccountName({ signedInAs: measured.signedInAs }, t) : t('noDataYet');
-    const info = element('div', 'codex-monitor', t('codexDefaultLogin', { name }));
+    const info = element('label', 'toggle-row codex-monitor');
+    const toggle = element('input');
+    toggle.type = 'checkbox';
+    toggle.checked = !!home.monitorOnly;
+    onChange(toggle, async () => {
+      const checked = toggle.checked;
+      await editAccounts(({ accounts }) => ({
+        accounts: accounts.map(a => {
+          if (a.id !== home.id) return a;
+          const { monitorOnly: _old, ...rest } = a;
+          return checked ? { ...rest, monitorOnly: true as const } : rest;
+        })
+      }));
+      if (checked) await vibe.refresh();
+    });
+    info.append(toggle, element('span', '', t('monitorCodexLogin')));
+    if (home.monitorOnly && measured?.status === 'ok' && measured.signedInAs) info.append(element('span', 'codex-monitor', name));
     info.title = home.configDir ?? '';
     rows.append(info);
   }

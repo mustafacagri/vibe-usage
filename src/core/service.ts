@@ -15,7 +15,7 @@ import {
   type ProviderReading,
   type RefreshContext
 } from '../providers/types.ts';
-import { aggregateProviderStatus, HEALTHY_STATUSES, visibleAccountWindows } from '../shared/account-state.ts';
+import { aggregateProviderStatus, HEALTHY_STATUSES, isCodexHome, visibleAccountWindows } from '../shared/account-state.ts';
 import {
   ACCOUNT_ID_PATTERN,
   DURATION_MS,
@@ -926,7 +926,7 @@ export async function createService({
   function addPendingAccount(account: Omit<DiscoveredAccount, 'primary'>): Promise<Snapshot> {
     return serialized(() => {
       const next = structuredClone(settings);
-      const primary = !next.accounts.some(a => a.providerId === account.providerId && !a.monitorOnly);
+      const primary = !next.accounts.some(a => a.providerId === account.providerId && !isCodexHome(a));
       next.accounts.push({ ...account, primary, origin: 'pending', signInUntil: clock() + SIGN_IN_WINDOW_MS });
       // Adding it again undoes an earlier dismissal of the same folder.
       next.dismissedAccountIds = next.dismissedAccountIds.filter(id => id !== account.id);

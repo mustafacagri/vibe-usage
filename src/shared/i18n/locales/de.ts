@@ -426,6 +426,7 @@ export const de: Messages = {
   accountNotSignedIn: 'Derzeit nicht angemeldet.',
   error_antigravity_switch_failed: 'Die aktive Antigravity-Anmeldung konnte nicht gewechselt werden.',
   error_antigravity_no_backup: 'Auf diesem Gerät wurde keine gesicherte Antigravity-Anmeldung gefunden.',
+  monitorCodexLogin: 'Standardanmeldung von Codex überwachen',
   codexDefaultLogin: 'Standardanmeldung · {name}',
   switchAccountBtn: 'Zu {name} wechseln',
   activeLoginBadge: 'Antigravity läuft gerade mit diesem Konto',

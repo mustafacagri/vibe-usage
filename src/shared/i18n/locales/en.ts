@@ -420,6 +420,7 @@ export const en = {
   accountNotSignedIn: 'Not signed in right now.',
   error_antigravity_switch_failed: 'Could not switch the active Antigravity sign-in.',
   error_antigravity_no_backup: 'No backed-up Antigravity sign-in was found on this device.',
+  monitorCodexLogin: 'Monitor the default Codex login',
   codexDefaultLogin: 'Default login · {name}',
   switchAccountBtn: 'Switch to {name}',
   activeLoginBadge: 'Antigravity runs with this account now',

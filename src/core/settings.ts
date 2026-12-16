@@ -1,3 +1,4 @@
+import { isCodexHome } from '../shared/account-state.ts';
 import crypto from 'node:crypto';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -454,12 +455,10 @@ export function validateSettings(document: unknown): Settings {
     input.continueInOrder === undefined ? [] : validateToolList(input.continueInOrder, WORK_PROVIDER_IDS, 'invalid_provider_order');
   // A desktop login can change without changing the folder. Reserve the standard
   // home for observation and leave explicit CODEX_HOME profiles available for work.
-  const home = validatedAccounts.find(
-    a => a.providerId === 'codex' && a.id === 'codex:default' && a.configDir && path.basename(a.configDir) === '.codex'
-  );
-  if (home && (home.enabled || home.monitorOnly)) {
+  const home = validatedAccounts.find(isCodexHome);
+  if (home) {
+    if (home.enabled) home.monitorOnly = true;
     home.enabled = false;
-    home.monitorOnly = true;
     home.primary = false;
     const workers = validatedAccounts.filter(a => a.providerId === 'codex' && a.enabled);
     if (workers[0] && !workers.some(a => a.primary)) workers[0].primary = true;

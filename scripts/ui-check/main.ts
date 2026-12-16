@@ -223,7 +223,14 @@ async function checkAccountPriority(): Promise<void> {
     primary: i === 0,
     enabled: true
   }));
-  const home = { id: 'codex:default', providerId: codex.id, enabled: false, primary: false, monitorOnly: true as const };
+  const home = {
+    id: 'codex:default',
+    configDir: path.resolve('.codex'),
+    providerId: codex.id,
+    enabled: false,
+    primary: false,
+    monitorOnly: true as const
+  };
   state.settings.accounts = [home, ...profiles, ...state.settings.accounts.filter(a => a.providerId !== 'codex')];
   state.settings.compareAccounts = true;
   state.suggestions = [];
@@ -247,7 +254,13 @@ async function checkAccountPriority(): Promise<void> {
       return { ...w, usedPercent: 100 - left, remainingPercent: left, resetsAt: new Date(Date.now() + hours * 3600000).toISOString() };
     })
   }));
-  const login = { ...home, status: 'ok' as const, windows: [], accountKey: 'current', signedInAs: 'test@example.com' };
+  const login = {
+    ...home,
+    status: 'ok' as const,
+    windows: sample.windows.slice(0, 2),
+    accountKey: 'current',
+    signedInAs: 'test@example.com'
+  };
   codex.accounts.push(login);
   const active = codex.accounts[1];
   assert.ok(active);
@@ -342,8 +355,27 @@ async function checkAccountPriority(): Promise<void> {
     await screenshot(win, 'tr-codex-smart.png');
     assert.equal(await visible(`${card} .quota.codex-selected`), 2);
     assert.equal(await visible(`${card} .codex-monitor`), 0);
+    await run(win, `document.querySelector('${card} .account-priority').click()`);
+    await quiet(win);
+    const checkbox = `${panel} .codex-monitor input`;
+    for (const checked of [false, true]) {
+      await run(win, `document.querySelector('${checkbox}').click()`);
+      await quiet(win);
+      assert.equal(await run(win, `document.querySelector('${checkbox}').checked`), checked);
+      assert.equal(await visible(`${panel} .account-rank`), 6);
+    }
   } finally {
     win.destroy();
+  }
+
+  codex.accounts = [login];
+  state.settings.accounts = [home, ...state.settings.accounts.filter(a => a.providerId !== 'codex')];
+  const only = await openFixtureWindow(780, 980);
+  try {
+    await quiet(only);
+    assert.equal(await run(only, `document.querySelectorAll('.provider[data-provider="codex"] .quota').length`), 2);
+  } finally {
+    only.destroy();
   }
 }
 
