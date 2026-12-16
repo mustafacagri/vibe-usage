@@ -56,7 +56,8 @@ import {
   SUGGESTION_BUTTONS,
   successorName,
   toolLabel,
-  type FormatContext
+  type FormatContext,
+  type WindowView
 } from '../shared/format.ts';
 import {
   DEFAULT_LANGUAGE,
@@ -583,28 +584,146 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
   }
   const line = element('div', 'quota-line');
   line.append(element('span', 'quota-value', view.value));
-  // The countdown alone: the date it falls on is the tooltip.
+  const reset = resetNode(window, view);
+  if (reset) line.append(reset);
+  cell.append(line);
+  if (view.percent !== null) cell.append(quotaBar(view.percent, label ?? (owner ? `${owner} · ${view.label}` : view.label)));
+  if (view.note) cell.append(descriptionNode(view.note));
+  const runsOutInMs = runsOutIn(window, view);
+  if (runsOutInMs > 0) cell.append(element('div', 'quota-forecast', t('forecastOutIn', { time: formatDuration(runsOutInMs, language) })));
+  return cell;
+}
+
+// The countdown alone: the date it falls on is the tooltip.
+function resetNode(window: QuotaWindow, view: WindowView): HTMLElement | null {
   const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
   if (view.reset && resetMs > 0) {
     const reset = element('span', 'quota-reset', formatDuration(resetMs, language));
     reset.title = [view.reset, view.resetAt].filter(Boolean).join(' · ');
-    line.append(reset);
-  } else if (window.startsOnUse) {
-    // Not started: its clock runs from the account's next use, so there is nothing to count down.
-    const reset = element('span', 'quota-reset', t('notStarted'));
-    reset.title = view.reset;
-    line.append(reset);
+    return reset;
   }
-  cell.append(line);
-  if (view.percent !== null) cell.append(quotaBar(view.percent, label ?? (owner ? `${owner} · ${view.label}` : view.label)));
-  if (view.note) {
-    const node = element('div', 'quota-description', view.note);
-    node.title = view.note;
-    cell.append(node);
+  if (!window.startsOnUse) return null;
+  // Not started: its clock runs from the account's next use, so there is nothing to count down.
+  const reset = element('span', 'quota-reset', t('notStarted'));
+  reset.title = view.reset;
+  return reset;
+}
+
+function descriptionNode(note: string): HTMLElement {
+  const node = element('div', 'quota-description', note);
+  node.title = note;
+  return node;
+}
+
+// How long the window lasts at this pace; NaN or not above zero: no forecast.
+const runsOutIn = (window: QuotaWindow, view: WindowView): number =>
+  view.percent !== null && window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
+
+// ------------------------------------------------- 5-hour and weekly in one box
+
+// A tool's 5-hour and weekly limits of one model group, for the tools Settings lists in
+// combinedLimits: one box per account, the 5-hour part over the weekly one.
+interface LimitPair {
+  short: QuotaWindow;
+  week: QuotaWindow;
+}
+type LimitRow = QuotaWindow | LimitPair;
+const isPair = (row: LimitRow): row is LimitPair => 'week' in row;
+
+function pairRows(providerId: ProviderId, limits: readonly QuotaWindow[]): LimitRow[] {
+  if (!current().settings.combinedLimits.includes(providerId)) return [...limits];
+  const of = (minutes: number) => (w: QuotaWindow) => cadenceMinutes(w) === minutes;
+  const used = new Set<QuotaWindow>();
+  const rows: LimitRow[] = [];
+  for (const window of limits) {
+    if (used.has(window)) continue;
+    const short = of(MINUTES.FIVE_HOURS)(window);
+    const partner =
+      short || of(MINUTES.WEEK)(window)
+        ? limits.find(w => w !== window && !used.has(w) && w.scope === window.scope && of(short ? MINUTES.WEEK : MINUTES.FIVE_HOURS)(w))
+        : undefined;
+    if (partner) {
+      used.add(partner);
+      rows.push(short ? { short: window, week: partner } : { short: partner, week: window });
+    } else rows.push(window);
   }
-  const runsOutInMs = window.exhaustsAt ? Date.parse(window.exhaustsAt) - Date.now() : NaN;
-  if (view.percent !== null && runsOutInMs > 0)
-    cell.append(element('div', 'quota-forecast', t('forecastOutIn', { time: formatDuration(runsOutInMs, language) })));
+  return rows;
+}
+
+// "5 hours · Weekly", after the model group when it has one.
+function rowLabel(row: LimitRow): string {
+  if (!isPair(row)) return limitLabel(row);
+  const { label: short } = describeWindow(row.short, format());
+  const { label: week } = describeWindow(row.week, format());
+  return [row.short.scope, short, week].filter(Boolean).join(' · ');
+}
+
+// The weekly limit is spent and resets later: the box says only when.
+function spentWeekMs(week: QuotaWindow, account: MeasuredAccount): number {
+  const view = describeWindow(week, { ...format(), account });
+  const resetMs = week.resetsAt ? Date.parse(week.resetsAt) - Date.now() : NaN;
+  return view.percent === 0 && resetMs > 0 ? resetMs : NaN;
+}
+
+// One of the two parts: what is left (the forecast beside it, in short), the countdown, the bar.
+function pairPart(window: QuotaWindow | undefined, account: MeasuredAccount, tag: MessageKey, owner?: string): HTMLElement {
+  const part = element('div', tag === 'tagWeekly' ? 'quota-part week' : 'quota-part');
+  const paused = window ? pausedNote(window, account) : missingNote(account);
+  if (!window || paused) {
+    part.append(element('span', 'quota-note', paused ?? missingNote(account)));
+    return part;
+  }
+  const view = describeWindow(window, { ...format(), account });
+  part.classList.toggle('low', isLowQuota(view.percent, current().settings.lowQuotaPercent));
+  part.classList.toggle('stale', !!view.freshness);
+  const line = element('div', 'quota-line');
+  const value = element('span', 'quota-value');
+  value.append(element('span', 'quota-tag', t(tag)), view.value);
+  const runsOutInMs = runsOutIn(window, view);
+  if (runsOutInMs > 0) {
+    const forecast = t('forecastOutIn', { time: formatDuration(runsOutInMs, language) });
+    const node = element('span', 'quota-inline-forecast', `~${formatDuration(runsOutInMs, language)}`);
+    node.title = forecast;
+    value.append(node);
+  }
+  line.append(value);
+  const reset = resetNode(window, view);
+  if (reset) line.append(reset);
+  part.append(line);
+  if (view.percent !== null) part.append(quotaBar(view.percent, owner ? `${owner} · ${view.label}` : view.label));
+  if (view.note) part.append(descriptionNode(view.note));
+  return part;
+}
+
+function pairCell(row: LimitPair, account: MeasuredAccount, label?: string, owner?: string): HTMLElement {
+  const windows = shownWindows(account);
+  const short = windows.find(w => w.id === row.short.id);
+  const week = windows.find(w => w.id === row.week.id);
+  if (!short && !week) {
+    const cell = gapCell(missingNote(account), account);
+    if (label) cell.prepend(element('span', 'quota-label', label));
+    return cell;
+  }
+  const cell = element('div', 'quota quota-pair');
+  cell.classList.toggle('codex-selected', matchesCodexLogin(account));
+  cell.classList.toggle('in-use', isActiveAntigravity(providerById(account.providerId), account));
+  if (account.status === 'stale') cell.title = formatFreshness(account.fetchedAt, 'stale', { ...format(), account });
+  if (label) {
+    const name = element('span', 'quota-label', label);
+    name.title = label;
+    cell.append(name);
+  }
+  const spentMs = week ? spentWeekMs(week, account) : NaN;
+  if (week && spentMs > 0) {
+    cell.classList.add('spent');
+    const spent = element('div', 'quota-spent');
+    const time = element('span', 'quota-spent-time', formatDuration(spentMs, language));
+    time.title = describeWindow(week, { ...format(), account }).resetAt;
+    spent.append(element('span', 'quota-spent-label', t('weeklyLimitReached')), time);
+    cell.append(spent);
+    return cell;
+  }
+  cell.append(pairPart(short, account, 'tagFiveHours', owner), pairPart(week, account, 'tagWeekly', owner));
   return cell;
 }
 
@@ -898,11 +1017,12 @@ function accountBody(provider: Provider, shown: MeasuredAccount, accounts: reado
   const nodes: HTMLElement[] = [];
   const windows = shownWindows(shown);
   const { limits, details } = cardWindows(windows);
-  if (limits.length)
+  const rows = pairRows(provider.id, limits);
+  if (rows.length)
     nodes.push(
       limitGrid(
-        limits.map(w => quotaCell(w, shown, limitLabel(w))),
-        perLine(limits.length, 3)
+        rows.map(row => (isPair(row) ? pairCell(row, shown, rowLabel(row)) : quotaCell(row, shown, limitLabel(row)))),
+        perLine(rows.length, 3)
       )
     );
   if (details.length)
@@ -933,14 +1053,19 @@ function missingNote(account: MeasuredAccount): string {
 }
 
 // One limit across accounts: its name over a line, then a box per account under its column.
-function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): HTMLElement {
+function compareRow(sample: LimitRow, accounts: readonly MeasuredAccount[]): HTMLElement {
   const row = element('div', 'compare');
   const title = element('div', 'compare-title');
-  title.append(element('span', '', limitLabel(sample)));
+  title.append(element('span', '', rowLabel(sample)));
   row.append(
     title,
     compareGrid(
       accounts.map(account => {
+        if (isPair(sample)) {
+          const cell = pairCell(sample, account, undefined, pickerName(account));
+          cell.prepend(accountHead(providerById(account.providerId), account, true));
+          return cell;
+        }
         const window = shownWindows(account).find(w => w.id === sample.id);
         const cell = window ? quotaCell(window, account, undefined, pickerName(account)) : gapCell(missingNote(account), account);
         cell.prepend(accountHead(providerById(account.providerId), account, true));
@@ -971,7 +1096,7 @@ function compareBody(provider: Provider, accounts: readonly MeasuredAccount[]): 
   // limits keep the headings, even when all that is shown is a status or sign-in.
   const heads = compareGrid(accounts.map(account => accountHead(provider, account, true)));
   if (limits.length) heads.classList.add('compare-heads');
-  const nodes = [heads, ...limits.map(w => compareRow(w, accounts))];
+  const nodes = [heads, ...pairRows(provider.id, limits).map(row => compareRow(row, accounts))];
   if (details.length) nodes.push(spendingDetails(details.map(w => compareRow(w, accounts))));
   const actions = accounts.map(account => compareActions(provider, account, accounts));
   if (actions.some(column => column.childElementCount)) nodes.push(compareGrid(actions));
@@ -2281,6 +2406,22 @@ function eyeIcon(struck: boolean): SVGSVGElement {
   return svg;
 }
 
+// The tools with a 5-hour and a weekly limit, which Settings can show in one box per account.
+const COMBINABLE_TOOLS: ReadonlySet<ProviderId> = new Set(['claude', 'codex', 'antigravity']);
+
+function combinedLimitsToggle(provider: Provider): HTMLElement {
+  const row = element('label', 'toggle-row combined-limits-row');
+  const input = element('input');
+  input.type = 'checkbox';
+  input.checked = current().settings.combinedLimits.includes(provider.id);
+  onChange(input, () => {
+    const others = current().settings.combinedLimits.filter(id => id !== provider.id);
+    return saveSettings({ combinedLimits: input.checked ? [...others, provider.id] : others });
+  });
+  row.append(input, element('span', '', t('combinedLimitsLabel')));
+  return row;
+}
+
 function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement {
   const { accounts, hiddenProviders } = current().settings;
   const owned = accounts.filter(a => a.providerId === provider.id && !isCodexHome(a)).sort(primaryFirst);
@@ -2337,6 +2478,7 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   }
   header.append(move(-1), move(1), toggle);
   card.append(header);
+  if (COMBINABLE_TOOLS.has(provider.id)) card.append(combinedLimitsToggle(provider));
   // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
   const home = provider.id === 'codex' && accounts.find(isCodexHome);

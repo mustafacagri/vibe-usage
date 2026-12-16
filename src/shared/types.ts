@@ -215,6 +215,8 @@ export interface Settings {
   notifications: boolean;
   // Show a tool's accounts side by side, one column each, instead of picking one to show.
   compareAccounts: boolean;
+  // Tools whose 5-hour and weekly limits share one box per account instead of a box each.
+  combinedLimits: ProviderId[];
   autoContinue: AutoContinue;
   returnToPrimary: ReturnToPrimary;
   reopenAfterRestart: ReopenAfterRestart;

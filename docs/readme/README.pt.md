@@ -46,6 +46,8 @@ regressivas mostram quando cada uma reinicia. Se uma atualização falhar, a úl
 claramente como desatualizada. Valores desconhecidos nunca aparecem como cota cheia. Passe o cursor sobre o ícone da
 bandeja para ver o que resta em cada ferramenta; se quiser, receba uma notificação quando um limite estiver a acabar ou
 voltar a ficar disponível. A app pode abrir ao iniciar sessão.
+Claude, Codex e Antigravity podem mostrar os limites de 5 horas e semanal de cada conta numa só caixa (Definições ›
+Contas; ativado no Codex por padrão): o semanal fica pequeno por baixo, e uma semana esgotada mostra só quando volta.
 
 </td>
 <td width="50%" valign="top">

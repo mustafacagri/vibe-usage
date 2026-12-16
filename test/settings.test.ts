@@ -32,6 +32,11 @@ test('defaults cover every tool work moves between and English; absent fields ge
   assert.equal(defaultSettings().compareAccounts, false);
   assert.equal(validateSettings({ ...base, compareAccounts: true }).compareAccounts, true);
   assert.throws(() => validateSettings({ ...base, compareAccounts: 1 }), /invalid_compare_accounts/);
+  assert.deepEqual(defaultSettings().combinedLimits, ['codex']);
+  assert.deepEqual(validateSettings({ ...base, combinedLimits: [] }).combinedLimits, []);
+  assert.deepEqual(validateSettings({ ...base, combinedLimits: ['claude', 'antigravity'] }).combinedLimits, ['claude', 'antigravity']);
+  assert.throws(() => validateSettings({ ...base, combinedLimits: ['nope'] }), /invalid_combined_limits/);
+  assert.throws(() => validateSettings({ ...base, combinedLimits: ['codex', 'codex'] }), /invalid_combined_limits/);
 });
 
 test('the data folder follows VIBE_DATA_DIR, else the platform convention', () => {
