@@ -427,6 +427,8 @@ export const de: Messages = {
   error_antigravity_switch_failed: 'Die aktive Antigravity-Anmeldung konnte nicht gewechselt werden.',
   error_antigravity_no_backup: 'Auf diesem Gerät wurde keine gesicherte Antigravity-Anmeldung gefunden.',
   codexSelected: 'Gewählt · {name}',
+  codexMonitorOnly: 'Standardanmeldung nur beobachten. Separate Profile für Aufgaben nutzen.',
+  codexDefaultLogin: 'Standardanmeldung · {name}',
   codexPrefer: '{name} für CLI',
   codexSelectionHint:
     'Nur für neue Codex-CLI-Sitzungen über Vibe Usage. Die Desktop-Anmeldung bleibt gleich. Erneut klicken, um die Auswahl aufzuheben.',

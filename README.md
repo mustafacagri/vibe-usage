@@ -127,6 +127,13 @@ to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is back
 and `agy --hub` restarts automatically. Pick the primary account, launch Claude Code with a specific account, and set the fallback
 order and the preferred model per tool.
 
+A Codex profile is a directory. Its label stays put when the login changes. The default login can change when you
+sign out or switch accounts. For a stable roster, use **Add Codex account** and sign in separately to each new
+profile, starting with the first free folder from `~/.codex-1`. Verify the quotas, then enable **Monitor the
+default login only** under **Settings › Accounts › Codex**. The default remains visible for inspection and is
+disabled for work in the saved account list. No credentials are copied. A signed-out account needs its own sign-in
+to report live quotas. While the window is visible, Vibe Usage checks local login changes every 15 seconds.
+
 Open **Account priority** on a comparison card or go to **Settings › Accounts**. Pick a number to move an account.
 Rank 1 is the main account (★). Moving an account immediately selects **Use this order when a limit runs out**.
 The default starts with ★ and picks the most remaining quota for handover. **Smart order** ranks eligible accounts

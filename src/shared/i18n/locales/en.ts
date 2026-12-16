@@ -421,6 +421,8 @@ export const en = {
   error_antigravity_switch_failed: 'Could not switch the active Antigravity sign-in.',
   error_antigravity_no_backup: 'No backed-up Antigravity sign-in was found on this device.',
   codexSelected: 'Selected · {name}',
+  codexMonitorOnly: 'Monitor the default login only. Use separate profiles for work.',
+  codexDefaultLogin: 'Default login · {name}',
   codexPrefer: 'Use {name} for CLI',
   codexSelectionHint: 'Only for new Codex CLI sessions started from Vibe Usage. Your desktop login stays the same. Click again to clear.',
   switchAccountBtn: 'Switch to {name}',

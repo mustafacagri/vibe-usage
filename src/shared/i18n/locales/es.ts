@@ -426,6 +426,8 @@ export const es: Messages = {
   error_antigravity_switch_failed: 'No se pudo cambiar la sesión activa de Antigravity.',
   error_antigravity_no_backup: 'No se encontró ninguna copia de seguridad de sesión de Antigravity en este dispositivo.',
   codexSelected: 'Elegida · {name}',
+  codexMonitorOnly: 'Solo supervisar la sesión predeterminada. Usar perfiles separados para trabajar.',
+  codexDefaultLogin: 'Sesión predeterminada · {name}',
   codexPrefer: '{name} para CLI',
   codexSelectionHint:
     'Solo para sesiones nuevas de Codex CLI iniciadas desde Vibe Usage. La cuenta de escritorio no cambia. Vuelve a pulsar para borrar la selección.',

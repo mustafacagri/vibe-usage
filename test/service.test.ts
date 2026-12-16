@@ -7,7 +7,7 @@ import { ProviderError } from '../src/core/errors.ts';
 import { createService, SIGN_IN_WINDOW_MS, type Service } from '../src/core/service.ts';
 import { defaultSettings, saveSettings, transactSettings } from '../src/core/settings.ts';
 import { moveAccount } from '../src/shared/account-state.ts';
-import { chooseSuccessor, isAccountEligible } from '../src/core/selection.ts';
+import { chooseSuccessor, isAccountEligible, selectAccount } from '../src/core/selection.ts';
 import { createClaudeProvider } from '../src/providers/claude.ts';
 import type { Clock } from '../src/providers/common.ts';
 import type { DiscoveredAccount, FetchResult, ProviderAdapter, RefreshContext } from '../src/providers/types.ts';
@@ -1261,4 +1261,81 @@ test('smart ranking reaches Vibe Usage order readers without replacing the manua
   assert.equal(restarted.snapshot().settings.preferredCodexAccountId, 'codex:full');
   await restarted.updateSettings({ accountStrategy: { codex: 'order' } });
   assert.deepEqual(await external(), original);
+});
+
+test('a changed Codex login replaces a spent reading before its reset, even on a slow profile', async t => {
+  const id = 'codex:default';
+  const home = found(id, { providerId: 'codex', primary: true, readEveryMinutes: 1440 });
+  let key: string | undefined = 'a'.repeat(64);
+  let reads = 0;
+  const p = adapter(
+    'codex',
+    () => [home],
+    () => {
+      reads++;
+      if (!key) return Promise.reject(new ProviderError('auth_missing'));
+      return Promise.resolve(
+        key.startsWith('a')
+          ? {
+              accountKey: key,
+              plan: 'plus',
+              signedInAs: 'a@example.com',
+              resetCredits: 3,
+              windows: [{ id: 'weekly', remainingPercent: 0, resetsAt: new Date(Date.now() + 86400000).toISOString() }]
+            }
+          : { accountKey: key, signedInAs: 'b@example.com', windows: [window('short', { remainingPercent: 83 })] }
+      );
+    }
+  );
+  p.currentAccountKey = () => Promise.resolve(key);
+  const dir = await tempDir(t, 'vibe-switch-');
+  const measurementsPath = path.join(dir, 'measurements.json');
+  const service = await createService({ settingsPath: path.join(dir, 'settings.json'), measurementsPath, providers: [p] });
+  await service.refresh();
+  assert.equal(await service.checkActiveSignIns(), false);
+  assert.equal(reads, 1);
+  key = 'b'.repeat(64);
+  assert.equal(await service.checkActiveSignIns(), true);
+  const live = measured(service, 'codex');
+  assert.equal(live.accountKey, key);
+  assert.equal(live.plan, undefined);
+  assert.equal(live.resetCredits, undefined);
+  assert.deepEqual(
+    live.windows.map(w => w.remainingPercent),
+    [83]
+  );
+  const saved = await fs.readFile(measurementsPath, 'utf8');
+  assert.ok(saved.includes(key) && !saved.includes('@') && !saved.includes('weekly'));
+  key = undefined;
+  await service.refresh('codex', { due: true });
+  assert.equal(measured(service, 'codex').status, 'auth_missing');
+  assert.deepEqual(measured(service, 'codex').windows, []);
+  assert.ok(!(await fs.readFile(measurementsPath, 'utf8')).includes(id));
+});
+
+test('a monitored default login is readable but never a CLI candidate or an external worker', async t => {
+  const main = found('codex:default', { providerId: 'codex', primary: true });
+  const other = found('codex:other', { providerId: 'codex' });
+  const p = adapter(
+    'codex',
+    () => [main, other],
+    a => Promise.resolve({ windows: [window('short', { remainingPercent: a.id === main.id ? 100 : 60 })] })
+  );
+  const { service, settingsPath } = await start(t, { providers: [p] });
+  const accounts = [
+    { ...main, enabled: false, monitorOnly: true as const, primary: false },
+    { ...other, primary: true }
+  ];
+  await service.updateSettings({ accounts, accountStrategy: { codex: 'smart' } });
+  const state = await service.refresh();
+  assert.equal(measured(service, 'codex').windows[0]?.remainingPercent, 100);
+  assert.equal(selectAccount(state, 'codex')?.id, other.id);
+  assert.equal(chooseSuccessor(state, other, 'accounts'), null);
+  assert.throws(() => selectAccount(state, 'codex', { accountId: main.id }), /account_not_found/);
+  const external = JSON.parse(await fs.readFile(settingsPath, 'utf8')) as { accounts: Account[] };
+  assert.equal(external.accounts.find(a => a.id === main.id)?.enabled, false);
+  const again = await createService({ settingsPath, providers: [p] });
+  assert.equal(again.snapshot().settings.accounts[0]?.monitorOnly, true);
+  await again.updateSettings({ accounts: [main, other] });
+  assert.equal(selectAccount(await again.refresh(), 'codex')?.id, main.id);
 });

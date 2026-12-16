@@ -98,6 +98,13 @@ oturumunu manuel olarak başka bir izole profile geçirebilirsin: önceki sistem
 zaman geri yüklenebilir, `agy --hub` yeniden başlatılır ve IDE yeniden başlatıldığında yeni hesaba geçer; kota
 azaldığında devam etme önerisi yalnızca açık onayınızla çalışır. Ana hesabı seç, Claude Code’u belirli bir hesapla
 başlat, yedek araç sırasını ve her araç için tercih edilen modeli belirle.
+
+Codex profili bir klasördür. Oturumu değiştirince klasörün adı aynı kalır. **Codex hesabı ekle** ile her hesabı
+ayrı bir klasörde açabilirsin. İlk boş klasör `~/.codex-1` ile başlayarak aranır. Kotaları doğruladıktan sonra
+**Ayarlar › Hesaplar › Codex** altında **Varsayılan oturumu yalnızca izle** seçeneğini açabilirsin. Varsayılan
+oturum ekranda kalır, işlere ayrılan hesap listesinden çıkarılır. Giriş dosyaları kopyalanmaz. Bir hesabın güncel
+kotasını okumak için açık bir oturumu gerekir. Pencere görünürken yerel giriş değişiklikleri 15 saniyede bir kontrol edilir.
+
 Karşılaştırma kartındaki **Hesap önceliği** düğmesinden veya **Ayarlar › Hesaplar** bölümünden her hesabın
 sıra numarasını seçebilirsin. İlk sıradaki hesap ana hesap olur (★). Değişiklik yeni başlatmalarda hemen geçerli olur
 ve **Limit dolunca bu sırayı kullan** seçeneğini açar. Varsayılan modda önce ★ ile başlanır ve devir sırasında en çok

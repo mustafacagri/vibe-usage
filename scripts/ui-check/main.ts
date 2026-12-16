@@ -217,7 +217,7 @@ async function checkAccountPriority(): Promise<void> {
   const sample = state.providers.find(p => p.id === 'claude')?.accounts[0];
   assert.ok(codex && sample);
   const profiles = ['Ana', 'Proje', 'Ofis', 'Kişisel', 'Test', 'Yedek'].map((label, i) => ({
-    id: `codex:profile${i}`,
+    id: i === 0 ? 'codex:default' : `codex:profile${i}`,
     providerId: codex.id,
     label,
     primary: i === 0,
@@ -352,6 +352,16 @@ async function checkAccountPriority(): Promise<void> {
     );
     assert.equal(await run(win, `document.querySelectorAll('${card} .compare .account-name')[5].textContent`), 'Kişisel');
     await screenshot(win, 'tr-codex-smart.png');
+    await run(win, `document.querySelector('${card} .account-priority').click()`);
+    await quiet(win);
+    await run(win, `document.querySelector('${panel} .codex-monitor-toggle input').click()`);
+    await quiet(win);
+    assert.equal(await visible(`${panel} .account-rank`), 5);
+    await run(win, "document.querySelector('#settings-dialog').close()");
+    await quiet(win);
+    assert.equal(await visible(`${card} .codex-choice`), 5);
+    assert.equal(await visible(`${card} .codex-monitor`), 1);
+    await screenshot(win, 'tr-codex-monitor.png');
   } finally {
     win.destroy();
   }

@@ -8,8 +8,8 @@ import type { Account } from '../shared/types.ts';
 import { sha256Prefix } from './common.ts';
 
 const ID_HASH_LENGTH = 12;
-// Numbered folders the app creates for new accounts: `.codex-2`, `.codex-3`, …
-const FIRST_NEW_PROFILE = 2;
+// The default Codex home is a mutable login, outside the numbered CLI profiles.
+const FIRST_NEW_PROFILE = { codex: 1, claude: 2 };
 const MAX_NEW_PROFILE = 99;
 const PROFILE_NAME = /^[a-zA-Z0-9_-]+$/;
 // Sibling folders that are copies rather than profiles (`.claude-backup`, `.codex-old`).
@@ -62,7 +62,7 @@ export async function createProfileFolder(
   home: string,
   isFree: (dir: string) => Promise<boolean>
 ): Promise<string> {
-  for (let n = FIRST_NEW_PROFILE; n <= MAX_NEW_PROFILE; n++) {
+  for (let n = FIRST_NEW_PROFILE[providerId]; n <= MAX_NEW_PROFILE; n++) {
     const dir = path.join(home, `${PROFILE_DIRS[providerId]}-${n}`);
     try {
       await fsp.mkdir(dir, { mode: 0o700 });

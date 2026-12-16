@@ -24,7 +24,7 @@ export const primaryFirst = (a: Account, b: Account): number => Number(b.primary
 
 // Insert a profile at the chosen rank without moving another tool's slots. Rank one owns the star.
 export function moveAccount(accounts: readonly Account[], account: Account, index: number): Account[] {
-  const owned = accounts.filter(a => a.providerId === account.providerId).sort(primaryFirst);
+  const owned = accounts.filter(a => a.providerId === account.providerId && !a.monitorOnly).sort(primaryFirst);
   const from = owned.findIndex(a => a.id === account.id);
   if (from < 0 || index < 0 || index >= owned.length) return [...accounts];
   const [moved] = owned.splice(from, 1);
@@ -32,7 +32,7 @@ export function moveAccount(accounts: readonly Account[], account: Account, inde
   owned.splice(index, 0, moved);
   let slot = 0;
   return accounts.map(a => {
-    if (a.providerId !== account.providerId) return a;
+    if (a.providerId !== account.providerId || a.monitorOnly) return a;
     const next = owned[slot++];
     return next ? { ...next, primary: next === owned[0] } : a;
   });

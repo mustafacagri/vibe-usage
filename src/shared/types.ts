@@ -152,6 +152,8 @@ export interface Account {
   email?: string;
   // How often the background refresh reads it (one of ACCOUNT_READ_MINUTES); unset: automatic.
   readEveryMinutes?: number;
+  // Read the mutable Codex login, but disable it for work (including external readers).
+  monitorOnly?: true;
   primary: boolean;
   enabled: boolean;
 }

@@ -397,6 +397,8 @@ export const zh: Messages = {
   error_antigravity_switch_failed: '无法切换当前活动的 Antigravity 登录。',
   error_antigravity_no_backup: '在此设备上未找到备份的 Antigravity 登录。',
   codexSelected: '已选 · {name}',
+  codexMonitorOnly: '仅监控默认登录，使用其他配置执行任务',
+  codexDefaultLogin: '默认登录 · {name}',
   codexPrefer: 'CLI 使用 {name}',
   codexSelectionHint: '仅适用于从 Vibe Usage 启动的新 Codex CLI 会话。桌面应用的登录账号保持不变。再次点击即可取消选择。',
   switchAccountBtn: '切换到 {name}',

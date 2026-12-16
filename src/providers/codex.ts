@@ -410,6 +410,8 @@ export function createCodexProvider(options: CodexProviderOptions = {}): Provide
     id: 'codex',
     fetchTimeoutMs: PROBE_REQUESTS * RPC_TIMEOUT_MS + SHUTDOWN_GRACE_MS,
     discover: () => discoverCodexAccounts(home, env).catch((): Discovery => ({ kind: 'unknown', accounts: [] })),
+    currentAccountKey: async (account, context) =>
+      (await readLocalSignIn(account.configDir ?? defaultConfigDir, options.clock, context)).key,
     startWindow: (account, context) => startCodexWindow(account.configDir ?? defaultConfigDir, context, options),
     async fetch(account, context) {
       const configDir = account.configDir ?? defaultConfigDir;

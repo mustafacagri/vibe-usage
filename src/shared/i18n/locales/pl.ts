@@ -421,6 +421,8 @@ export const pl: Messages = {
   error_antigravity_switch_failed: 'Nie udało się przełączyć aktywnego logowania Antigravity.',
   error_antigravity_no_backup: 'Na tym urządzeniu nie znaleziono kopii zapasowej logowania Antigravity.',
   codexSelected: 'Wybrane · {name}',
+  codexMonitorOnly: 'Tylko obserwuj domyślną sesję. Do pracy używaj osobnych profili.',
+  codexDefaultLogin: 'Sesja domyślna · {name}',
   codexPrefer: '{name} dla CLI',
   codexSelectionHint:
     'Tylko dla nowych sesji Codex CLI z Vibe Usage. Konto w aplikacji pozostaje bez zmian. Kliknij ponownie, aby cofnąć wybór.',

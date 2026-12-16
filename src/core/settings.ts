@@ -32,11 +32,11 @@ import { hasControlChars, normalizeEmail } from './model.ts';
 import { withSettingsLock } from './settings-lock.ts';
 
 // 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows, startHiddenGroups.
-// 4: account order and Codex launch preference. An older reader
+// 4: account order and Codex launch preference. 5: monitor-only default profile. An older reader
 // refuses a key it does not know and would call the file damaged; the higher version tells it the
 // file is a newer version's, which it then leaves alone. Older files read here unchanged.
-const SETTINGS_SCHEMA_VERSION = 4;
-const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, 2, 3, SETTINGS_SCHEMA_VERSION];
+const SETTINGS_SCHEMA_VERSION = 5;
+const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, 2, 3, 4, SETTINGS_SCHEMA_VERSION];
 const SETTINGS_FILE = 'settings.json';
 // The last document that validated before it was replaced.
 const BACKUP_SUFFIX = '.bak';
@@ -95,6 +95,7 @@ const ACCOUNT_KEYS = [
   'origin',
   'signInUntil',
   'readEveryMinutes',
+  'monitorOnly',
   'email'
 ];
 const WINDOW_KEYS = ['x', 'y', 'width', 'height'];
@@ -164,6 +165,11 @@ function validateAccount(input: unknown, ids: Set<string>, primaries: Set<Provid
   check(labelKey === undefined || isOneOf(ACCOUNT_LABEL_KEYS, labelKey), 'invalid_account_label');
   check(!hasControlChars(label), 'invalid_account_label');
   check(typeof primary === 'boolean' && typeof enabled === 'boolean' && isOptionalBoolean(configDirExplicit), 'invalid_account_flags');
+  check(
+    input.monitorOnly === undefined ||
+      (input.monitorOnly === true && providerId === 'codex' && id === 'codex:default' && !enabled && !primary),
+    'invalid_account_flags'
+  );
   check(origin === undefined || isOneOf(ACCOUNT_ORIGINS, origin), 'invalid_account_flags');
   check(signInUntil === undefined || (typeof signInUntil === 'number' && Number.isFinite(signInUntil)), 'invalid_account_flags');
   check(
@@ -184,6 +190,7 @@ function validateAccount(input: unknown, ids: Set<string>, primaries: Set<Provid
     // Only a pending account waits for a sign-in; without a time, its sign-in is closed.
     ...(origin === 'pending' && typeof signInUntil === 'number' ? { signInUntil } : {}),
     ...(email === undefined ? {} : { email: normalizeEmail(email) }),
+    ...(input.monitorOnly === true ? { monitorOnly: true as const } : {}),
     ...(isOneOf(ACCOUNT_READ_MINUTES, readEveryMinutes) ? { readEveryMinutes } : {}),
     primary,
     enabled
@@ -439,7 +446,7 @@ export function validateSettings(document: unknown): Settings {
       const account = typeof item.id === 'string' && byId.get(item.id);
       check(!!account && typeof item.primary === 'boolean', 'invalid_accounts');
       byId.delete(account.id);
-      check(!item.primary || !primaries.has(account.providerId), 'duplicate_primary');
+      check(!item.primary || (!account.monitorOnly && !primaries.has(account.providerId)), 'duplicate_primary');
       if (item.primary) primaries.add(account.providerId);
       return { ...account, primary: item.primary };
     });

@@ -410,6 +410,8 @@ export const ko: Messages = {
   error_antigravity_switch_failed: '활성 Antigravity 로그인을 전환하지 못했습니다.',
   error_antigravity_no_backup: '이 기기에서 백업된 Antigravity 로그인을 찾을 수 없습니다.',
   codexSelected: '선택됨 · {name}',
+  codexMonitorOnly: '기본 로그인은 모니터링만 하고 작업에는 별도 프로필 사용',
+  codexDefaultLogin: '기본 로그인 · {name}',
   codexPrefer: 'CLI에 {name} 사용',
   codexSelectionHint:
     'Vibe Usage에서 시작한 새 Codex CLI 세션에만 적용됩니다. 데스크톱 계정은 바뀌지 않습니다. 다시 클릭하면 선택이 해제됩니다.',

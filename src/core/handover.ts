@@ -382,6 +382,8 @@ async function resolveHandover(
     return { to: choice.providerId, decision: choice };
   };
   const { to, decision } = target();
+  if (to === 'codex' && state.settings.accounts.some(a => a.monitorOnly) && !primaryAccount(state, to))
+    throw new AppError('no_verified_quota');
   const mapping = await getMappedModel(context.sessionModel, to, state.settings.preferredModels, {
     homeDir,
     cacheDir: dataDir,

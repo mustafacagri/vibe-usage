@@ -415,6 +415,8 @@ export const ja: Messages = {
   error_antigravity_switch_failed: 'アクティブな Antigravity のサインインを切り替えられませんでした。',
   error_antigravity_no_backup: 'このデバイスにバックアップ済みの Antigravity サインインが見つかりませんでした。',
   codexSelected: '選択中 · {name}',
+  codexMonitorOnly: '既定のログインは監視のみにし、作業には別のプロファイルを使用する',
+  codexDefaultLogin: '既定のログイン · {name}',
   codexPrefer: 'CLI で {name} を使用',
   codexSelectionHint:
     'Vibe Usage から開始する新しい Codex CLI セッションにのみ適用されます。デスクトップのアカウントは変わりません。再度クリックすると解除できます。',

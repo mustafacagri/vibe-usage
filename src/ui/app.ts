@@ -1439,7 +1439,8 @@ function compactHead(provider: Provider, account: MeasuredAccount, many: boolean
 // full card does. A narrow window puts the tool's name on its own line above the table.
 function compactRow(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
-  const lines = compactLines(state, Date.now(), current().settings.hiddenLimitGroups);
+  const lines = compactLines(state, Date.now(), current().settings.hiddenLimitGroups).filter(line => !line.account.monitorOnly);
+  if (!lines.length && state.accounts.some(a => a.monitorOnly)) return providerCard(state);
   const accounts = lines.map(line => line.account);
   const samples = new Map<string, QuotaWindow>();
   for (const line of lines) if (!line.note) for (const w of line.account.windows) if (!samples.has(w.id)) samples.set(w.id, w);
@@ -1626,7 +1627,8 @@ function providerCard(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
   const section = element('section', 'provider');
   section.dataset.provider = provider.id;
-  const accounts = displayAccounts(state);
+  const monitor = state.accounts.find(a => a.monitorOnly);
+  const accounts = displayAccounts(state).filter(a => !a.monitorOnly);
   const compare = current().settings.compareAccounts && accounts.length > 1;
   const shown = compare
     ? undefined
@@ -1636,15 +1638,38 @@ function providerCard(state: ProviderState): HTMLElement {
   section.append(cardHeader(provider, accounts, shown));
   const issue = current().serviceIssues?.find(entry => entry.providerId === provider.id);
   if (issue) section.append(serviceIssueNote(issue));
+  if (monitor) {
+    const match = monitor.accountKey && accounts.find(a => a.accountKey === monitor.accountKey && a.status === 'ok');
+    const login = match ? accountName(match) : formatAccountName({ signedInAs: monitor.signedInAs ?? '', labelKey: 'defaultAccount' }, t);
+    const heading = element('div', 'codex-monitor', t('codexDefaultLogin', { name: login }));
+    heading.title = monitor.configDir ?? '';
+    section.append(heading);
+    if (!match) {
+      const limits = shownWindows(monitor).filter(w => w.section !== 'details');
+      if (monitor.status === 'ok' && limits.length)
+        section.append(
+          limitGrid(
+            limits.map(w => quotaCell(w, monitor, limitLabel(w))),
+            perLine(limits.length, 3)
+          )
+        );
+      else section.append(element('div', 'empty', accountMessage(provider, monitor, state.accounts) || t('noDataYet')));
+    }
+  }
   if (compare) section.append(...compareBody(provider, accounts));
   else if (shown) section.append(...accountBody(provider, shown, accounts));
-  else
+  else if (!monitor)
     section.append(
       element('div', 'empty', statusMessage(state) || t('status_no_accounts')),
       toolCannotStart(state) ? checkInstallButton() : signInButton(provider)
     );
   if (provider.id === 'codex') {
     const notes = element('div', 'codex-notes');
+    const home = accounts.find(a => a.id === 'codex:default' && a.status === 'ok');
+    if (home?.signedInAs)
+      notes.append(
+        element('div', 'codex-monitor', t('codexDefaultLogin', { name: formatAccountName({ signedInAs: home.signedInAs }, t) }))
+      );
     if (section.querySelector('.codex-choice')) notes.append(element('div', '', t('codexSelectionHint')));
     if (compare) {
       // Only matching account identities establish a shared quota. Equal percentages do not.
@@ -2267,7 +2292,7 @@ function eyeIcon(struck: boolean): SVGSVGElement {
 
 function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement {
   const { accounts, hiddenProviders } = current().settings;
-  const owned = accounts.filter(a => a.providerId === provider.id).sort(primaryFirst);
+  const owned = accounts.filter(a => a.providerId === provider.id && !a.monitorOnly).sort(primaryFirst);
   const hidden = hiddenProviders.includes(provider.id);
   const card = element('div', 'provider-settings-card');
   card.dataset.provider = provider.id;
@@ -2323,6 +2348,35 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   card.append(header);
   // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
+  const home = provider.id === 'codex' && accounts.find(a => a.id === 'codex:default' && (a.enabled || a.monitorOnly));
+  if (home) {
+    const row = element('label', 'toggle-row codex-monitor-toggle');
+    const input = element('input');
+    input.type = 'checkbox';
+    input.checked = !!home.monitorOnly;
+    row.title = home.configDir ?? '';
+    onChange(input, async () => {
+      const monitor = input.checked;
+      await editAccounts(({ accounts }) => {
+        const first = accounts.find(a => a.providerId === 'codex' && a.enabled && a.id !== home.id);
+        return {
+          accounts: accounts.map(a => {
+            if (a.id === home.id) {
+              const { monitorOnly: _old, ...rest } = a;
+              return monitor
+                ? { ...rest, monitorOnly: true as const, enabled: false, primary: false }
+                : { ...rest, enabled: true, primary: !accounts.some(b => b.providerId === 'codex' && b.primary) };
+            }
+            return monitor && home.primary && a === first ? { ...a, primary: true } : a;
+          })
+        };
+      });
+    });
+    row.append(input, element('span', '', t('codexMonitorOnly')));
+    rows.append(row);
+    const login = measuredAccount(home)?.signedInAs;
+    if (login) rows.append(element('div', 'codex-monitor', t('codexDefaultLogin', { name: formatAccountName({ signedInAs: login }, t) })));
+  }
   if (provider.runsWork && owned.length > 1) {
     const mode = element('div', 'account-order');
     mode.id = `strategy-${provider.id}`;

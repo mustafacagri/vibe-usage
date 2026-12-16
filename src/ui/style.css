@@ -767,6 +767,12 @@ main {
   text-overflow: ellipsis;
 }
 
+.codex-monitor {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .codex-notes {
   display: grid;
   gap: 4px;

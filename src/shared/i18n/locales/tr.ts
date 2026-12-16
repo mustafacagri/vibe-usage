@@ -411,6 +411,8 @@ export const tr: Messages = {
   error_antigravity_switch_failed: 'Etkin Antigravity oturumu değiştirilemedi.',
   error_antigravity_no_backup: 'Bu cihazda yedeklenmiş bir Antigravity oturumu bulunamadı.',
   codexSelected: 'Seçili · {name}',
+  codexMonitorOnly: 'Varsayılan oturumu yalnızca izle. İşler için ayrı profilleri kullan.',
+  codexDefaultLogin: 'Varsayılan oturum · {name}',
   codexPrefer: 'CLI için {name}',
   codexSelectionHint:
     'Yalnızca Vibe Usage ile başlatılan yeni Codex CLI oturumları için geçerli. Masaüstü hesabın değişmez. Kaldırmak için tekrar tıkla.',

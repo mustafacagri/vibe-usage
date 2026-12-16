@@ -423,6 +423,8 @@ export const pt: Messages = {
   error_antigravity_switch_failed: 'Não foi possível trocar o login ativo do Antigravity.',
   error_antigravity_no_backup: 'Nenhum backup de login do Antigravity foi encontrado neste dispositivo.',
   codexSelected: 'Selecionada · {name}',
+  codexMonitorOnly: 'Apenas monitorar a sessão padrão. Usar perfis separados para o trabalho.',
+  codexDefaultLogin: 'Sessão padrão · {name}',
   codexPrefer: '{name} para CLI',
   codexSelectionHint:
     'Só para novas sessões do Codex CLI iniciadas pelo Vibe Usage. A conta do aplicativo não muda. Clique de novo para desmarcar.',

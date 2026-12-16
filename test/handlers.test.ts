@@ -272,7 +272,7 @@ test('adding an account creates the next profile folder and opens its sign-in th
   await assert.rejects(handlers.signIn('codex', 'codex:missing'), /account_not_found/);
 
   const first = (await handlers.addAccount('codex')).settings.accounts.find(a => a.providerId === 'codex');
-  const folder = path.join(home, '.codex-3');
+  const folder = path.join(home, '.codex-1');
   assert.deepEqual(
     [first?.configDir, first?.labelKey, first?.label, first?.primary, first?.origin],
     [folder, 'newAccount', undefined, true, 'pending'],
@@ -315,7 +315,7 @@ test('adding an account creates the next profile folder and opens its sign-in th
 
   // A sign-in that closes without one withdraws its account; the next account reuses its folder.
   const second = (await handlers.addAccount('codex')).settings.accounts.filter(a => a.providerId === 'codex').at(-1);
-  const abandoned = path.join(home, '.codex-4');
+  const abandoned = path.join(home, '.codex-3');
   assert.deepEqual([second?.configDir, second?.primary, second?.origin], [abandoned, false, 'pending']);
   const closed = timers.filter(timer => timer.ms === SIGN_IN_WINDOW_MS).at(-1);
   assert.ok(closed);

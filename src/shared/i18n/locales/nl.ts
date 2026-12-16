@@ -425,6 +425,8 @@ export const nl: Messages = {
   error_antigravity_switch_failed: 'De actieve Antigravity-aanmelding kon niet worden gewisseld.',
   error_antigravity_no_backup: 'Er is geen back-up van een Antigravity-aanmelding op dit apparaat gevonden.',
   codexSelected: 'Gekozen · {name}',
+  codexMonitorOnly: 'Standaardaanmelding alleen volgen. Gebruik aparte werkprofielen.',
+  codexDefaultLogin: 'Standaardaanmelding · {name}',
   codexPrefer: '{name} voor CLI',
   codexSelectionHint:
     'Alleen voor nieuwe Codex CLI-sessies via Vibe Usage. Het desktopaccount blijft hetzelfde. Klik opnieuw om te deselecteren.',
