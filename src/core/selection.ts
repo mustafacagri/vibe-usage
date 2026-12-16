@@ -158,10 +158,7 @@ export function continuationCapacity(state: QuotaState, account: MeasuredAccount
 }
 
 // Bound the time bonus so a nearly empty account cannot win just because it resets soon.
-function smartScore(account: MeasuredAccount | null, model: string | undefined, now: number): number {
-  const usable = usableModel(account, model, now);
-  if (!usable) return -1;
-  const { windows } = relevantWindows(account, usable.model);
+function smartScore(account: MeasuredAccount | null, windows: QuotaWindow[], now: number): number {
   const left = smartCapacity(account, windows);
   const shortest = Math.min(...windows.map(cadenceMinutes));
   if (!Number.isFinite(shortest) || shortest >= MINUTES.WEEK) return left;
@@ -175,6 +172,28 @@ function smartScore(account: MeasuredAccount | null, model: string | undefined, 
       })
   );
   return left * (1 + 0.5 * elapsed);
+}
+
+// Display low and blocked accounts separately even though neither can be auto-selected.
+// Two exhausted windows must BOTH reset before an account is worth trying again.
+const rankTier = { unknown: 0, spent: 1, low: 2, eligible: 3 } as const;
+function smartRank(account: MeasuredAccount | null, model: string | undefined, now: number) {
+  const unknown = { tier: rankTier.unknown, score: 0 };
+  if (!isMeasurementFresh(account, now)) return unknown;
+  const usable = usableModel(account, model, now);
+  const { windows, family, scoped } = relevantWindows(account, usable?.model ?? model);
+  if (!windows.length || (family?.scopeRequired && !scoped) || !windows.every(isWindowKnown)) return unknown;
+  const exhausted = windows.filter(w => w.remainingPercent === 0);
+  if (exhausted.length) {
+    const availableAt = Math.max(
+      ...exhausted.map(w => {
+        const reset = Date.parse(w.resetsAt ?? '');
+        return reset > now ? reset : Number.MAX_SAFE_INTEGER;
+      })
+    );
+    return { tier: rankTier.spent, score: -availableAt };
+  }
+  return { tier: usable ? rankTier.eligible : rankTier.low, score: smartScore(account, windows, now) };
 }
 
 // The green preference only applies to new launches. The star and saved ranks break
@@ -191,10 +210,10 @@ function rankedAccounts(
   const smart = state.settings.accountStrategy?.[providerId] === 'smart';
   return accounts
     .map(account => {
-      const score = smart ? smartScore(measuredAccount(state, account), model, now) : 0;
-      return { account, score, selected: Number(score >= 0 && account.id === preferred) };
+      const rank = smart ? smartRank(measuredAccount(state, account), model, now) : { tier: rankTier.eligible, score: 0 };
+      return { account, ...rank, selected: Number(rank.tier === rankTier.eligible && account.id === preferred) };
     })
-    .sort((a, b) => b.selected - a.selected || b.score - a.score || primaryFirst(a.account, b.account))
+    .sort((a, b) => b.selected - a.selected || b.tier - a.tier || b.score - a.score || primaryFirst(a.account, b.account))
     .map(entry => entry.account);
 }
 

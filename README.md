@@ -136,15 +136,18 @@ For Codex with both limits, smart order estimates usable quota as `5h remaining 
 using percentage points. The 17% weekly cost is an estimate. Other tools use their lowest relevant remaining
 percentage. A running short window earns a bonus of up to 50%, proportional to the time elapsed. At one hour
 to reset, 80% scores 112 with 17% or more weekly, or 56 with 8.5% weekly. An idle or missing clock adds nothing.
-Scores only determine order. Actual percentages stay visible. The effective order is available to readers of
+The order updates on quota refresh. Profiles below the launch threshold follow eligible ones. Exhausted profiles
+come next, ordered by when all blocking limits reset. Unverified profiles come last. An idle Codex 5h window
+shows a pause while the weekly quota is spent. The effective order is available to readers of
 `settings.json` such as the Vibe Usage order option in vibe-skills. `status --json` includes `smartOrder` in smart mode.
 
 Each relevant limit must be verified above 5%. A stopped session also needs 20% capacity, measured in smart
 mode before the time bonus and otherwise against each limit. Profiles sharing the spent Codex quota are skipped.
 Choose the automatic continuation scope in **Settings › Automation**. Changing the order leaves running sessions alone.
 
-On a Codex card, **Switch to** marks the preferred profile for new launches from Vibe Usage in green. Click it
-again to clear the preference. It leaves ★, the backup order and open Codex windows unchanged. Explicit project
+On a Codex card, **Use … for CLI** marks the preferred profile for new Codex CLI sessions started from Vibe Usage in green. Click it
+again to clear the preference. The desktop login, plain `codex` command, ★ and backup order stay unchanged.
+Profiles using the same Codex account share one quota. Choosing another such profile adds no capacity. Explicit project
 and CLI choices take precedence. If the preferred profile lacks verified quota, normal account selection applies.
 
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.

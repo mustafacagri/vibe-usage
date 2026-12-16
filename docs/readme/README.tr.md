@@ -108,16 +108,19 @@ Codex’te iki limit de varsa taban puan `5 saatlik kalan yüzde × min(1, hafta
 %17 bir tam pencere için tahmini haftalık maliyettir. Diğer araçlarda ilgili limitlerin en düşük yüzdesi kullanılır.
 Kısa sürenin geçen bölümüyle orantılı olarak en fazla %50 ek puan verilir. Yenilenmeye 1 saat kala %80 kotanın
 puanı haftalık %17 ve üzerinde 112, haftalık %8,5 ise 56 olur. Başlamamış veya zamanı bilinmeyen süre ek puan getirmez.
-Kartlarda gerçek yüzdeler görünür. `vibe-skills` içindeki **Vibe Usage sırası** gibi seçenekler güncel sırayı
+Her kota yenilemesinde sıra güncellenir. Önce uygun hesaplar, ardından kotası başlatma eşiğine yetmeyenler,
+sonra tüm engelleyici limitlerinin yenilenme zamanına göre tükenenler ve en son doğrulanamayan hesaplar gelir.
+Codex’te haftalık kota tükenmişse başlamamış 5 saatlik pencere duraklatılmış olarak görünür. `vibe-skills` içindeki **Vibe Usage sırası** gibi seçenekler güncel sırayı
 `settings.json` dosyasından okuyabilir. Akıllı modda `status --json` çıktısına `smartOrder` da eklenir.
 
 Her ilgili limitin %5’in üzerinde olduğu doğrulanmalıdır. Duran işi devralmak için akıllı modda zaman eklenmeden
 önce en az 20 puan, diğer modlarda her limitte en az %20 gerekir. Tükenen Codex kotasını paylaşan profiller atlanır.
 Otomatik devamı **Ayarlar › Otomasyon** bölümünden açabilirsin. Sıralamayı değiştirmek çalışan oturumu etkilemez.
 
-Codex kartında **Hesabına geç** düğmesiyle seçtiğin hesap yeşil çerçeveyle gösterilir. Vibe Usage yeni Codex
-başlatmalarında önce bu hesabı dener. Tekrar tıklayarak seçimi kaldırabilirsin. Ana hesap (★), yedek sırası ve
-açık Codex pencereleri değişmez. Projeye özel hesap ve CLI üzerinden yapılan açık seçim önceliklidir.
+Codex kartında **CLI için …** ile seçtiğin hesap yeşil çerçeveyle gösterilir. Vibe Usage üzerinden başlattığın
+yeni Codex CLI oturumlarında önce bu hesap denenir. Tekrar tıklayarak seçimi kaldırabilirsin. Masaüstü hesabın,
+doğrudan çalıştırdığın `codex` komutu, ana hesap (★) ve yedek sırası değişmez. Aynı Codex hesabını kullanan
+profiller ortak kotaya sahiptir. Birinden diğerine geçmek ek kota sağlamaz. Projeye özel hesap ve CLI üzerinden yapılan açık seçim önceliklidir.
 Seçtiğin hesabın kotası uygun değilse normal hesap sırası kullanılır.
 
 On dakika içinde tamamlanmayan bir giriş hesabı yeniden kaldırır; sonraki hesap onun klasörünü kullanır.

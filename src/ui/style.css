@@ -767,10 +767,18 @@ main {
   text-overflow: ellipsis;
 }
 
-.codex-choice-hint {
+.codex-notes {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
   margin-top: -8px;
   font-size: 11px;
   color: var(--text-secondary);
+}
+
+.codex-shared-quota {
+  color: var(--text);
 }
 
 /* Spending / Details */

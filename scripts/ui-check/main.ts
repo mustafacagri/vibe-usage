@@ -232,10 +232,15 @@ async function checkAccountPriority(): Promise<void> {
   codex.status = 'ok';
   codex.accounts = profiles.map((profile, i) => ({
     ...profile,
+    ...(i === 4 || i === 5 ? { accountKey: 'shared-fixture' } : {}),
     status: 'ok',
     plan: 'plus',
     fetchedAt: new Date().toISOString(),
     windows: sample.windows.slice(0, 2).map((w, index) => {
+      if (i === 3)
+        return index
+          ? { ...w, usedPercent: 100, remainingPercent: 0, resetsAt: new Date(Date.now() + 68 * 3600000).toISOString() }
+          : { ...w, usedPercent: 0, remainingPercent: 100, resetsAt: null, startsOnUse: true };
       const left = index ? (i === 1 ? 17 : 80) : i === 1 ? 80 : i === 2 ? 100 : 40;
       const hours = index ? 48 : i === 1 ? 1 : 5;
       return { ...w, usedPercent: 100 - left, remainingPercent: left, resetsAt: new Date(Date.now() + hours * 3600000).toISOString() };
@@ -248,6 +253,25 @@ async function checkAccountPriority(): Promise<void> {
       run(win, `[...document.querySelectorAll('${selector}')].filter(el => el.checkVisibility()).length`);
     const card = '.provider[data-provider="codex"]';
     assert.equal(await visible(`${card} .compare-heads`), 0);
+    assert.equal(await visible(`${card} .quota.missing .quota-note`), 1);
+    assert.match(String(await run(win, `document.querySelector('${card} .quota.missing').textContent`)), /Kişisel.*yenilenene kadar/);
+    assert.equal(await visible(`${card} .codex-shared-quota`), 1);
+    assert.equal(
+      await run(win, `document.querySelector('${card} .codex-shared-quota').textContent`),
+      'Test ve Yedek aynı Codex hesabını ve kotasını kullanıyor.'
+    );
+    assert.equal(await run(win, `document.querySelector('${card} .codex-choice').textContent`), 'CLI için Ana');
+    assert.equal(
+      await run(
+        win,
+        `{
+      const buttons = [...document.querySelectorAll('${card} .codex-choice')];
+      const tops = buttons.map(el => el.getBoundingClientRect().top);
+      buttons.length === 6 && tops[0] < tops[3] && tops.every((top, i) => top === tops[i < 3 ? 0 : 3]);
+    }`
+      ),
+      true
+    );
     assert.equal(await visible(`${card} .quota .account-name`), 12);
     assert.equal(await visible(`${card} .quota .plan-badge`), 12);
     assert.equal(await visible('.provider[data-provider="claude"] .compare-heads'), 1);
@@ -292,6 +316,7 @@ async function checkAccountPriority(): Promise<void> {
       ['Yedek', 'Yedek']
     );
     assert.equal(await run(win, `document.querySelector('${card} .quota .account-name').textContent`), '★ Ana');
+    assert.equal(await visible(`${card} .codex-shared-quota`), 1);
     await screenshot(win, 'tr-accounts-compare.png');
     await choose();
     assert.equal(await visible(`${card} .quota.codex-selected`), 0);
@@ -325,6 +350,8 @@ async function checkAccountPriority(): Promise<void> {
       await run(win, `[...document.querySelectorAll('${card} .compare .account-name')].slice(0, 3).map(el => el.textContent)`),
       ['Proje', 'Ofis', '★ Ana']
     );
+    assert.equal(await run(win, `document.querySelectorAll('${card} .compare .account-name')[5].textContent`), 'Kişisel');
+    await screenshot(win, 'tr-codex-smart.png');
   } finally {
     win.destroy();
   }

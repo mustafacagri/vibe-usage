@@ -8,6 +8,7 @@ import {
   INHERIT,
   isProfileProvider,
   LOW_QUOTA_RANGE,
+  MINUTES,
   normalizeProviderOrder,
   PROVIDER_IDS,
   providerById,
@@ -532,7 +533,20 @@ function limitLabel(window: QuotaWindow): string {
 }
 
 function pausedNote(window: QuotaWindow, account: MeasuredAccount): string | null {
-  const spent = pausedBy(window, account.windows);
+  // An idle Codex 5h allowance cannot start while the same account's week is exhausted.
+  const blocked =
+    account.providerId === 'codex' && account.status === 'ok' && window.startsOnUse && cadenceMinutes(window) === MINUTES.FIVE_HOURS
+      ? account.windows.find(
+          w =>
+            w.scope === window.scope &&
+            w.section !== 'details' &&
+            !w.stale &&
+            cadenceMinutes(w) === MINUTES.WEEK &&
+            w.remainingPercent === 0 &&
+            Date.parse(w.resetsAt ?? '') > Date.now()
+        )
+      : undefined;
+  const spent = blocked ?? pausedBy(window, account.windows);
   return spent ? t('pausedUntilReset', { label: describeWindow(spent, format()).label }) : null;
 }
 
@@ -728,7 +742,7 @@ function codexSelectionButton(account: MeasuredAccount): HTMLButtonElement {
   const selected = selectedForCodex(account);
   const name = accountName(account);
   const button = element('button', 'launch-button codex-choice');
-  const label = t(selected ? 'codexSelected' : 'switchAccountBtn', { name });
+  const label = t(selected ? 'codexSelected' : 'codexPrefer', { name });
   button.append(element('span', '', label));
   button.type = 'button';
   button.title = `${label}\n${t('codexSelectionHint')}`;
@@ -944,12 +958,6 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
 // Each account's status and next step, under its own column.
 function compareActions(provider: Provider, account: MeasuredAccount, accounts: readonly MeasuredAccount[]): HTMLElement {
   const column = element('div', 'compare-action');
-  if (
-    provider.id === 'codex' &&
-    account.accountKey &&
-    accounts.some(other => other.id !== account.id && other.accountKey === account.accountKey)
-  )
-    column.append(element('div', 'empty', t('duplicateCodexAccount')));
   const message = accountMessage(provider, account, accounts);
   if (message) column.append(element('div', 'empty', message));
   column.append(...accountActions(provider, account, accounts, true));
@@ -1635,8 +1643,19 @@ function providerCard(state: ProviderState): HTMLElement {
       element('div', 'empty', statusMessage(state) || t('status_no_accounts')),
       toolCannotStart(state) ? checkInstallButton() : signInButton(provider)
     );
-  if (provider.id === 'codex' && section.querySelector('.codex-choice'))
-    section.append(element('div', 'codex-choice-hint', t('codexSelectionHint')));
+  if (provider.id === 'codex') {
+    const notes = element('div', 'codex-notes');
+    if (section.querySelector('.codex-choice')) notes.append(element('div', '', t('codexSelectionHint')));
+    if (compare) {
+      // Only matching account identities establish a shared quota. Equal percentages do not.
+      for (const [key, profiles] of Map.groupBy(accounts, account => account.accountKey)) {
+        if (!key || profiles.length < 2) continue;
+        const names = new Intl.ListFormat(language).format(profiles.map(accountName));
+        notes.append(element('div', 'codex-shared-quota', t('duplicateCodexAccount', { names })));
+      }
+    }
+    if (notes.childElementCount) section.append(notes);
+  }
   const inView = accountsInView(accounts, compare, shown);
   if (provider.id === 'antigravity' && current().antigravityBackup) section.append(restoreAntigravityButton());
   const panels: CardPanel[] = [];
