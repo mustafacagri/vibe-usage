@@ -77,7 +77,7 @@ export const nl: Messages = {
   updateOpen: 'Release openen ↗',
   autoContinueTitle: 'Als een limiet op is',
   autoContinueSubtitle:
-    'Als een agent stopt omdat zijn account de gebruikslimiet heeft bereikt, kan de sessie verder op het account met de meeste ruimte. Een Claude Code-sessie verhuist in zijn geheel naar je andere Claude-account en gaat vanzelf verder; andere tools krijgen een overdrachtsbriefing. Een account waarvan de Claude Code-login tijdens inactiviteit verliep, wordt eerst door Claude Code zelf vernieuwd met één klein verzoek.',
+    'Bij het bereiken van de limiet neemt het eerste geschikte account in de gekozen volgorde het over. Standaard is dat het account met het meeste resterende quotum. Een Claude Code-sessie verhuist in zijn geheel naar je andere Claude-account en gaat vanzelf verder; andere tools krijgen een overdrachtsbriefing. Een account waarvan de Claude Code-login tijdens inactiviteit verliep, wordt eerst door Claude Code zelf vernieuwd met één klein verzoek.',
   warnSessionRunning:
     'Deze sessie is net nog geschreven; de agent draait waarschijnlijk nog in zijn terminal. Hem ook elders voortzetten betekent dat twee agents dezelfde bestanden bewerken. Stop hem daar eerst, of ga toch door.',
   autoContinueOff: 'Alleen voorstellen',
@@ -153,6 +153,10 @@ export const nl: Messages = {
   notificationsSection: 'Meldingen',
   windowSection: 'Venster',
   appSection: 'App',
+  accountPriority: 'Accountprioriteit',
+  mostQuotaOnStop: 'Bij overdracht het meeste tegoed kiezen',
+  smartAccountOrder: 'Slim sorteren op tegoed en hersteltijd',
+  continueInOrder: 'Deze volgorde gebruiken bij het bereiken van de limiet',
   accountsIntro: 'Tools in de volgorde van het hoofdvenster. ★ markeert het hoofdaccount; ⋯ bevat naam, uitlezen en verwijderen.',
   idleWindowsTitle: 'Ongebruikte vensters van 5 uur',
   isPrimary: '{name} is het hoofdaccount',
@@ -420,6 +424,8 @@ export const nl: Messages = {
   accountNotSignedIn: 'Momenteel niet ingelogd.',
   error_antigravity_switch_failed: 'De actieve Antigravity-aanmelding kon niet worden gewisseld.',
   error_antigravity_no_backup: 'Er is geen back-up van een Antigravity-aanmelding op dit apparaat gevonden.',
+  codexSelected: 'Gekozen · {name}',
+  codexSelectionHint: 'Voor nieuwe Codex-sessies via Vibe Usage. Klik op het gekozen account om de selectie te wissen.',
   switchAccountBtn: 'Overschakelen naar {name}',
   activeLoginBadge: 'Antigravity draait nu met dit account',
   switchAntigravityBtn: 'Account wisselen',

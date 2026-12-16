@@ -77,7 +77,7 @@ export const it: Messages = {
   updateOpen: 'Apri la versione ↗',
   autoContinueTitle: 'Quando un limite si esaurisce',
   autoContinueSubtitle:
-    'Quando un agente si ferma perché il suo account ha raggiunto il limite di utilizzo, la sessione può continuare sull’account con più margine. Una sessione di Claude Code passa intera all’altro account Claude e prosegue da sola; gli altri strumenti ricevono un riepilogo di trasferimento. Un account il cui accesso a Claude Code è scaduto mentre era inattivo viene prima rinnovato da Claude Code stesso, con una piccola richiesta.',
+    'Al raggiungimento del limite subentra il primo account idoneo nell’ordine scelto. Per impostazione predefinita viene scelto quello con più quota residua. Una sessione di Claude Code passa intera all’altro account Claude e prosegue da sola; gli altri strumenti ricevono un riepilogo di trasferimento. Un account il cui accesso a Claude Code è scaduto mentre era inattivo viene prima rinnovato da Claude Code stesso, con una piccola richiesta.',
   warnSessionRunning:
     'Questa sessione è stata scritta poco fa: il suo agente probabilmente è ancora in esecuzione nel terminale. Continuarla anche altrove farebbe modificare gli stessi file a due agenti. Fermalo prima lì, oppure continua comunque.',
   autoContinueOff: 'Solo suggerirlo',
@@ -153,6 +153,10 @@ export const it: Messages = {
   notificationsSection: 'Notifiche',
   windowSection: 'Finestra',
   appSection: 'App',
+  accountPriority: 'Priorità degli account',
+  mostQuotaOnStop: 'Al cambio scegli la quota residua maggiore',
+  smartAccountOrder: 'Ordine intelligente per quota e ripristino',
+  continueInOrder: 'Usa questo ordine al raggiungimento del limite',
   accountsIntro:
     'Gli strumenti nell’ordine della finestra principale. ★ indica l’account principale; ⋯ contiene nome, lettura e rimozione.',
   idleWindowsTitle: 'Finestre di 5 ore inattive',
@@ -424,6 +428,8 @@ export const it: Messages = {
   accountNotSignedIn: 'Accesso non effettuato al momento.',
   error_antigravity_switch_failed: 'Impossibile cambiare l’accesso attivo di Antigravity.',
   error_antigravity_no_backup: 'Nessun backup dell’accesso Antigravity trovato su questo dispositivo.',
+  codexSelected: 'Selezionato · {name}',
+  codexSelectionHint: 'Per i nuovi avvii di Codex in Vibe Usage. Fai clic sull’account selezionato per deselezionarlo.',
   switchAccountBtn: 'Passa a {name}',
   activeLoginBadge: 'Antigravity usa questo account ora',
   switchAntigravityBtn: 'Cambia account',

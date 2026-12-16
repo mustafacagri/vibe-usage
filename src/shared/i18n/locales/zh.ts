@@ -76,7 +76,7 @@ export const zh: Messages = {
   updateOpen: '打开发布页 ↗',
   autoContinueTitle: '配额用完时',
   autoContinueSubtitle:
-    '当某个账号达到使用上限、代理因此停止时，其会话可以在余量最多的账号上继续。Claude Code 会话会完整迁移到你的另一个 Claude 账号并自动继续；其他工具会收到移交简报。空闲时 Claude Code 登录已过期的账号，会先由 Claude Code 自己用一次很小的请求续期。',
+    '达到上限时，按指定顺序选择第一个可用账号。默认选择剩余额度最多的账号。Claude Code 会话会完整迁移到你的另一个 Claude 账号并自动继续；其他工具会收到移交简报。空闲时 Claude Code 登录已过期的账号，会先由 Claude Code 自己用一次很小的请求续期。',
   warnSessionRunning:
     '这个会话刚刚还在写入，它的代理很可能仍在终端中运行。在别处同时继续会让两个代理编辑同一批文件。请先在那里停止它，或仍然继续。',
   autoContinueOff: '只给出建议',
@@ -151,6 +151,10 @@ export const zh: Messages = {
   notificationsSection: '通知',
   windowSection: '窗口',
   appSection: '应用',
+  accountPriority: '账号优先级',
+  mostQuotaOnStop: '切换时选择剩余额度最多的账号',
+  smartAccountOrder: '按额度和重置时间智能排序',
+  continueInOrder: '达到上限后按此顺序选择账号',
   accountsIntro: '工具按主窗口的顺序排列。★ 表示主账户；⋯ 中可设置名称、读取和移除。',
   idleWindowsTitle: '未开始的 5 小时窗口',
   isPrimary: '{name} 是主账户',
@@ -392,6 +396,8 @@ export const zh: Messages = {
   accountNotSignedIn: '当前未登录。',
   error_antigravity_switch_failed: '无法切换当前活动的 Antigravity 登录。',
   error_antigravity_no_backup: '在此设备上未找到备份的 Antigravity 登录。',
+  codexSelected: '已选 · {name}',
+  codexSelectionHint: '用于从 Vibe Usage 新启动的 Codex。点击已选账号可取消选择。',
   switchAccountBtn: '切换到 {name}',
   activeLoginBadge: 'Antigravity 当前正使用此账号',
   switchAntigravityBtn: '切换账号',

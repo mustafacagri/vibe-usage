@@ -77,7 +77,7 @@ export const es: Messages = {
   updateOpen: 'Abrir la versión ↗',
   autoContinueTitle: 'Cuando se agota un límite',
   autoContinueSubtitle:
-    'Cuando un agente se detiene porque su cuenta alcanzó el límite de uso, su sesión puede continuar en la cuenta con más margen. Una sesión de Claude Code pasa entera a tu otra cuenta de Claude y sigue sola; las demás herramientas reciben un resumen de transferencia. Una cuenta cuyo inicio de sesión de Claude Code caducó mientras estaba inactiva la renueva antes el propio Claude Code con una petición mínima.',
+    'Al alcanzar el límite, se elige la primera cuenta apta en el orden indicado. Por defecto se elige la que tiene más cuota disponible. Una sesión de Claude Code pasa entera a tu otra cuenta de Claude y sigue sola; las demás herramientas reciben un resumen de transferencia. Una cuenta cuyo inicio de sesión de Claude Code caducó mientras estaba inactiva la renueva antes el propio Claude Code con una petición mínima.',
   warnSessionRunning:
     'Esta sesión se escribió hace un momento, así que su agente probablemente sigue en ejecución en su terminal. Continuarla también en otro sitio haría que dos agentes editen los mismos archivos. Detenlo allí primero o continúa de todos modos.',
   autoContinueOff: 'Solo sugerirlo',
@@ -153,6 +153,10 @@ export const es: Messages = {
   notificationsSection: 'Notificaciones',
   windowSection: 'Ventana',
   appSection: 'Aplicación',
+  accountPriority: 'Prioridad de cuentas',
+  mostQuotaOnStop: 'Al cambiar, elegir la mayor cuota restante',
+  smartAccountOrder: 'Orden inteligente por cuota y hora de reinicio',
+  continueInOrder: 'Seguir este orden al alcanzar el límite',
   accountsIntro:
     'Herramientas en el orden de la ventana principal. ★ marca la cuenta principal; ⋯ contiene su nombre, lectura y eliminación.',
   idleWindowsTitle: 'Ventanas de 5 horas sin usar',
@@ -421,6 +425,8 @@ export const es: Messages = {
   accountNotSignedIn: 'No ha iniciado sesión ahora mismo.',
   error_antigravity_switch_failed: 'No se pudo cambiar la sesión activa de Antigravity.',
   error_antigravity_no_backup: 'No se encontró ninguna copia de seguridad de sesión de Antigravity en este dispositivo.',
+  codexSelected: 'Elegida · {name}',
+  codexSelectionHint: 'Para nuevos inicios de Codex en Vibe Usage. Pulsa la cuenta elegida para desmarcarla.',
   switchAccountBtn: 'Cambiar a {name}',
   activeLoginBadge: 'Antigravity usa esta cuenta ahora',
   switchAntigravityBtn: 'Cambiar cuenta',

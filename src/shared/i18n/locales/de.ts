@@ -77,7 +77,7 @@ export const de: Messages = {
   updateOpen: 'Release öffnen ↗',
   autoContinueTitle: 'Wenn ein Limit aufgebraucht ist',
   autoContinueSubtitle:
-    'Wenn ein Agent stoppt, weil sein Konto das Nutzungslimit erreicht hat, kann seine Sitzung auf dem Konto mit dem meisten Spielraum weiterlaufen. Eine Claude-Code-Sitzung zieht vollständig auf Ihr anderes Claude-Konto um und arbeitet von selbst weiter; andere Tools bekommen ein Übergabe-Briefing. Ein Konto, dessen Claude-Code-Anmeldung im Leerlauf abgelaufen ist, erneuert Claude Code zuvor selbst mit einer kleinen Anfrage.',
+    'Bei Erreichen des Limits übernimmt das erste geeignete Konto in Ihrer Reihenfolge. Standardmäßig übernimmt das Konto mit dem meisten Restkontingent. Eine Claude-Code-Sitzung zieht vollständig auf Ihr anderes Claude-Konto um und arbeitet von selbst weiter; andere Tools bekommen ein Übergabe-Briefing. Ein Konto, dessen Claude-Code-Anmeldung im Leerlauf abgelaufen ist, erneuert Claude Code zuvor selbst mit einer kleinen Anfrage.',
   warnSessionRunning:
     'Diese Sitzung wurde gerade erst geschrieben; ihr Agent läuft vermutlich noch in seinem Terminal. Die Sitzung auch anderswo fortzusetzen hieße, dass zwei Agenten dieselben Dateien bearbeiten. Stoppen Sie ihn dort zuerst oder fahren Sie trotzdem fort.',
   autoContinueOff: 'Nur vorschlagen',
@@ -153,6 +153,10 @@ export const de: Messages = {
   notificationsSection: 'Benachrichtigungen',
   windowSection: 'Fenster',
   appSection: 'App',
+  accountPriority: 'Kontopriorität',
+  mostQuotaOnStop: 'Bei Übergabe das größte Restkontingent wählen',
+  smartAccountOrder: 'Intelligent nach Kontingent und Rücksetzzeit sortieren',
+  continueInOrder: 'Bei erreichtem Limit diese Reihenfolge verwenden',
   accountsIntro: 'Tools in der Reihenfolge des Hauptfensters. ★ markiert das Hauptkonto; ⋯ enthält Name, Abfrage und Entfernen.',
   idleWindowsTitle: 'Ungenutzte 5-Stunden-Fenster',
   isPrimary: '{name} ist das Hauptkonto',
@@ -422,6 +426,8 @@ export const de: Messages = {
   accountNotSignedIn: 'Derzeit nicht angemeldet.',
   error_antigravity_switch_failed: 'Die aktive Antigravity-Anmeldung konnte nicht gewechselt werden.',
   error_antigravity_no_backup: 'Auf diesem Gerät wurde keine gesicherte Antigravity-Anmeldung gefunden.',
+  codexSelected: 'Gewählt · {name}',
+  codexSelectionHint: 'Für neue Codex-Starts in Vibe Usage. Zum Abwählen auf das gewählte Konto klicken.',
   switchAccountBtn: 'Zu {name} wechseln',
   activeLoginBadge: 'Antigravity läuft gerade mit diesem Konto',
   switchAntigravityBtn: 'Konto wechseln',

@@ -33,6 +33,7 @@ import { loadMeasurements, measurementOf, saveMeasurements, type SavedMeasuremen
 import { isUnstarted, normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
+import { withSmartOrder } from './selection.ts';
 import { isDue, readEveryMs } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
@@ -350,13 +351,26 @@ export async function createService({
     return structuredClone({ providers, refreshing: inFlight.size > 0, settings, ...(notice ? { settingsNotice: notice } : {}) });
   }
 
+  function externalOrder(next: Settings): Account[] {
+    const ranked = withSmartOrder({ settings: next, providers, refreshing: false }, clock());
+    const byId = new Map(next.accounts.map(a => [a.id, a]));
+    const ordered = new Map(ranked.providers.filter(p => p.smartOrder).map(p => [p.id, p.smartOrder]));
+    const first = new Set([...ordered.values()].map(ids => ids?.[0]));
+    return next.accounts.map(a => {
+      if (!a.enabled) return ordered.has(a.providerId) ? { ...a, primary: false } : a;
+      const id = ordered.get(a.providerId)?.shift();
+      const nextAccount = id && byId.get(id);
+      return nextAccount ? { ...nextAccount, primary: first.has(id) } : a;
+    });
+  }
+
   // Discovery still shows the accounts it finds while the settings are locked, in memory only.
   async function commit(next: unknown, { discovered = false } = {}): Promise<Snapshot> {
     if (locked() && !discovered) throw new AppError('settings_locked');
     if (locked()) settings = validateSettings(next);
     else {
       if (!transaction) throw new AppError('settings_locked');
-      const written = await transaction.save(next);
+      const written = await transaction.save(next, externalOrder);
       settings = written.settings;
       revision = written.revision;
     }
@@ -369,7 +383,7 @@ export async function createService({
   async function replace(next: unknown): Promise<Snapshot> {
     if (notice === 'future') throw new AppError('settings_locked');
     if (!transaction) throw new AppError('settings_locked');
-    const written = await transaction.save(next);
+    const written = await transaction.save(next, externalOrder);
     settings = written.settings;
     revision = written.revision;
     notice = undefined;
@@ -843,7 +857,12 @@ export async function createService({
     // Every provider is started and awaited, also those a narrower refresh already started.
     await Promise.allSettled(targets.map(adapter => startRefresh(adapter, fresh, due)));
     // A CLI command may have changed settings while the network request was in flight.
-    await serialized(() => Promise.resolve());
+    await serialized(async () => {
+      if (transaction && !notice && targets.some(adapter => settings.accountStrategy[adapter.id] === 'smart')) {
+        const written = await transaction.save(settings, externalOrder);
+        revision = written.revision;
+      }
+    });
     // The readings just taken are on disk before the refresh counts as done.
     await savingMeasurements;
     return snapshot();

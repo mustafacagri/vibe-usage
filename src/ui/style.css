@@ -428,6 +428,8 @@ main {
   color: #e2e8f0;
 }
 
+.account-priority,
+.account-rank,
 .account-picker {
   font-size: 11px;
   font-weight: 500;
@@ -442,6 +444,21 @@ main {
   transition: border-color 0.15s ease;
 }
 
+.account-priority {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.account-rank {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+
+.account-priority:hover,
+.account-rank:hover,
 .account-picker:hover {
   border-color: var(--border-hover);
 }
@@ -497,18 +514,16 @@ main {
 
 /* Compared accounts take fewer columns in a narrower card (compareGrid in app.ts). Where the
    columns wrap, each box names its account. */
-.quota-account {
+.compare-grid .quota .account-head {
   display: none;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.compare-grid.wraps-wide .quota-account {
-  display: block;
+.compare-grid.wraps-wide.compare-heads {
+  display: none;
+}
+
+.compare-grid.wraps-wide .quota .account-head {
+  display: flex;
 }
 
 @container card (max-width: 520px) {
@@ -516,8 +531,12 @@ main {
     grid-template-columns: repeat(var(--columns-mid, 1), minmax(0, 1fr));
   }
 
-  .compare-grid.wraps-mid .quota-account {
-    display: block;
+  .compare-grid.wraps-mid.compare-heads {
+    display: none;
+  }
+
+  .compare-grid.wraps-mid .quota .account-head {
+    display: flex;
   }
 }
 
@@ -526,8 +545,12 @@ main {
     grid-template-columns: repeat(var(--columns-narrow, 1), minmax(0, 1fr));
   }
 
-  .compare-grid.wraps-narrow .quota-account {
-    display: block;
+  .compare-grid.wraps-narrow.compare-heads {
+    display: none;
+  }
+
+  .compare-grid.wraps-narrow .quota .account-head {
+    display: flex;
   }
 }
 
@@ -717,6 +740,37 @@ main {
   color: var(--accent-antigravity);
   font-size: 11.5px;
   font-weight: 600;
+}
+
+/* The Codex profile preferred for new launches is independent of the main-account star. */
+.provider .quota.codex-selected,
+.provider .compact-cell.codex-selected,
+.launch-button.codex-choice[aria-pressed='true'] {
+  border-color: var(--accent-codex);
+  background: color-mix(in srgb, var(--accent-codex) 9%, transparent);
+}
+
+.account-head.codex-selected .account-name,
+.compact-head.codex-selected,
+.launch-button.codex-choice[aria-pressed='true'] {
+  color: #6ee7b7;
+}
+
+.compact-head.codex-selected::before,
+.account-head.codex-selected .account-name::before {
+  content: '✓ ';
+}
+
+.codex-choice > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.codex-choice-hint {
+  margin-top: -8px;
+  font-size: 11px;
+  color: var(--text-secondary);
 }
 
 /* Spending / Details */
@@ -2396,6 +2450,7 @@ button.compact-gap:hover {
 }
 
 .account-item-name {
+  overflow-wrap: anywhere;
   font-weight: 500;
 }
 

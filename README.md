@@ -64,12 +64,13 @@ an Antigravity group) can be hidden in Settings, and then counts nowhere.
 ### Keep working when a limit runs out
 
 When Claude Code or Codex stops because its account hit the usage limit, the session continues where there is room:
-on the same tool's account with the most quota left, then, if you allow it, on the next tool in your fallback order.
+on the same tool's first eligible account in your chosen order (by default, the one with the most quota left),
+then, if you allow it, on the next tool in your fallback order.
 Opt in and it happens on its own; otherwise it is one click. The trigger is the tool's own "usage limit reached"
 record, never a percentage, so two agents never work on the same folder at once. A Claude Code session moves to your
 other Claude account **whole** and goes on by itself; other tools get a handover brief (kept out of `git status`).
 An account running low offers the same move early, and warns if its session is still running. Antigravity accounts running
-low also offer continuing on the sibling account with the most remaining quota (or the next fallback tool) with a handover
+low also offer continuing on an eligible sibling account (or the next fallback tool) with a handover
 brief, always waiting for your explicit confirmation — Antigravity logins are never rotated silently. When the first
 Claude account has quota again, bringing the work back is one click.
 
@@ -125,6 +126,27 @@ whoever the app is signed in with; the account the app runs with now is framed. 
 to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is backed up first and can be restored anytime,
 and `agy --hub` restarts automatically. Pick the primary account, launch Claude Code with a specific account, and set the fallback
 order and the preferred model per tool.
+
+Open **Account priority** on a comparison card or go to **Settings › Accounts**. Pick a number to move an account.
+Rank 1 is the main account (★). Moving an account immediately selects **Use this order when a limit runs out**.
+The default starts with ★ and picks the most remaining quota for handover. **Smart order** ranks eligible accounts
+for both launches and handovers. Ties follow the saved order. The manual ranks and ★ survive a switch back.
+
+For Codex with both limits, smart order estimates usable quota as `5h remaining × min(1, weekly remaining / 17)`,
+using percentage points. The 17% weekly cost is an estimate. Other tools use their lowest relevant remaining
+percentage. A running short window earns a bonus of up to 50%, proportional to the time elapsed. At one hour
+to reset, 80% scores 112 with 17% or more weekly, or 56 with 8.5% weekly. An idle or missing clock adds nothing.
+Scores only determine order. Actual percentages stay visible. The effective order is available to readers of
+`settings.json` such as the Vibe Usage order option in vibe-skills. `status --json` includes `smartOrder` in smart mode.
+
+Each relevant limit must be verified above 5%. A stopped session also needs 20% capacity, measured in smart
+mode before the time bonus and otherwise against each limit. Profiles sharing the spent Codex quota are skipped.
+Choose the automatic continuation scope in **Settings › Automation**. Changing the order leaves running sessions alone.
+
+On a Codex card, **Switch to** marks the preferred profile for new launches from Vibe Usage in green. Click it
+again to clear the preference. It leaves ★, the backup order and open Codex windows unchanged. Explicit project
+and CLI choices take precedence. If the preferred profile lacks verified quota, normal account selection applies.
+
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
 Each account can be read less often than the refresh interval (Settings › Accounts, the account's ⋯ menu: 5 minutes to
 24 hours); one whose

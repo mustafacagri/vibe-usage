@@ -6,7 +6,8 @@ import test, { type TestContext } from 'node:test';
 import { ProviderError } from '../src/core/errors.ts';
 import { createService, SIGN_IN_WINDOW_MS, type Service } from '../src/core/service.ts';
 import { defaultSettings, saveSettings, transactSettings } from '../src/core/settings.ts';
-import { isAccountEligible } from '../src/core/selection.ts';
+import { moveAccount } from '../src/shared/account-state.ts';
+import { chooseSuccessor, isAccountEligible } from '../src/core/selection.ts';
 import { createClaudeProvider } from '../src/providers/claude.ts';
 import type { Clock } from '../src/providers/common.ts';
 import type { DiscoveredAccount, FetchResult, ProviderAdapter, RefreshContext } from '../src/providers/types.ts';
@@ -1178,4 +1179,86 @@ test('a read interval set back to automatic takes effect at once', async t => {
   assert.equal(measured(service, 'claude').readEveryMinutes, undefined);
   await service.refresh(undefined, { due: true });
   assert.equal(reads, 1, 'automatic again: the two-minute interval');
+});
+
+test('Codex priority keeps readings attached, survives restart and does not enable automation', async t => {
+  const profiles = ['main', 'other', 'backup'].map((key, i) => found(`codex:${key}`, { providerId: 'codex', primary: i === 0 }));
+  const [main, other, backup] = profiles;
+  assert.ok(main && other && backup);
+  const providers = [
+    adapter(
+      'codex',
+      () => profiles,
+      a =>
+        Promise.resolve({
+          windows: [window('five', { remainingPercent: a.id === main.id ? 0 : a.id === other.id ? 90 : 30 })]
+        })
+    )
+  ];
+  const { service, settingsPath } = await start(t, { providers });
+  await service.refresh();
+  const before = service.snapshot();
+  const source = before.settings.accounts.find(a => a.id === main.id);
+  const selected = before.settings.accounts.find(a => a.id === backup.id);
+  assert.ok(source && selected);
+  assert.equal(chooseSuccessor(before, source, 'accounts')?.account?.id, other.id);
+  const after = await service.updateSettingsFrom({
+    accounts: moveAccount(before.settings.accounts, selected, 1),
+    accountStrategy: { codex: 'order' }
+  });
+  assert.equal(chooseSuccessor(after, source, 'accounts')?.account?.id, backup.id);
+  assert.equal(measured(service, 'codex', 1).windows[0]?.remainingPercent, 30);
+  const restarted = await createService({ settingsPath, providers });
+  await restarted.refresh();
+  assert.deepEqual(ids(restarted), [main.id, backup.id, other.id]);
+  assert.equal(restarted.snapshot().settings.autoContinue, 'off');
+  assert.equal(chooseSuccessor(restarted.snapshot(), source, 'accounts')?.account?.id, backup.id);
+});
+
+test('smart ranking reaches Vibe Usage order readers without replacing the manual order or launch choice', async t => {
+  const profiles = ['main', 'full', 'soon'].map((id, i) => found(`codex:${id}`, { providerId: 'codex', primary: i === 0 }));
+  let weekly = 17;
+  const providers = [
+    adapter(
+      'codex',
+      () => profiles,
+      a => {
+        const soon = a.id === 'codex:soon';
+        return Promise.resolve({
+          windows: [
+            {
+              id: 'short',
+              durationMinutes: 300,
+              remainingPercent: soon ? 80 : a.primary ? 10 : 100,
+              resetsAt: new Date(Date.now() + (soon ? 1 : 5) * 3600000).toISOString()
+            },
+            { id: 'weekly', durationMinutes: 10080, remainingPercent: soon ? weekly : 100 }
+          ]
+        });
+      }
+    )
+  ];
+  const { service, settingsPath } = await start(t, { providers });
+  await service.refresh();
+  const original = ids(service);
+  const external = async () => {
+    const doc = JSON.parse(await fs.readFile(settingsPath, 'utf8')) as { accounts: Account[]; continueInOrder: string[] };
+    assert.deepEqual(doc.continueInOrder, ['codex']);
+    assert.deepEqual(
+      doc.accounts.map(a => a.primary),
+      [true, false, false]
+    );
+    return doc.accounts.map(a => a.id);
+  };
+  await service.updateSettings({ accountStrategy: { codex: 'smart' }, preferredCodexAccountId: 'codex:full' });
+  assert.deepEqual(await external(), ['codex:soon', 'codex:full', 'codex:main']);
+  weekly = 8;
+  await service.refresh();
+  assert.deepEqual(await external(), ['codex:full', 'codex:soon', 'codex:main']);
+  const restarted = await createService({ settingsPath, providers });
+  assert.deepEqual(ids(restarted), original);
+  assert.equal(restarted.snapshot().settings.accounts[0]?.primary, true);
+  assert.equal(restarted.snapshot().settings.preferredCodexAccountId, 'codex:full');
+  await restarted.updateSettings({ accountStrategy: { codex: 'order' } });
+  assert.deepEqual(await external(), original);
 });

@@ -77,7 +77,7 @@ export const fr: Messages = {
   updateOpen: 'Ouvrir la version ↗',
   autoContinueTitle: 'Quand une limite est épuisée',
   autoContinueSubtitle:
-    'Quand un agent s’arrête parce que son compte a atteint la limite d’utilisation, sa session peut continuer sur le compte qui a le plus de marge. Une session Claude Code passe entière sur votre autre compte Claude et reprend d’elle-même ; les autres outils reçoivent un brief de transfert. Un compte dont la connexion Claude Code a expiré pendant l’inactivité est d’abord renouvelé par Claude Code lui-même, avec une petite requête.',
+    'Une fois la limite atteinte, le premier compte disponible dans l’ordre choisi prend le relais. Par défaut, le compte avec le plus de quota restant est choisi. Une session Claude Code passe entière sur votre autre compte Claude et reprend d’elle-même ; les autres outils reçoivent un brief de transfert. Un compte dont la connexion Claude Code a expiré pendant l’inactivité est d’abord renouvelé par Claude Code lui-même, avec une petite requête.',
   warnSessionRunning:
     'Cette session vient d’être écrite : son agent tourne sans doute encore dans son terminal. La poursuivre aussi ailleurs ferait modifier les mêmes fichiers par deux agents. Arrêtez-le d’abord, ou continuez quand même.',
   autoContinueOff: 'Seulement le suggérer',
@@ -153,6 +153,10 @@ export const fr: Messages = {
   notificationsSection: 'Notifications',
   windowSection: 'Fenêtre',
   appSection: 'Application',
+  accountPriority: 'Priorité des comptes',
+  mostQuotaOnStop: 'Au relais, choisir le quota restant le plus élevé',
+  smartAccountOrder: 'Tri intelligent par quota et heure de réinitialisation',
+  continueInOrder: 'Suivre cet ordre une fois la limite atteinte',
   accountsIntro:
     'Les outils dans l’ordre de la fenêtre principale. ★ marque le compte principal ; ⋯ contient son nom, sa lecture et sa suppression.',
   idleWindowsTitle: 'Fenêtres de 5 heures inutilisées',
@@ -420,6 +424,8 @@ export const fr: Messages = {
   accountNotSignedIn: 'Non connecté actuellement.',
   error_antigravity_switch_failed: 'Impossible de changer la connexion Antigravity active.',
   error_antigravity_no_backup: 'Aucune sauvegarde de connexion Antigravity n’a été trouvée sur cet appareil.',
+  codexSelected: 'Sélection · {name}',
+  codexSelectionHint: 'Pour les nouveaux lancements de Codex dans Vibe Usage. Cliquez sur le compte choisi pour le désélectionner.',
   switchAccountBtn: 'Basculer vers {name}',
   activeLoginBadge: 'Antigravity utilise ce compte en ce moment',
   switchAntigravityBtn: 'Changer de compte',

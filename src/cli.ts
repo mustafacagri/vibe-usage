@@ -9,7 +9,7 @@ import { AppError } from './core/errors.ts';
 import { describeFault } from './core/faults.ts';
 import { executeHandover, parseProviderChoice, type LaunchContext } from './core/handover.ts';
 import { launchPlan, launchWarnings, projectDirectory } from './core/launch.ts';
-import { selectAccount } from './core/selection.ts';
+import { selectAccount, withSmartOrder } from './core/selection.ts';
 import { createService, type Service } from './core/service.ts';
 import { appDataDir, settingsPath } from './core/settings.ts';
 import { orderWindowsByCadence, pausedBy, visibleAccountWindows } from './shared/account-state.ts';
@@ -184,7 +184,7 @@ export async function runCli([command = 'status', ...args]: string[], context: C
       case 'status': {
         const { json } = parseFlags(args, { json: { type: 'boolean' } });
         const snapshot = await context.service.refresh();
-        context.print(json ? JSON.stringify(snapshot, null, 2) : renderSnapshot(snapshot, { t, locale: language }));
+        context.print(json ? JSON.stringify(withSmartOrder(snapshot), null, 2) : renderSnapshot(snapshot, { t, locale: language }));
         return 0;
       }
       case 'watch':

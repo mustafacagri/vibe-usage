@@ -78,7 +78,7 @@ export const en = {
   updateOpen: 'Open the release ↗',
   autoContinueTitle: 'When a limit runs out',
   autoContinueSubtitle:
-    'When an agent stops because its account hit the usage limit, its session can continue on the account with the most room left. A Claude Code session moves to your other Claude account whole and goes on by itself; other tools get a handover brief. An account whose Claude Code sign-in expired while idle is renewed first by Claude Code itself, with one tiny request.',
+    'When a limit stops work, the first eligible account in your chosen order takes over. By default, the account with the most quota left takes over. A Claude Code session moves to your other Claude account whole and goes on by itself; other tools get a handover brief. An account whose Claude Code sign-in expired while idle is renewed first by Claude Code itself, with one tiny request.',
   warnSessionRunning:
     'This session was written moments ago, so its agent is probably still running in its terminal. Continuing it elsewhere as well would have two agents editing the same files. Stop it there first, or continue anyway.',
   autoContinueOff: 'Only suggest it',
@@ -154,6 +154,10 @@ export const en = {
   notificationsSection: 'Notifications',
   windowSection: 'Window',
   appSection: 'App',
+  accountPriority: 'Account priority',
+  mostQuotaOnStop: 'Most quota on handover',
+  smartAccountOrder: 'Smart order by quota and reset time',
+  continueInOrder: 'Use this order when a limit runs out',
   accountsIntro: 'Tools in the order of the main window. ★ marks the main account; ⋯ holds its name, reading and removal.',
   idleWindowsTitle: 'Idle 5-hour windows',
   isPrimary: '{name} is the main account',
@@ -416,6 +420,8 @@ export const en = {
   accountNotSignedIn: 'Not signed in right now.',
   error_antigravity_switch_failed: 'Could not switch the active Antigravity sign-in.',
   error_antigravity_no_backup: 'No backed-up Antigravity sign-in was found on this device.',
+  codexSelected: 'Selected · {name}',
+  codexSelectionHint: 'For new Codex launches in Vibe Usage. Click the selected account to clear.',
   switchAccountBtn: 'Switch to {name}',
   activeLoginBadge: 'Antigravity runs with this account now',
   switchAntigravityBtn: 'Switch account',

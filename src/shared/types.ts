@@ -198,12 +198,16 @@ export interface Settings {
   accounts: Account[];
   dismissedAccountIds: string[];
   providerOrder: ProviderId[];
+  // Unset keeps primary-first launches and maximum remaining quota for continuation.
+  accountStrategy: Partial<Record<ProviderId, 'order' | 'smart'>>;
+  // First choice for new Codex launches only. Never changes the desktop login or backup order.
+  preferredCodexAccountId?: string | null;
   // The order the window and the tray list tools in; without one, `providerOrder`.
   homeOrder?: ProviderId[];
   // Tools the window and the tray leave out: their quota is not read and they raise no alerts.
   // At least one tool stays visible.
   hiddenProviders: ProviderId[];
-  // Antigravity model-family groups (e.g. "Claude and GPT models") hidden from cards, compact view and tray.
+  // Model groups (e.g. "Claude and GPT models") hidden from cards, compact view and tray.
   hiddenLimitGroups: string[];
   preferredModels: Partial<Record<ProviderId, string>>;
   language: Language;
@@ -277,6 +281,8 @@ export interface PassedOver {
 }
 
 export interface ProviderState {
+  // Computed for the desktop view and JSON status. Settings retain their manual order.
+  smartOrder?: string[];
   id: ProviderId;
   status: ProviderStatus;
   accounts: MeasuredAccount[];

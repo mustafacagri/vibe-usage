@@ -61,9 +61,12 @@ test('provider order and preferred models are validated', () => {
   const valid = validateSettings({
     ...base,
     providerOrder: ['codex', 'cursor', 'claude', 'antigravity'],
+    accountStrategy: { codex: 'order' },
     preferredModels: { codex: 'gpt-6-luna', claude: 'opus' }
   });
   assert.deepEqual(valid.providerOrder, ['codex', 'cursor', 'claude', 'antigravity']);
+  assert.deepEqual(valid.accountStrategy, { codex: 'order' });
+  assert.deepEqual(validateSettings({ ...base, schemaVersion: 3 }).accountStrategy, {});
   assert.equal(valid.preferredModels.claude, 'opus');
   assert.equal(valid.homeOrder, undefined, 'without a home order the fallback order is shown');
   assert.deepEqual(validateSettings({ ...base, homeOrder: ['cursor', 'claude'] }).homeOrder, ['cursor', 'claude']);
@@ -71,6 +74,8 @@ test('provider order and preferred models are validated', () => {
     { homeOrder: ['claude', 'claude'] },
     { providerOrder: ['codex', 'codex'] },
     { providerOrder: ['nope'] },
+    { accountStrategy: { codex: 'invalid' } },
+    { accountStrategy: { copilot: 'smart' } },
     { preferredModels: { unknown: 'model' } },
     { preferredModels: { codex: 'bad model' } },
     { preferredModels: { codex: '--flag' } },
@@ -204,4 +209,14 @@ test('the Antigravity groups older settings hid by name stay hidden', () => {
   const settings = validateSettings({ ...base, hiddenAntigravityGroups: ['Claude and GPT models'] });
   assert.deepEqual(settings.hiddenLimitGroups, ['antigravity:claude and gpt models']);
   assert.equal('hiddenAntigravityGroups' in settings, false);
+});
+
+test('the Codex launch choice clears on removal, disabling and reset', () => {
+  const codex = account({ providerId: 'codex', id: 'codex:work' });
+  const selected = validateSettings({ ...base, accounts: [codex], preferredCodexAccountId: codex.id });
+  assert.equal(selected.preferredCodexAccountId, codex.id);
+  assert.equal(validateSettings({ ...selected, accounts: [] }).preferredCodexAccountId, undefined);
+  assert.equal(validateSettings({ ...selected, accounts: [{ ...codex, enabled: false }] }).preferredCodexAccountId, undefined);
+  assert.equal(validateSettings({ ...selected, preferredCodexAccountId: null }).preferredCodexAccountId, undefined);
+  assert.throws(() => validateSettings({ ...selected, preferredCodexAccountId: 123 }), /invalid_account/);
 });

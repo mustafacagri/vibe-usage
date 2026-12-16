@@ -76,7 +76,7 @@ export const ko: Messages = {
   updateOpen: '릴리스 열기 ↗',
   autoContinueTitle: '한도가 소진되면',
   autoContinueSubtitle:
-    '계정이 사용 한도에 도달해 에이전트가 멈추면, 그 세션을 여유가 가장 많은 계정에서 이어갈 수 있습니다. Claude Code 세션은 다른 Claude 계정으로 그대로 옮겨져 스스로 이어지고, 다른 도구에는 인계 브리핑이 전달됩니다. 대기 중에 Claude Code 로그인이 만료된 계정은 먼저 Claude Code가 작은 요청 한 번으로 갱신합니다.',
+    '한도에 도달하면 지정한 순서에서 사용 가능한 첫 번째 계정이 선택됩니다. 기본적으로 남은 할당량이 가장 많은 계정이 선택됩니다. Claude Code 세션은 다른 Claude 계정으로 그대로 옮겨져 스스로 이어지고, 다른 도구에는 인계 브리핑이 전달됩니다. 대기 중에 Claude Code 로그인이 만료된 계정은 먼저 Claude Code가 작은 요청 한 번으로 갱신합니다.',
   warnSessionRunning:
     '이 세션은 방금 전까지 기록되고 있었으므로 에이전트가 아직 터미널에서 실행 중일 가능성이 큽니다. 다른 곳에서도 이어가면 두 에이전트가 같은 파일을 편집하게 됩니다. 먼저 그쪽을 멈추거나 그대로 계속하세요.',
   autoContinueOff: '제안만 하기',
@@ -152,6 +152,10 @@ export const ko: Messages = {
   notificationsSection: '알림',
   windowSection: '창',
   appSection: '앱',
+  accountPriority: '계정 우선순위',
+  mostQuotaOnStop: '전환 시 남은 할당량이 가장 많은 계정 선택',
+  smartAccountOrder: '할당량과 초기화 시간에 따른 스마트 정렬',
+  continueInOrder: '한도에 도달하면 이 순서로 선택',
   accountsIntro: '도구는 기본 창의 순서대로 표시됩니다. ★는 기본 계정이며, ⋯에서 이름·읽기·삭제를 설정합니다.',
   idleWindowsTitle: '사용하지 않은 5시간 창',
   isPrimary: '{name}은(는) 기본 계정입니다',
@@ -405,6 +409,8 @@ export const ko: Messages = {
   accountNotSignedIn: '현재 로그인되어 있지 않습니다.',
   error_antigravity_switch_failed: '활성 Antigravity 로그인을 전환하지 못했습니다.',
   error_antigravity_no_backup: '이 기기에서 백업된 Antigravity 로그인을 찾을 수 없습니다.',
+  codexSelected: '선택됨 · {name}',
+  codexSelectionHint: 'Vibe Usage에서 새로 시작하는 Codex에 적용됩니다. 선택한 계정을 클릭하면 선택이 해제됩니다.',
   switchAccountBtn: '{name} 계정으로 전환',
   activeLoginBadge: 'Antigravity가 지금 이 계정으로 실행 중',
   switchAntigravityBtn: '계정 전환',

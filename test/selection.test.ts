@@ -5,6 +5,7 @@ import test from 'node:test';
 import { loadClaudeSettingsFiles } from '../src/core/launch.ts';
 import {
   chooseSuccessor,
+  continuationCapacity,
   claudeLaunchWarnings,
   headroomPercent,
   isAccountEligible,
@@ -17,6 +18,7 @@ import {
   usableModel,
   type QuotaState
 } from '../src/core/selection.ts';
+import { moveAccount } from '../src/shared/account-state.ts';
 import { PROVIDER_IDS, type ProviderId } from '../src/shared/catalog.ts';
 import type { AccountStatus, MeasuredAccount, QuotaWindow } from '../src/shared/types.ts';
 import { account, measuredAccount, quotaWindow, tempDir } from './helpers/fixtures.ts';
@@ -307,4 +309,146 @@ test('a spent reading holds until its reset; one within its chosen wait is curre
     false,
     'its reset came since'
   );
+});
+
+test('account ranks apply immediately to launch and optionally to continuation, within one tool', () => {
+  const state = snapshot(
+    [
+      { id: 'codex:main', providerId: 'codex', primary: true, windows: general(0, 70) },
+      { id: 'claude:a', providerId: 'claude', primary: true, windows: general(0, 0) },
+      { id: 'codex:b', providerId: 'codex', primary: false, windows: general(90, 90) },
+      { id: 'codex:c', providerId: 'codex', primary: false, windows: general(45, 20) }
+    ],
+    ['codex', 'claude']
+  );
+  const { settings } = state;
+  const [main, other, b, c] = settings.accounts;
+  assert.ok(main && b && c && other);
+  const next = () => chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id;
+  assert.equal(next(), b.id);
+  settings.accounts = moveAccount(settings.accounts, c, 1);
+  assert.deepEqual(settings.accounts, [main, other, c, b]);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, c.id);
+  assert.equal(selectProvider(state, { now: NOW }).account?.id, c.id);
+  assert.equal(next(), b.id, 'most quota remains the default');
+  settings.accountStrategy = { codex: 'order' };
+  assert.equal(next(), c.id, 'the chosen backup has less room but meets the threshold');
+  assert.equal(chooseSuccessor(state, other, 'tools', { now: NOW })?.account?.id, c.id);
+  assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW, prefer: { accountId: b.id } })?.account?.id, b.id);
+  const target = state.providers[0]?.accounts.find(a => a.id === c.id);
+  assert.ok(target);
+  target.windows = general(90, 19);
+  assert.equal(next(), b.id, 'a nearly spent week still rules the account out');
+  target.windows = general(90, 0);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, b.id);
+  target.windows = general(90, 90);
+  target.status = 'stale';
+  assert.equal(next(), b.id);
+  target.status = 'ok';
+  settings.accounts = moveAccount(settings.accounts, b, 0);
+  assert.deepEqual(
+    settings.accounts.filter(a => a.primary).map(a => a.id),
+    [b.id, other.id]
+  );
+  assert.equal(next(), b.id);
+  settings.accounts = settings.accounts.map(a => (a.id === b.id ? { ...a, enabled: false } : a));
+  assert.equal(next(), c.id);
+});
+
+test('a Codex profile that shares the spent quota cannot take over even with a higher reading', () => {
+  const state = snapshot([
+    { id: 'codex:main', providerId: 'codex', primary: true, windows: general(0, 80) },
+    { id: 'codex:copy', providerId: 'codex', primary: false, windows: general(90, 90) },
+    { id: 'codex:other', providerId: 'codex', primary: false, windows: general(30, 40) }
+  ]);
+  const [main, copy, other] = state.providers[0]?.accounts ?? [];
+  assert.ok(main && copy && other);
+  main.accountKey = copy.accountKey = 'shared';
+  for (const ordered of [false, true]) {
+    state.settings.accountStrategy = ordered ? { codex: 'order' } : {};
+    assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id, other.id);
+  }
+});
+
+test('a Codex launch preference leaves the star, fallback order and hard overrides alone', () => {
+  const state = snapshot([
+    { id: 'codex:main', providerId: 'codex', primary: true, windows: general(50, 60) },
+    { id: 'codex:backup', providerId: 'codex', primary: false, windows: general(40, 40) },
+    { id: 'codex:choice', providerId: 'codex', primary: false, windows: general(70, 70) }
+  ]);
+  const [main, backup, choice] = state.settings.accounts;
+  assert.ok(main && backup && choice);
+  state.settings.accountStrategy = { codex: 'order' };
+  state.settings.preferredCodexAccountId = choice.id;
+  assert.equal(selectProvider(state, { now: NOW }).account?.id, choice.id);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, choice.id);
+  assert.equal(selectProvider(state, { now: NOW, prefer: { accountId: backup.id } }).account?.id, backup.id);
+  assert.equal(selectAccount(state, 'codex', { now: NOW, accountId: main.id })?.id, main.id);
+  assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id, backup.id);
+  assert.equal(main.primary, true);
+  const reading = state.providers[0]?.accounts[2];
+  assert.ok(reading);
+  reading.windows = general(80, 0);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, main.id);
+  assert.equal(selectProvider(state, { now: NOW }).account?.id, main.id);
+  reading.windows = general(80, 80);
+  state.settings.preferredCodexAccountId = null;
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, main.id);
+});
+
+const timed = (five: number, week: number, hours: number): QuotaWindow[] => [
+  quotaWindow({ id: 'five', durationMinutes: 300, remainingPercent: five, resetsAt: new Date(NOW + hours * 3600000).toISOString() }),
+  quotaWindow({ id: 'week', durationMinutes: 10080, remainingPercent: week, resetsAt: new Date(NOW + 86400000).toISOString() })
+];
+
+test('smart Codex order discounts only the weekly share under 17 and bounds the reset bonus', () => {
+  const state = snapshot([
+    { id: 'codex:spent', providerId: 'codex', primary: true, windows: timed(0, 90, 1) },
+    { id: 'codex:soon', providerId: 'codex', primary: false, windows: timed(80, 17, 1) },
+    { id: 'codex:full', providerId: 'codex', primary: false, windows: timed(100, 100, 5) }
+  ]);
+  state.settings.accountStrategy = { codex: 'smart' };
+  const [spent, soon, full] = state.providers[0]?.accounts ?? [];
+  assert.ok(spent && soon && full);
+  const launch = () => selectProvider(state, { now: NOW }).account?.id;
+  const move = () => chooseSuccessor(state, spent, 'accounts', { now: NOW })?.account?.id;
+  for (const week of [17, 20, 80, 100]) {
+    soon.windows = timed(80, week, 1);
+    assert.equal(continuationCapacity(state, soon), 80);
+    assert.equal(launch(), soon.id);
+    assert.equal(move(), soon.id);
+  }
+  state.settings.preferredCodexAccountId = full.id;
+  assert.equal(launch(), full.id);
+  assert.equal(move(), soon.id);
+  state.settings.preferredCodexAccountId = null;
+  soon.windows = timed(80, 8.5, 1);
+  assert.equal(continuationCapacity(state, soon), 40);
+  assert.equal(launch(), full.id);
+  full.windows = timed(57, 100, 5);
+  assert.equal(move(), full.id, '40 × 1.4 falls just short of 57');
+  full.windows = timed(55, 100, 5);
+  assert.equal(move(), soon.id);
+  soon.windows = timed(30, 100, 0.01);
+  assert.equal(launch(), full.id, 'a reset within a minute cannot rescue a small quota');
+  for (const clock of [{ startsOnUse: true }, { resetsAt: null }, { resetsAt: 'invalid' }]) {
+    soon.windows = timed(50, 100, 0.5);
+    assert.ok(soon.windows[0]);
+    Object.assign(soon.windows[0], clock);
+    assert.equal(launch(), full.id);
+  }
+  soon.windows = timed(100, 100, 0);
+  assert.equal(launch(), full.id, 'the reset invalidates even a recent reading');
+  soon.windows = timed(55, 17, 5);
+  assert.equal(launch(), soon.id, 'the manual order breaks ties');
+  soon.windows = timed(100, 0, 1);
+  assert.equal(launch(), full.id);
+});
+
+test('Codex weekly discount never applies to another tool or a standalone weekly quota', () => {
+  const state = snapshot([]);
+  state.settings.accountStrategy = { claude: 'smart', codex: 'smart' };
+  const a = measured(timed(80, 20, 1));
+  assert.equal(continuationCapacity(state, a), 20);
+  assert.equal(continuationCapacity(state, { ...a, providerId: 'codex', windows: a.windows.slice(1) }), 20);
 });

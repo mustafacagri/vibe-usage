@@ -76,7 +76,7 @@ export const tr: Messages = {
   updateOpen: 'Sürüm sayfasını aç ↗',
   autoContinueTitle: 'Bir limit bittiğinde',
   autoContinueSubtitle:
-    'Bir ajan, hesabı kullanım limitine takıldığı için durduğunda oturumu en çok kotası kalan hesapta sürebilir. Claude Code oturumu diğer Claude hesabına tamamıyla taşınır ve kendiliğinden devam eder; diğer araçlara devir brifingi gider. Boştayken Claude Code girişinin süresi dolan bir hesap, önce Claude Code tarafından tek küçük bir istekle yenilenir.',
+    'Limit dolunca iş, belirlediğin sıradaki ilk uygun hesapta devam edebilir. Varsayılan olarak en çok kotası kalan hesap seçilir. Claude Code oturumu diğer Claude hesabına tamamıyla taşınır ve kendiliğinden devam eder; diğer araçlara devir brifingi gider. Boştayken Claude Code girişinin süresi dolan bir hesap, önce Claude Code tarafından tek küçük bir istekle yenilenir.',
   warnSessionRunning:
     'Bu oturum az önce yazıldı; ajanı büyük olasılıkla hâlâ kendi terminalinde çalışıyor. Başka yerde de sürdürmek, aynı dosyaları iki ajanın birden düzenlemesi demek. Önce oradakini durdurun ya da yine de devam edin.',
   autoContinueOff: 'Sadece öner',
@@ -152,6 +152,10 @@ export const tr: Messages = {
   notificationsSection: 'Bildirimler',
   windowSection: 'Pencere',
   appSection: 'Uygulama',
+  accountPriority: 'Hesap önceliği',
+  mostQuotaOnStop: 'Limit dolunca en çok kotası kalana geç',
+  smartAccountOrder: 'Akıllı sıra · kota ve yenilenme zamanı',
+  continueInOrder: 'Limit dolunca bu sırayı kullan',
   accountsIntro: 'Araçlar ana penceredeki sırayla. ★ ana hesabı gösterir; ⋯ adını, okunmasını ve kaldırılmasını içerir.',
   idleWindowsTitle: 'Boştaki 5 saatlik pencereler',
   isPrimary: '{name} ana hesap',
@@ -406,6 +410,8 @@ export const tr: Messages = {
   accountNotSignedIn: 'Şu anda giriş yapılı değil.',
   error_antigravity_switch_failed: 'Etkin Antigravity oturumu değiştirilemedi.',
   error_antigravity_no_backup: 'Bu cihazda yedeklenmiş bir Antigravity oturumu bulunamadı.',
+  codexSelected: 'Seçili · {name}',
+  codexSelectionHint: 'Vibe Usage üzerinden yeni Codex başlatmaları için. Seçimi kaldırmak için seçili hesaba tıkla.',
   switchAccountBtn: '{name} hesabına geç',
   activeLoginBadge: 'Antigravity şu an bu hesapla çalışıyor',
   switchAntigravityBtn: 'Hesabı değiştir',

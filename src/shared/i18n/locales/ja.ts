@@ -76,7 +76,7 @@ export const ja: Messages = {
   updateOpen: 'リリースを開く ↗',
   autoContinueTitle: '上限に達したとき',
   autoContinueSubtitle:
-    'アカウントが使用上限に達してエージェントが止まると、そのセッションを最も余裕のあるアカウントで続けられます。Claude Code のセッションは別の Claude アカウントへそのまま移り、自動で作業を再開します。他のツールには引き継ぎ資料が渡されます。アイドル中に Claude Code のサインインが期限切れになったアカウントは、先に Claude Code 自身が小さなリクエスト 1 回で更新します。',
+    '上限に達すると、指定した順序で最初に利用可能なアカウントが選ばれます。既定では残りの利用枠が最も多いアカウントが選ばれます。Claude Code のセッションは別の Claude アカウントへそのまま移り、自動で作業を再開します。他のツールには引き継ぎ資料が渡されます。アイドル中に Claude Code のサインインが期限切れになったアカウントは、先に Claude Code 自身が小さなリクエスト 1 回で更新します。',
   warnSessionRunning:
     'このセッションはたった今書き込まれたばかりで、エージェントはまだターミナルで動いている可能性が高いです。別の場所でも続けると、2 つのエージェントが同じファイルを編集することになります。先にそちらを止めるか、このまま続けてください。',
   autoContinueOff: '提案だけする',
@@ -152,6 +152,10 @@ export const ja: Messages = {
   notificationsSection: '通知',
   windowSection: 'ウィンドウ',
   appSection: 'アプリ',
+  accountPriority: 'アカウントの優先順位',
+  mostQuotaOnStop: '引き継ぎ時に残量が最も多いアカウントを選択',
+  smartAccountOrder: '残量とリセット時刻で自動並べ替え',
+  continueInOrder: '上限に達したらこの順序で選択する',
   accountsIntro: 'メインウィンドウの順にツールを表示します。★ はメインアカウント、⋯ には名前・読み取り・削除があります。',
   idleWindowsTitle: '未使用の 5 時間枠',
   isPrimary: '{name} がメインアカウントです',
@@ -410,6 +414,8 @@ export const ja: Messages = {
   accountNotSignedIn: '現在サインインしていません。',
   error_antigravity_switch_failed: 'アクティブな Antigravity のサインインを切り替えられませんでした。',
   error_antigravity_no_backup: 'このデバイスにバックアップ済みの Antigravity サインインが見つかりませんでした。',
+  codexSelected: '選択中 · {name}',
+  codexSelectionHint: 'Vibe Usage から Codex を新しく起動するときに使います。選択中のアカウントをクリックすると解除できます。',
   switchAccountBtn: '{name} に切り替え',
   activeLoginBadge: 'Antigravity は現在このアカウントで動作中',
   switchAntigravityBtn: 'アカウントを切り替え',

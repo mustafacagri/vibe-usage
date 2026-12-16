@@ -21,7 +21,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import electronUpdater from 'electron-updater';
+import { withSmartOrder } from '../core/selection.ts';
 import { createContinuity, type Notice } from '../core/continuity.ts';
 import { createToolProbe } from '../core/diagnostics.ts';
 import { AppError } from '../core/errors.ts';
@@ -415,7 +417,7 @@ async function start(): Promise<void> {
 
   // The snapshot as the window shows it: with forecasts, suggestions and a newer release.
   const view = (): Snapshot => ({
-    ...history.annotate(service.snapshot()),
+    ...withSmartOrder(history.annotate(service.snapshot())),
     appVersion: app.getVersion(),
     suggestions: continuity.suggestions(),
     ...(antigravityBackup ? { antigravityBackup: true } : {}),
@@ -485,7 +487,8 @@ async function start(): Promise<void> {
         }
       })
       .then(notices => {
-        if (notices.length) send(view());
+        // Re-ranking an existing suggestion changes its target without creating a new notice.
+        if (notices.length || !isDeepStrictEqual(snapshot.suggestions, continuity.suggestions())) send(view());
         if (quiet()) return;
         const { notifications } = service.snapshot().settings;
         const suggested = new Set(notices.flatMap(n => (n.kind === 'suggested' ? [n.suggestion.accountId] : [])));
