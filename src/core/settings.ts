@@ -69,6 +69,7 @@ const SETTINGS_KEYS = [
   'language',
   'notifications',
   'compareAccounts',
+  'combinedLimits',
   'autoContinue',
   'returnToPrimary',
   'reopenAfterRestart',
@@ -115,6 +116,7 @@ export function defaultSettings(): Settings {
     language: DEFAULT_LANGUAGE,
     notifications: false,
     compareAccounts: false,
+    combinedLimits: ['codex'],
     autoContinue: 'off',
     returnToPrimary: 'ask',
     reopenAfterRestart: 'ask',
@@ -222,7 +224,7 @@ function validateWindow(value: unknown): WindowBounds {
 function validateToolList(
   value: unknown,
   ids: readonly ProviderId[],
-  code: 'invalid_provider_order' | 'invalid_hidden_providers'
+  code: 'invalid_provider_order' | 'invalid_hidden_providers' | 'invalid_combined_limits'
 ): ProviderId[] {
   check(
     Array.isArray(value) &&
@@ -490,6 +492,10 @@ export function validateSettings(document: unknown): Settings {
     language: language ?? defaults.language,
     notifications: notifications ?? defaults.notifications,
     compareAccounts: compareAccounts ?? defaults.compareAccounts,
+    combinedLimits:
+      input.combinedLimits === undefined
+        ? defaults.combinedLimits
+        : validateToolList(input.combinedLimits, PROVIDER_IDS, 'invalid_combined_limits'),
     autoContinue: autoContinue ?? defaults.autoContinue,
     returnToPrimary: returnToPrimary ?? defaults.returnToPrimary,
     reopenAfterRestart: reopenAfterRestart ?? defaults.reopenAfterRestart,

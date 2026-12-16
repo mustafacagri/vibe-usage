@@ -46,6 +46,8 @@ birinin ne zaman sıfırlanacağını gösterir. Bir yenileme başarısız olurs
 olarak işaretlenir. Bilinmeyen değerler asla tam kota gibi gösterilmez. Tepsi simgesinin üzerine gelince her aracın
 kalan kotası görünür; isterseniz bir limit azaldığında ya da yeniden kullanılabilir olduğunda bildirim alırsınız.
 Uygulama oturum açılışında başlayabilir.
+Claude, Codex ve Antigravity her hesabın 5 saatlik ve haftalık limitlerini tek kutuda gösterebilir (Ayarlar › Hesaplar;
+Codex için varsayılan olarak açık): haftalık satır 5 saatliğin altında küçük durur, biten hafta yalnızca ne zaman yenileneceğini gösterir.
 
 </td>
 <td width="50%" valign="top">

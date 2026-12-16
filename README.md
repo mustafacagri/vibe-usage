@@ -48,6 +48,8 @@ never shown as a full quota. The tray icon is a ring that fills with what your f
 tool. Show each tool's accounts side by side, order the tools as you like, and switch to a compact view with a small table
 per tool: a column per account and a row per limit, so each row compares one limit across accounts. A model group you do not use (Claude's Fable,
 an Antigravity group) can be hidden in Settings, and then counts nowhere.
+Claude, Codex and Antigravity can show each account's 5-hour and weekly limits in one box (Settings › Accounts; on
+for Codex by default): the weekly line sits small under the 5-hour one, and a spent week shows only when it comes back.
 
 </td>
 <td width="50%" valign="top">

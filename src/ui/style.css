@@ -1319,6 +1319,94 @@ dialog header h2 {
   color: var(--warn);
 }
 
+/* A 5-hour and a weekly limit in one box (Settings, per tool): the 5-hour part as a box of its
+   own, the weekly one under it as small as the countdown; the forecast beside the percentage. */
+.quota-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quota-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+
+.quota-inline-forecast {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--warn);
+  margin-left: 6px;
+}
+
+.quota-part.week .quota-value {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.quota-part.week .quota-tag {
+  margin-right: 4px;
+  vertical-align: 0;
+}
+
+.quota-part.week .quota-inline-forecast {
+  margin-left: 4px;
+}
+
+.quota-part.low .fill {
+  background: linear-gradient(90deg, #ef4444, #f43f5e);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.5);
+}
+
+.quota-part.stale .quota-value {
+  color: var(--text-secondary);
+}
+
+.quota-part.stale .fill {
+  opacity: 0.5;
+}
+
+/* The week is spent: only when it comes back, in a faded dashed box. */
+.quota.spent {
+  opacity: 0.5;
+  border-style: dashed;
+  background: transparent;
+}
+
+.quota.spent:hover {
+  opacity: 0.8;
+}
+
+.quota-spent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quota-spent-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.quota-spent-time {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.combined-limits-row {
+  padding: 4px 2px 0;
+}
+
 /* A newer release */
 .update-banner {
   display: flex;

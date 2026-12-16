@@ -46,6 +46,8 @@ indicano quando ciascuno si azzera. Se un aggiornamento fallisce, l'ultima lettu
 segnata come non aggiornata. I valori sconosciuti non vengono mai mostrati come quota piena. Passa sopra l’icona nella
 barra per vedere quanto resta a ogni strumento; se vuoi, ricevi una notifica quando un limite sta per esaurirsi o torna
 disponibile. L’app può aprirsi all’accesso.
+Claude, Codex e Antigravity possono mostrare i limiti di 5 ore e settimanale di un account in un unico riquadro
+(Impostazioni › Account; attivo per Codex di default): il settimanale in piccolo sotto, una settimana esaurita dice solo quando torna.
 
 </td>
 <td width="50%" valign="top">

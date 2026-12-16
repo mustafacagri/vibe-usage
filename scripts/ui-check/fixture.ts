@@ -54,6 +54,7 @@ export function snapshot(language: Language, now = Date.now()): Snapshot {
       pinned: false,
       notifications: false,
       compareAccounts: false,
+      combinedLimits: [],
       autoContinue: 'off',
       returnToPrimary: 'ask',
       reopenAfterRestart: 'ask',

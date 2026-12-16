@@ -81,6 +81,7 @@ export function snapshot(
       pinned: false,
       notifications: true,
       compareAccounts: view.compareAccounts ?? false,
+      combinedLimits: ['codex'],
       // Settings as someone who uses them would have them, for the screenshots of Settings.
       autoContinue: 'tools',
       returnToPrimary: 'ask',
@@ -127,7 +128,7 @@ export function snapshot(
             window('codex:secondary', 58, 4.4 * DAY, weekly)
           ]),
           measured('codex:work', 'pro', [
-            window('codex:primary', 37, 41 * MINUTE, fiveHours),
+            window('codex:primary', 37, 41 * MINUTE, { ...fiveHours, exhaustsAt: new Date(now + 22 * MINUTE).toISOString() }),
             window('codex:secondary', 66, 2.1 * DAY, weekly)
           ])
         ]
