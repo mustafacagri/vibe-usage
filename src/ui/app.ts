@@ -553,7 +553,7 @@ function pausedNote(window: QuotaWindow, account: MeasuredAccount): string | nul
 // The place of a limit an account has no number for: why, in a quiet dashed box.
 function gapCell(note: string, account: MeasuredAccount): HTMLElement {
   const cell = element('div', 'quota missing');
-  cell.classList.toggle('codex-selected', selectedForCodex(account));
+  cell.classList.toggle('codex-selected', matchesCodexLogin(account));
   cell.append(element('span', 'quota-note', note));
   return cell;
 }
@@ -573,7 +573,7 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
   const inUse = isActiveAntigravity(providerById(account.providerId), account);
   // An old number stays readable but quieter; how old it is, the card's last line says, and the box's tooltip.
   const cell = element('div', ['quota', low ? 'low' : '', inUse ? 'in-use' : '', view.freshness ? 'stale' : ''].filter(Boolean).join(' '));
-  cell.classList.toggle('codex-selected', selectedForCodex(account));
+  cell.classList.toggle('codex-selected', matchesCodexLogin(account));
   if (view.freshness) cell.title = view.freshness;
   if (label) {
     const name = element('span', 'quota-label', label);
@@ -735,20 +735,13 @@ const isActiveAntigravity = (provider: Provider, account: MeasuredAccount): bool
   provider.id === 'antigravity' && Boolean(account.configDir) && account.activeLogin === true;
 const pickerName = (account: Account): string => `${account.primary ? '★ ' : ''}${accountName(account)}`;
 
-const selectedForCodex = (account: Account): boolean =>
-  account.providerId === 'codex' && current().settings.preferredCodexAccountId === account.id;
-
-function codexSelectionButton(account: MeasuredAccount): HTMLButtonElement {
-  const selected = selectedForCodex(account);
-  const name = accountName(account);
-  const button = element('button', 'launch-button codex-choice');
-  const label = t(selected ? 'codexSelected' : 'codexPrefer', { name });
-  button.append(element('span', '', label));
-  button.type = 'button';
-  button.title = `${label}\n${t('codexSelectionHint')}`;
-  button.setAttribute('aria-pressed', String(selected));
-  onStart(button, () => saveSettings({ preferredCodexAccountId: selected ? null : account.id }));
-  return button;
+// Green means a verified match with the current default login, never a routing preference.
+function matchesCodexLogin(account: MeasuredAccount): boolean {
+  if (account.providerId !== 'codex' || account.monitorOnly || !account.accountKey || account.status !== 'ok') return false;
+  const home = current()
+    .providers.find(p => p.id === 'codex')
+    ?.accounts.find(a => a.monitorOnly);
+  return home?.status === 'ok' && home.accountKey === account.accountKey;
 }
 
 function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
@@ -853,9 +846,13 @@ function cardWindows(windows: readonly QuotaWindow[]): { limits: QuotaWindow[]; 
 function accountHead(provider: Provider, account: MeasuredAccount, compared = false): HTMLElement {
   const inUse = isActiveAntigravity(provider, account);
   const head = element('div', inUse ? 'account-head in-use' : 'account-head');
-  head.classList.toggle('codex-selected', selectedForCodex(account));
+  head.classList.toggle('codex-selected', matchesCodexLogin(account));
   const name = element('span', 'account-name', pickerName(account));
-  name.title = [accountName(account), account.configDir, inUse ? t('activeLoginBadge') : '']
+  name.title = [
+    matchesCodexLogin(account) ? t('codexDefaultLogin', { name: accountName(account) }) : accountName(account),
+    account.configDir,
+    inUse ? t('activeLoginBadge') : ''
+  ]
     .filter((part, i, all) => part && all.indexOf(part) === i)
     .join('\n');
   // An account without a name of its own ("Current account") is the tool's only one: its plan says enough.
@@ -882,8 +879,6 @@ function accountActions(
   // Claude's page of limit resets is the same for every account: compared, it is shown once.
   const resets = compare && provider.id === 'claude' ? [] : resetControls(account, accounts);
   const nodes: HTMLElement[] = [...resets];
-  if (provider.id === 'codex' && (selectedForCodex(account) || (accounts.length > 1 && account.status === 'ok')))
-    nodes.unshift(codexSelectionButton(account));
   if (canLaunch(provider, account))
     nodes.push(launchButton(provider, account, t('launchAccountBtn', { name: compare ? name : provider.name })));
   if (canSwitchAntigravity(provider, account)) nodes.push(switchAntigravityButton(account));
@@ -1370,7 +1365,7 @@ function compactNote(provider: Provider, line: CompactLine, accounts: readonly M
   const note = line.note ?? 'noData';
   const actionable = note === 'signIn' || note === 'openApp' || note === 'notFound' || note === 'blocked';
   const node = element(actionable ? 'button' : 'div', `compact-cell compact-gap ${note}`, t(COMPACT_NOTES[note]));
-  node.classList.toggle('codex-selected', selectedForCodex(line.account));
+  node.classList.toggle('codex-selected', matchesCodexLogin(line.account));
   node.title = [accountName(line.account), describeAccountMessage(line.account, accounts, t) || t('noDataYet')].join(' · ');
   if (actionable) {
     onStart(node, async () => {
@@ -1391,7 +1386,7 @@ function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: 
   const view = window && !paused ? describeWindow(window, { ...format(), account }) : null;
   if (!window || !view) {
     const gap = element('div', 'compact-cell compact-gap', paused ? t('compactPaused') : missingNote(account));
-    gap.classList.toggle('codex-selected', selectedForCodex(account));
+    gap.classList.toggle('codex-selected', matchesCodexLogin(account));
     gap.title = [accountName(account), window ? limitLabel(window) : '', paused ?? ''].filter(Boolean).join(' · ');
     slot.append(gap);
     return slot;
@@ -1399,7 +1394,7 @@ function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: 
   const low = isLowQuota(view.percent, current().settings.lowQuotaPercent);
   const classes = ['compact-cell', low ? 'low' : '', line.stale ? 'stale' : '', inUse ? 'in-use' : '', window.startsOnUse ? 'idle' : ''];
   const cell = element('div', classes.filter(Boolean).join(' '));
-  cell.classList.toggle('codex-selected', selectedForCodex(account));
+  cell.classList.toggle('codex-selected', matchesCodexLogin(account));
   const top = element('div', 'compact-top');
   // A number from an older reading has no bar, as in the full card: only its value, quieter.
   top.append(element('span', 'quota-value', view.percent === null ? view.value : formatPercent(view.percent, language)));
@@ -1429,7 +1424,7 @@ function compactHead(provider: Provider, account: MeasuredAccount, many: boolean
   const inUse = isActiveAntigravity(provider, account);
   const text = many ? pickerName(account) : hasOwnName(account) ? accountName(account) : '';
   const head = element('div', inUse ? 'compact-head in-use' : 'compact-head', text);
-  head.classList.toggle('codex-selected', selectedForCodex(account));
+  head.classList.toggle('codex-selected', matchesCodexLogin(account));
   head.title = [accountName(account), inUse ? t('activeLoginBadge') : ''].filter(Boolean).join(' · ');
   return head;
 }
@@ -1633,28 +1628,17 @@ function providerCard(state: ProviderState): HTMLElement {
   const shown = compare
     ? undefined
     : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ??
-      accounts.find(selectedForCodex) ??
+      accounts.find(matchesCodexLogin) ??
       (state.smartOrder ? accounts[0] : defaultShownAccount(accounts)));
   section.append(cardHeader(provider, accounts, shown));
   const issue = current().serviceIssues?.find(entry => entry.providerId === provider.id);
   if (issue) section.append(serviceIssueNote(issue));
-  if (monitor) {
-    const match = monitor.accountKey && accounts.find(a => a.accountKey === monitor.accountKey && a.status === 'ok');
-    const login = match ? accountName(match) : formatAccountName({ signedInAs: monitor.signedInAs ?? '', labelKey: 'defaultAccount' }, t);
-    const heading = element('div', 'codex-monitor', t('codexDefaultLogin', { name: login }));
-    heading.title = monitor.configDir ?? '';
-    section.append(heading);
-    if (!match) {
-      const limits = shownWindows(monitor).filter(w => w.section !== 'details');
-      if (monitor.status === 'ok' && limits.length)
-        section.append(
-          limitGrid(
-            limits.map(w => quotaCell(w, monitor, limitLabel(w))),
-            perLine(limits.length, 3)
-          )
-        );
-      else section.append(element('div', 'empty', accountMessage(provider, monitor, state.accounts) || t('noDataYet')));
-    }
+  if (monitor && !accounts.some(matchesCodexLogin)) {
+    const login =
+      monitor.status === 'ok' && monitor.signedInAs
+        ? formatAccountName({ signedInAs: monitor.signedInAs }, t)
+        : accountMessage(provider, monitor, state.accounts) || t('noDataYet');
+    section.append(element('div', 'codex-monitor', t('codexDefaultLogin', { name: login })), addAccountButton('codex'));
   }
   if (compare) section.append(...compareBody(provider, accounts));
   else if (shown) section.append(...accountBody(provider, shown, accounts));
@@ -1665,12 +1649,6 @@ function providerCard(state: ProviderState): HTMLElement {
     );
   if (provider.id === 'codex') {
     const notes = element('div', 'codex-notes');
-    const home = accounts.find(a => a.id === 'codex:default' && a.status === 'ok');
-    if (home?.signedInAs)
-      notes.append(
-        element('div', 'codex-monitor', t('codexDefaultLogin', { name: formatAccountName({ signedInAs: home.signedInAs }, t) }))
-      );
-    if (section.querySelector('.codex-choice')) notes.append(element('div', '', t('codexSelectionHint')));
     if (compare) {
       // Only matching account identities establish a shared quota. Equal percentages do not.
       for (const [key, profiles] of Map.groupBy(accounts, account => account.accountKey)) {
@@ -2348,34 +2326,14 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   card.append(header);
   // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
-  const home = provider.id === 'codex' && accounts.find(a => a.id === 'codex:default' && (a.enabled || a.monitorOnly));
+  const home = accounts.find(a => a.providerId === provider.id && a.monitorOnly);
   if (home) {
-    const row = element('label', 'toggle-row codex-monitor-toggle');
-    const input = element('input');
-    input.type = 'checkbox';
-    input.checked = !!home.monitorOnly;
-    row.title = home.configDir ?? '';
-    onChange(input, async () => {
-      const monitor = input.checked;
-      await editAccounts(({ accounts }) => {
-        const first = accounts.find(a => a.providerId === 'codex' && a.enabled && a.id !== home.id);
-        return {
-          accounts: accounts.map(a => {
-            if (a.id === home.id) {
-              const { monitorOnly: _old, ...rest } = a;
-              return monitor
-                ? { ...rest, monitorOnly: true as const, enabled: false, primary: false }
-                : { ...rest, enabled: true, primary: !accounts.some(b => b.providerId === 'codex' && b.primary) };
-            }
-            return monitor && home.primary && a === first ? { ...a, primary: true } : a;
-          })
-        };
-      });
-    });
-    row.append(input, element('span', '', t('codexMonitorOnly')));
-    rows.append(row);
-    const login = measuredAccount(home)?.signedInAs;
-    if (login) rows.append(element('div', 'codex-monitor', t('codexDefaultLogin', { name: formatAccountName({ signedInAs: login }, t) })));
+    const measured = measuredAccount(home);
+    const name =
+      measured?.status === 'ok' && measured.signedInAs ? formatAccountName({ signedInAs: measured.signedInAs }, t) : t('noDataYet');
+    const info = element('div', 'codex-monitor', t('codexDefaultLogin', { name }));
+    info.title = home.configDir ?? '';
+    rows.append(info);
   }
   if (provider.runsWork && owned.length > 1) {
     const mode = element('div', 'account-order');

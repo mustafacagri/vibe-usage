@@ -1215,7 +1215,7 @@ test('Codex priority keeps readings attached, survives restart and does not enab
   assert.equal(chooseSuccessor(restarted.snapshot(), source, 'accounts')?.account?.id, backup.id);
 });
 
-test('smart ranking reaches Vibe Usage order readers without replacing the manual order or launch choice', async t => {
+test('smart ranking reaches Vibe Usage order readers without replacing the manual order', async t => {
   const profiles = ['main', 'full', 'soon'].map((id, i) => found(`codex:${id}`, { providerId: 'codex', primary: i === 0 }));
   let weekly = 17;
   const providers = [
@@ -1250,7 +1250,7 @@ test('smart ranking reaches Vibe Usage order readers without replacing the manua
     );
     return doc.accounts.map(a => a.id);
   };
-  await service.updateSettings({ accountStrategy: { codex: 'smart' }, preferredCodexAccountId: 'codex:full' });
+  await service.updateSettings({ accountStrategy: { codex: 'smart' } });
   assert.deepEqual(await external(), ['codex:soon', 'codex:full', 'codex:main']);
   weekly = 8;
   await service.refresh();
@@ -1258,7 +1258,6 @@ test('smart ranking reaches Vibe Usage order readers without replacing the manua
   const restarted = await createService({ settingsPath, providers });
   assert.deepEqual(ids(restarted), original);
   assert.equal(restarted.snapshot().settings.accounts[0]?.primary, true);
-  assert.equal(restarted.snapshot().settings.preferredCodexAccountId, 'codex:full');
   await restarted.updateSettings({ accountStrategy: { codex: 'order' } });
   assert.deepEqual(await external(), original);
 });
@@ -1314,7 +1313,7 @@ test('a changed Codex login replaces a spent reading before its reset, even on a
 });
 
 test('a monitored default login is readable but never a CLI candidate or an external worker', async t => {
-  const main = found('codex:default', { providerId: 'codex', primary: true });
+  const main = found('codex:default', { providerId: 'codex', primary: true, configDir: path.resolve('.codex') });
   const other = found('codex:other', { providerId: 'codex' });
   const p = adapter(
     'codex',
@@ -1322,11 +1321,8 @@ test('a monitored default login is readable but never a CLI candidate or an exte
     a => Promise.resolve({ windows: [window('short', { remainingPercent: a.id === main.id ? 100 : 60 })] })
   );
   const { service, settingsPath } = await start(t, { providers: [p] });
-  const accounts = [
-    { ...main, enabled: false, monitorOnly: true as const, primary: false },
-    { ...other, primary: true }
-  ];
-  await service.updateSettings({ accounts, accountStrategy: { codex: 'smart' } });
+  assert.equal(service.snapshot().settings.accounts.find(a => a.id === main.id)?.monitorOnly, true);
+  await service.updateSettings({ accountStrategy: { codex: 'smart' } });
   const state = await service.refresh();
   assert.equal(measured(service, 'codex').windows[0]?.remainingPercent, 100);
   assert.equal(selectAccount(state, 'codex')?.id, other.id);
@@ -1337,5 +1333,5 @@ test('a monitored default login is readable but never a CLI candidate or an exte
   const again = await createService({ settingsPath, providers: [p] });
   assert.equal(again.snapshot().settings.accounts[0]?.monitorOnly, true);
   await again.updateSettings({ accounts: [main, other] });
-  assert.equal(selectAccount(await again.refresh(), 'codex')?.id, main.id);
+  assert.equal(selectAccount(await again.refresh(), 'codex')?.id, other.id);
 });

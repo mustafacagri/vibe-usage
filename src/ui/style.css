@@ -742,29 +742,21 @@ main {
   font-weight: 600;
 }
 
-/* The Codex profile preferred for new launches is independent of the main-account star. */
+/* The default Codex login is independent of the main-account star. */
 .provider .quota.codex-selected,
-.provider .compact-cell.codex-selected,
-.launch-button.codex-choice[aria-pressed='true'] {
+.provider .compact-cell.codex-selected {
   border-color: var(--accent-codex);
   background: color-mix(in srgb, var(--accent-codex) 9%, transparent);
 }
 
 .account-head.codex-selected .account-name,
-.compact-head.codex-selected,
-.launch-button.codex-choice[aria-pressed='true'] {
+.compact-head.codex-selected {
   color: #6ee7b7;
 }
 
 .compact-head.codex-selected::before,
 .account-head.codex-selected .account-name::before {
   content: '✓ ';
-}
-
-.codex-choice > span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .codex-monitor {

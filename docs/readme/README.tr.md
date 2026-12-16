@@ -99,11 +99,10 @@ zaman geri yüklenebilir, `agy --hub` yeniden başlatılır ve IDE yeniden başl
 azaldığında devam etme önerisi yalnızca açık onayınızla çalışır. Ana hesabı seç, Claude Code’u belirli bir hesapla
 başlat, yedek araç sırasını ve her araç için tercih edilen modeli belirle.
 
-Codex profili bir klasördür. Oturumu değiştirince klasörün adı aynı kalır. **Codex hesabı ekle** ile her hesabı
-ayrı bir klasörde açabilirsin. İlk boş klasör `~/.codex-1` ile başlayarak aranır. Kotaları doğruladıktan sonra
-**Ayarlar › Hesaplar › Codex** altında **Varsayılan oturumu yalnızca izle** seçeneğini açabilirsin. Varsayılan
-oturum ekranda kalır, işlere ayrılan hesap listesinden çıkarılır. Giriş dosyaları kopyalanmaz. Bir hesabın güncel
-kotasını okumak için açık bir oturumu gerekir. Pencere görünürken yerel giriş değişiklikleri 15 saniyede bir kontrol edilir.
+Her hesap için **Codex hesabı ekle** ile ayrı giriş yap. Vibe Usage, `~/.codex-1` ile başlayıp ilk boş
+klasörü kullanır. Standart `~/.codex` oturumunu iş sırasına ve kota kartlarına eklemez. Pencere açıkken
+yerel oturum değişikliklerini 15 saniyede bir kontrol eder. Giriş bilgilerini kopyalamaz. Oturumu kapanan
+profilin güncel kotasını görmek için o profilde tekrar giriş yapman gerekir.
 
 Karşılaştırma kartındaki **Hesap önceliği** düğmesinden veya **Ayarlar › Hesaplar** bölümünden her hesabın
 sıra numarasını seçebilirsin. İlk sıradaki hesap ana hesap olur (★). Değişiklik yeni başlatmalarda hemen geçerli olur
@@ -124,11 +123,9 @@ Her ilgili limitin %5’in üzerinde olduğu doğrulanmalıdır. Duran işi devr
 önce en az 20 puan, diğer modlarda her limitte en az %20 gerekir. Tükenen Codex kotasını paylaşan profiller atlanır.
 Otomatik devamı **Ayarlar › Otomasyon** bölümünden açabilirsin. Sıralamayı değiştirmek çalışan oturumu etkilemez.
 
-Codex kartında **CLI için …** ile seçtiğin hesap yeşil çerçeveyle gösterilir. Vibe Usage üzerinden başlattığın
-yeni Codex CLI oturumlarında önce bu hesap denenir. Tekrar tıklayarak seçimi kaldırabilirsin. Masaüstü hesabın,
-doğrudan çalıştırdığın `codex` komutu, ana hesap (★) ve yedek sırası değişmez. Aynı Codex hesabını kullanan
-profiller ortak kotaya sahiptir. Birinden diğerine geçmek ek kota sağlamaz. Projeye özel hesap ve CLI üzerinden yapılan açık seçim önceliklidir.
-Seçtiğin hesabın kotası uygun değilse normal hesap sırası kullanılır.
+Yeşil çerçeve, izlenen `~/.codex` oturumuyla aynı hesaba bağlı olduğu doğrulanan profili gösterir.
+Önceliği değiştirmek masaüstünde veya doğrudan çalıştırdığın `codex` komutunda hesabı değiştirmez.
+Aynı hesaba iki klasörden giriş yaparsan ikisi de aynı kotayı kullanır.
 
 On dakika içinde tamamlanmayan bir giriş hesabı yeniden kaldırır; sonraki hesap onun klasörünü kullanır.
 

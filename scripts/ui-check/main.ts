@@ -217,13 +217,14 @@ async function checkAccountPriority(): Promise<void> {
   const sample = state.providers.find(p => p.id === 'claude')?.accounts[0];
   assert.ok(codex && sample);
   const profiles = ['Ana', 'Proje', 'Ofis', 'Kişisel', 'Test', 'Yedek'].map((label, i) => ({
-    id: i === 0 ? 'codex:default' : `codex:profile${i}`,
+    id: `codex:profile${i}`,
     providerId: codex.id,
     label,
     primary: i === 0,
     enabled: true
   }));
-  state.settings.accounts = [...profiles, ...state.settings.accounts.filter(a => a.providerId !== 'codex')];
+  const home = { id: 'codex:default', providerId: codex.id, enabled: false, primary: false, monitorOnly: true as const };
+  state.settings.accounts = [home, ...profiles, ...state.settings.accounts.filter(a => a.providerId !== 'codex')];
   state.settings.compareAccounts = true;
   state.suggestions = [];
   delete state.settingsNotice;
@@ -246,6 +247,11 @@ async function checkAccountPriority(): Promise<void> {
       return { ...w, usedPercent: 100 - left, remainingPercent: left, resetsAt: new Date(Date.now() + hours * 3600000).toISOString() };
     })
   }));
+  const login = { ...home, status: 'ok' as const, windows: [], accountKey: 'current', signedInAs: 'test@example.com' };
+  codex.accounts.push(login);
+  const active = codex.accounts[1];
+  assert.ok(active);
+  active.accountKey = 'current';
   const win = await openFixtureWindow(780, 980);
   try {
     await quiet(win);
@@ -260,18 +266,7 @@ async function checkAccountPriority(): Promise<void> {
       await run(win, `document.querySelector('${card} .codex-shared-quota').textContent`),
       'Test ve Yedek aynı Codex hesabını ve kotasını kullanıyor.'
     );
-    assert.equal(await run(win, `document.querySelector('${card} .codex-choice').textContent`), 'CLI için Ana');
-    assert.equal(
-      await run(
-        win,
-        `{
-      const buttons = [...document.querySelectorAll('${card} .codex-choice')];
-      const tops = buttons.map(el => el.getBoundingClientRect().top);
-      buttons.length === 6 && tops[0] < tops[3] && tops.every((top, i) => top === tops[i < 3 ? 0 : 3]);
-    }`
-      ),
-      true
-    );
+    assert.equal(await visible(`${card} .codex-choice`), 0);
     assert.equal(await visible(`${card} .quota .account-name`), 12);
     assert.equal(await visible(`${card} .quota .plan-badge`), 12);
     assert.equal(await visible('.provider[data-provider="claude"] .compare-heads'), 1);
@@ -305,21 +300,14 @@ async function checkAccountPriority(): Promise<void> {
       await run(win, `[...document.querySelectorAll('${card} .compare .account-name')].slice(0, 3).map(el => el.textContent)`),
       ['★ Ana', 'Yedek', 'Proje']
     );
-    const choose = async () => {
-      await run(win, `document.querySelectorAll('${card} .codex-choice')[1].click()`);
-      await quiet(win);
-    };
-    await choose();
     assert.equal(await visible(`${card} .quota.codex-selected`), 2);
     assert.deepEqual(
       await run(win, `[...document.querySelectorAll('${card} .quota.codex-selected .account-name')].map(el => el.textContent)`),
-      ['Yedek', 'Yedek']
+      ['Proje', 'Proje']
     );
     assert.equal(await run(win, `document.querySelector('${card} .quota .account-name').textContent`), '★ Ana');
     assert.equal(await visible(`${card} .codex-shared-quota`), 1);
     await screenshot(win, 'tr-accounts-compare.png');
-    await choose();
-    assert.equal(await visible(`${card} .quota.codex-selected`), 0);
     await run(win, `document.querySelector('${card} .account-priority').click()`);
     await quiet(win);
     // Issue two changes in one turn, before either IPC reply can arrive.
@@ -352,16 +340,8 @@ async function checkAccountPriority(): Promise<void> {
     );
     assert.equal(await run(win, `document.querySelectorAll('${card} .compare .account-name')[5].textContent`), 'Kişisel');
     await screenshot(win, 'tr-codex-smart.png');
-    await run(win, `document.querySelector('${card} .account-priority').click()`);
-    await quiet(win);
-    await run(win, `document.querySelector('${panel} .codex-monitor-toggle input').click()`);
-    await quiet(win);
-    assert.equal(await visible(`${panel} .account-rank`), 5);
-    await run(win, "document.querySelector('#settings-dialog').close()");
-    await quiet(win);
-    assert.equal(await visible(`${card} .codex-choice`), 5);
-    assert.equal(await visible(`${card} .codex-monitor`), 1);
-    await screenshot(win, 'tr-codex-monitor.png');
+    assert.equal(await visible(`${card} .quota.codex-selected`), 2);
+    assert.equal(await visible(`${card} .codex-monitor`), 0);
   } finally {
     win.destroy();
   }

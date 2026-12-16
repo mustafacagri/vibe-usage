@@ -895,7 +895,14 @@ export async function createService({
     await Promise.allSettled(targets.map(adapter => startRefresh(adapter, fresh, due)));
     // A CLI command may have changed settings while the network request was in flight.
     await serialized(async () => {
-      if (transaction && !notice && targets.some(adapter => settings.accountStrategy[adapter.id] === 'smart')) {
+      if (
+        transaction &&
+        !notice &&
+        targets.some(
+          adapter =>
+            settings.accountStrategy[adapter.id] === 'smart' || (adapter.id === 'codex' && settings.accounts.some(a => a.monitorOnly))
+        )
+      ) {
         const written = await transaction.save(settings, externalOrder);
         revision = written.revision;
       }

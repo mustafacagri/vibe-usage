@@ -428,12 +428,7 @@ export const it: Messages = {
   accountNotSignedIn: 'Accesso non effettuato al momento.',
   error_antigravity_switch_failed: 'Impossibile cambiare l’accesso attivo di Antigravity.',
   error_antigravity_no_backup: 'Nessun backup dell’accesso Antigravity trovato su questo dispositivo.',
-  codexSelected: 'Selezionato · {name}',
-  codexMonitorOnly: 'Monitora solo la sessione predefinita. Usa profili separati per il lavoro.',
   codexDefaultLogin: 'Sessione predefinita · {name}',
-  codexPrefer: '{name} per CLI',
-  codexSelectionHint:
-    'Solo per le nuove sessioni Codex CLI avviate da Vibe Usage. L’account desktop non cambia. Fai di nuovo clic per deselezionare.',
   switchAccountBtn: 'Passa a {name}',
   activeLoginBadge: 'Antigravity usa questo account ora',
   switchAntigravityBtn: 'Cambia account',

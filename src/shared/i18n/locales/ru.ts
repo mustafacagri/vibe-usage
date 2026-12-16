@@ -419,12 +419,7 @@ export const ru: Messages = {
   accountNotSignedIn: 'Сейчас вход не выполнен.',
   error_antigravity_switch_failed: 'Не удалось переключить активный вход Antigravity.',
   error_antigravity_no_backup: 'На этом устройстве не найдена резервная копия входа Antigravity.',
-  codexSelected: 'Выбран · {name}',
-  codexMonitorOnly: 'Только отслеживать основной вход. Для работы использовать отдельные профили.',
   codexDefaultLogin: 'Вход по умолчанию · {name}',
-  codexPrefer: '{name} для CLI',
-  codexSelectionHint:
-    'Только для новых сеансов Codex CLI из Vibe Usage. Аккаунт в приложении не изменится. Нажмите ещё раз, чтобы снять выбор.',
   switchAccountBtn: 'Переключиться на {name}',
   activeLoginBadge: 'Antigravity сейчас работает с этим аккаунтом',
   switchAntigravityBtn: 'Переключить аккаунт',

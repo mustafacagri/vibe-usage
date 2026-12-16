@@ -59,7 +59,6 @@ const SETTINGS_KEYS = [
   'accountStrategy',
   'manualAccounts',
   'continueInOrder',
-  'preferredCodexAccountId',
   'homeOrder',
   'hiddenProviders',
   'hiddenLimitGroups',
@@ -368,7 +367,7 @@ const isFutureDocument = (document: unknown): boolean =>
 // A document without a version predates versioning and reads as version 1 unchanged.
 // Settings an earlier version wrote that no longer exist: a file that has them is read without
 // them (and saved without them next time), rather than refused as unknown.
-const RETIRED_SETTINGS = ['globalShortcut'];
+const RETIRED_SETTINGS = ['globalShortcut', 'preferredCodexAccountId'];
 
 export function validateSettings(document: unknown): Settings {
   let input = isObject(document)
@@ -453,18 +452,24 @@ export function validateSettings(document: unknown): Settings {
   }
   const ordered =
     input.continueInOrder === undefined ? [] : validateToolList(input.continueInOrder, WORK_PROVIDER_IDS, 'invalid_provider_order');
-  const preferred = input.preferredCodexAccountId;
-  check(preferred == null || (typeof preferred === 'string' && ACCOUNT_ID_PATTERN.test(preferred)), 'invalid_account');
+  // A desktop login can change without changing the folder. Reserve the standard
+  // home for observation and leave explicit CODEX_HOME profiles available for work.
+  const home = validatedAccounts.find(
+    a => a.providerId === 'codex' && a.id === 'codex:default' && a.configDir && path.basename(a.configDir) === '.codex'
+  );
+  if (home && (home.enabled || home.monitorOnly)) {
+    home.enabled = false;
+    home.monitorOnly = true;
+    home.primary = false;
+    const workers = validatedAccounts.filter(a => a.providerId === 'codex' && a.enabled);
+    if (workers[0] && !workers.some(a => a.primary)) workers[0].primary = true;
+  }
   const defaults = defaultSettings();
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     pinned,
     intervalSeconds,
     accounts: validatedAccounts,
-    // Forget a removed or disabled profile so a future account cannot inherit its selection.
-    ...(typeof preferred === 'string' && validatedAccounts.some(a => a.id === preferred && a.enabled && a.providerId === 'codex')
-      ? { preferredCodexAccountId: preferred }
-      : {}),
     dismissedAccountIds:
       input.dismissedAccountIds === undefined ? defaults.dismissedAccountIds : validateDismissed(input.dismissedAccountIds),
     providerOrder:
@@ -644,7 +649,12 @@ async function writeSettings(file: string, input: unknown, order?: AccountOrder)
   const settings = validateSettings(input);
   const previous = await readStored(file);
   const text = `${JSON.stringify(settingsDocument(settings, order), null, 2)}\n`;
-  if (order && previous === text && Object.values(settings.accountStrategy).includes('smart')) return settings;
+  if (
+    order &&
+    previous === text &&
+    (settings.accounts.some(a => a.monitorOnly) || Object.values(settings.accountStrategy).includes('smart'))
+  )
+    return settings;
   if (typeof previous === 'string' && isFutureDocument(attemptParse(previous))) throw new AppError('settings_locked');
   let damaged: string | undefined;
   if (typeof previous === 'string' && attemptValidate(previous)) await keepBackup(file, previous);

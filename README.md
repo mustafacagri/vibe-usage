@@ -127,12 +127,10 @@ to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is back
 and `agy --hub` restarts automatically. Pick the primary account, launch Claude Code with a specific account, and set the fallback
 order and the preferred model per tool.
 
-A Codex profile is a directory. Its label stays put when the login changes. The default login can change when you
-sign out or switch accounts. For a stable roster, use **Add Codex account** and sign in separately to each new
-profile, starting with the first free folder from `~/.codex-1`. Verify the quotas, then enable **Monitor the
-default login only** under **Settings › Accounts › Codex**. The default remains visible for inspection and is
-disabled for work in the saved account list. No credentials are copied. A signed-out account needs its own sign-in
-to report live quotas. While the window is visible, Vibe Usage checks local login changes every 15 seconds.
+Use **Add Codex account** to sign in separately for each account. Vibe Usage starts with the first free
+folder from `~/.codex-1`. It keeps the standard `~/.codex` login out of the work queue and quota cards.
+While the window is visible, Vibe Usage checks for local login changes every 15 seconds. It never copies
+credentials. A signed-out profile needs a fresh sign-in to report live quotas.
 
 Open **Account priority** on a comparison card or go to **Settings › Accounts**. Pick a number to move an account.
 Rank 1 is the main account (★). Moving an account immediately selects **Use this order when a limit runs out**.
@@ -152,10 +150,9 @@ Each relevant limit must be verified above 5%. A stopped session also needs 20% 
 mode before the time bonus and otherwise against each limit. Profiles sharing the spent Codex quota are skipped.
 Choose the automatic continuation scope in **Settings › Automation**. Changing the order leaves running sessions alone.
 
-On a Codex card, **Use … for CLI** marks the preferred profile for new Codex CLI sessions started from Vibe Usage in green. Click it
-again to clear the preference. The desktop login, plain `codex` command, ★ and backup order stay unchanged.
-Profiles using the same Codex account share one quota. Choosing another such profile adds no capacity. Explicit project
-and CLI choices take precedence. If the preferred profile lacks verified quota, normal account selection applies.
+A green frame marks a profile whose verified account matches the monitored `~/.codex` login.
+Changing priority leaves the desktop and plain CLI logins alone. Signing in to the same account
+in two folders gives them the same quota. It adds no extra capacity.
 
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
 Each account can be read less often than the refresh interval (Settings › Accounts, the account's ⋯ menu: 5 minutes to
