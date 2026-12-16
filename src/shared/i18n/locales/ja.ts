@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const ja: Messages = {
-  duplicateCodexAccount: '別のプロファイルと使用枠を共有しています',
+  duplicateCodexAccount: '{names} は同じ Codex アカウントを使い、利用枠を共有しています。',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -414,8 +414,8 @@ export const ja: Messages = {
   accountNotSignedIn: '現在サインインしていません。',
   error_antigravity_switch_failed: 'アクティブな Antigravity のサインインを切り替えられませんでした。',
   error_antigravity_no_backup: 'このデバイスにバックアップ済みの Antigravity サインインが見つかりませんでした。',
-  codexSelected: '選択中 · {name}',
-  codexSelectionHint: 'Vibe Usage から Codex を新しく起動するときに使います。選択中のアカウントをクリックすると解除できます。',
+  monitorCodexLogin: 'Codex の既定のログインを監視',
+  codexDefaultLogin: '既定のログイン · {name}',
   switchAccountBtn: '{name} に切り替え',
   activeLoginBadge: 'Antigravity は現在このアカウントで動作中',
   switchAntigravityBtn: 'アカウントを切り替え',

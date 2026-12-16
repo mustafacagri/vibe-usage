@@ -1423,7 +1423,7 @@ export async function createContinuity({
     }
     await track(snapshot);
     const notices: Notice[] = [];
-    for (const account of snapshot.providers.flatMap(p => p.accounts).filter(a => isProfileProvider(a.providerId)))
+    for (const account of snapshot.providers.flatMap(p => p.accounts).filter(a => a.enabled && isProfileProvider(a.providerId)))
       notices.push(...(await onStopped(snapshot, account)));
     for (const { account, window, kind } of low) {
       if (kind !== 'low' || offers.has(suggestionIds.low(account.id)) || !accountOf(snapshot, account.id)) continue;

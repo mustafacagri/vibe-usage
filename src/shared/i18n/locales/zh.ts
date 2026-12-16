@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const zh: Messages = {
-  duplicateCodexAccount: '与另一个配置共享使用额度',
+  duplicateCodexAccount: '{names} 使用同一个 Codex 账号，共享同一份额度。',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -396,8 +396,8 @@ export const zh: Messages = {
   accountNotSignedIn: '当前未登录。',
   error_antigravity_switch_failed: '无法切换当前活动的 Antigravity 登录。',
   error_antigravity_no_backup: '在此设备上未找到备份的 Antigravity 登录。',
-  codexSelected: '已选 · {name}',
-  codexSelectionHint: '用于从 Vibe Usage 新启动的 Codex。点击已选账号可取消选择。',
+  monitorCodexLogin: '监测 Codex 默认登录状态',
+  codexDefaultLogin: '默认登录 · {name}',
   switchAccountBtn: '切换到 {name}',
   activeLoginBadge: 'Antigravity 当前正使用此账号',
   switchAntigravityBtn: '切换账号',

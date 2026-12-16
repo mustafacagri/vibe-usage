@@ -64,6 +64,8 @@ export interface ProviderAdapter {
   readonly fetchTimeoutMs?: number;
   discover(): Promise<Discovery | DiscoveredAccount[]>;
   fetch(account: Account, context?: RefreshContext): Promise<FetchResult>;
+  // Cheap local identity check before trusting a delayed quota read.
+  currentAccountKey?(account: Account, context: RefreshContext): Promise<string | undefined>;
   // Sources shared by several accounts may read them together once per refresh.
   fetchAll?(accounts: readonly Account[], context: RefreshContext): Promise<Map<string, ProviderReading>>;
   // The e-mails (normalized) the tool's own app is signed in with now, asked on every refresh,

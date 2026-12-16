@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const ko: Messages = {
-  duplicateCodexAccount: '다른 프로필과 사용 한도를 공유합니다',
+  duplicateCodexAccount: '{names} 프로필은 같은 Codex 계정과 할당량을 공유합니다.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -409,8 +409,8 @@ export const ko: Messages = {
   accountNotSignedIn: '현재 로그인되어 있지 않습니다.',
   error_antigravity_switch_failed: '활성 Antigravity 로그인을 전환하지 못했습니다.',
   error_antigravity_no_backup: '이 기기에서 백업된 Antigravity 로그인을 찾을 수 없습니다.',
-  codexSelected: '선택됨 · {name}',
-  codexSelectionHint: 'Vibe Usage에서 새로 시작하는 Codex에 적용됩니다. 선택한 계정을 클릭하면 선택이 해제됩니다.',
+  monitorCodexLogin: 'Codex 기본 로그인 모니터링',
+  codexDefaultLogin: '기본 로그인 · {name}',
   switchAccountBtn: '{name} 계정으로 전환',
   activeLoginBadge: 'Antigravity가 지금 이 계정으로 실행 중',
   switchAntigravityBtn: '계정 전환',

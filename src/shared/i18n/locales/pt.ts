@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const pt: Messages = {
-  duplicateCodexAccount: 'Compartilha a cota com outro perfil',
+  duplicateCodexAccount: '{names} usam a mesma conta do Codex e compartilham uma cota.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -422,8 +422,8 @@ export const pt: Messages = {
   accountNotSignedIn: 'Sem login no momento.',
   error_antigravity_switch_failed: 'Não foi possível trocar o login ativo do Antigravity.',
   error_antigravity_no_backup: 'Nenhum backup de login do Antigravity foi encontrado neste dispositivo.',
-  codexSelected: 'Selecionada · {name}',
-  codexSelectionHint: 'Para novas sessões do Codex no Vibe Usage. Clique na conta selecionada para desmarcá-la.',
+  monitorCodexLogin: 'Monitorar a sessão padrão do Codex',
+  codexDefaultLogin: 'Sessão padrão · {name}',
   switchAccountBtn: 'Trocar para {name}',
   activeLoginBadge: 'O Antigravity usa esta conta agora',
   switchAntigravityBtn: 'Trocar conta',

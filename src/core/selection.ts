@@ -18,7 +18,7 @@ const FRESH_READING_MAX_AGE_MS = 5 * DURATION_MS.MINUTE;
 // The parts of a snapshot selection reads.
 export type QuotaState = Pick<Snapshot, 'providers'> & {
   settings: Pick<Snapshot['settings'], 'accounts' | 'providerOrder'> &
-    Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups' | 'accountStrategy' | 'preferredCodexAccountId'>>;
+    Partial<Pick<Snapshot['settings'], 'hiddenLimitGroups' | 'accountStrategy'>>;
 };
 
 interface Options {
@@ -158,10 +158,7 @@ export function continuationCapacity(state: QuotaState, account: MeasuredAccount
 }
 
 // Bound the time bonus so a nearly empty account cannot win just because it resets soon.
-function smartScore(account: MeasuredAccount | null, model: string | undefined, now: number): number {
-  const usable = usableModel(account, model, now);
-  if (!usable) return -1;
-  const { windows } = relevantWindows(account, usable.model);
+function smartScore(account: MeasuredAccount | null, windows: QuotaWindow[], now: number): number {
   const left = smartCapacity(account, windows);
   const shortest = Math.min(...windows.map(cadenceMinutes));
   if (!Number.isFinite(shortest) || shortest >= MINUTES.WEEK) return left;
@@ -177,24 +174,37 @@ function smartScore(account: MeasuredAccount | null, model: string | undefined, 
   return left * (1 + 0.5 * elapsed);
 }
 
-// The green preference only applies to new launches. The star and saved ranks break
-// ties in smart mode. Scores never change the provider order or relax eligibility.
-function rankedAccounts(
-  state: QuotaState,
-  providerId: ProviderId,
-  accounts: Account[],
-  model: string | undefined,
-  now: number,
-  launch: boolean
-): Account[] {
-  const preferred = launch && providerId === 'codex' ? state.settings.preferredCodexAccountId : null;
+// Display low and blocked accounts separately even though neither can be auto-selected.
+// Two exhausted windows must BOTH reset before an account is worth trying again.
+const rankTier = { unknown: 0, spent: 1, low: 2, eligible: 3 } as const;
+function smartRank(account: MeasuredAccount | null, model: string | undefined, now: number) {
+  const unknown = { tier: rankTier.unknown, score: 0 };
+  if (!isMeasurementFresh(account, now)) return unknown;
+  const usable = usableModel(account, model, now);
+  const { windows, family, scoped } = relevantWindows(account, usable?.model ?? model);
+  if (!windows.length || (family?.scopeRequired && !scoped) || !windows.every(isWindowKnown)) return unknown;
+  const exhausted = windows.filter(w => w.remainingPercent === 0);
+  if (exhausted.length) {
+    const availableAt = Math.max(
+      ...exhausted.map(w => {
+        const reset = Date.parse(w.resetsAt ?? '');
+        return reset > now ? reset : Number.MAX_SAFE_INTEGER;
+      })
+    );
+    return { tier: rankTier.spent, score: -availableAt };
+  }
+  return { tier: usable ? rankTier.eligible : rankTier.low, score: smartScore(account, windows, now) };
+}
+
+// Manual order breaks score ties. The current default login never changes the order.
+function rankedAccounts(state: QuotaState, providerId: ProviderId, accounts: Account[], model: string | undefined, now: number): Account[] {
   const smart = state.settings.accountStrategy?.[providerId] === 'smart';
   return accounts
     .map(account => {
-      const score = smart ? smartScore(measuredAccount(state, account), model, now) : 0;
-      return { account, score, selected: Number(score >= 0 && account.id === preferred) };
+      const rank = smart ? smartRank(measuredAccount(state, account), model, now) : { tier: rankTier.eligible, score: 0 };
+      return { account, ...rank };
     })
-    .sort((a, b) => b.selected - a.selected || b.score - a.score || primaryFirst(a.account, b.account))
+    .sort((a, b) => b.tier - a.tier || b.score - a.score || primaryFirst(a.account, b.account))
     .map(entry => entry.account);
 }
 
@@ -205,7 +215,7 @@ export function withSmartOrder(snapshot: Snapshot, now = Date.now()): Snapshot {
     providers: snapshot.providers.map(provider => {
       const id = provider.id;
       if (snapshot.settings.accountStrategy[id] !== 'smart') return provider;
-      const order = rankedAccounts(snapshot, id, configuredAccounts(snapshot, id), snapshot.settings.preferredModels[id], now, false);
+      const order = rankedAccounts(snapshot, id, configuredAccounts(snapshot, id), snapshot.settings.preferredModels[id], now);
       return { ...provider, smartOrder: order.map(a => a.id) };
     })
   };
@@ -224,8 +234,7 @@ export function selectAccount(
     return chosen;
   }
   return (
-    rankedAccounts(state, providerId, accounts, model, now, true).find(a => isAccountEligible(measuredAccount(state, a), { model, now })) ??
-    null
+    rankedAccounts(state, providerId, accounts, model, now).find(a => isAccountEligible(measuredAccount(state, a), { model, now })) ?? null
   );
 }
 
@@ -274,7 +283,7 @@ export function selectProvider(
   );
   const passedOver: PassedOver[] = [];
   for (const [index, providerId] of order.entries()) {
-    const accounts = rankedAccounts(state, providerId, candidates(state, providerId, prefer), models[providerId], now, true);
+    const accounts = rankedAccounts(state, providerId, candidates(state, providerId, prefer), models[providerId], now);
     for (const account of accounts) {
       const usable = usableModel(measuredAccount(state, account), models[providerId], now);
       if (usable)
@@ -330,7 +339,7 @@ function successorForTool(
   model?: string
 ): Successor | null {
   const ordered = state.settings.accountStrategy?.[providerId];
-  if (ordered) accounts = rankedAccounts(state, providerId, accounts, model, now, false);
+  if (ordered) accounts = rankedAccounts(state, providerId, accounts, model, now);
   let best: Successor | null = null;
   let most = -1;
   for (const account of accounts) {

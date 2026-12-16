@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const tr: Messages = {
-  duplicateCodexAccount: 'Başka bir profille aynı kotayı kullanıyor',
+  duplicateCodexAccount: '{names} aynı Codex hesabını ve kotasını kullanıyor.',
   codexResetCredits: 'Reset hakkı: {n}',
   codexUseReset: 'Bir reset kullan',
   codexResetConfirm: 'Bir Codex reset hakkı kullanılsın mı? Bu işlem geri alınamaz.',
@@ -410,8 +410,8 @@ export const tr: Messages = {
   accountNotSignedIn: 'Şu anda giriş yapılı değil.',
   error_antigravity_switch_failed: 'Etkin Antigravity oturumu değiştirilemedi.',
   error_antigravity_no_backup: 'Bu cihazda yedeklenmiş bir Antigravity oturumu bulunamadı.',
-  codexSelected: 'Seçili · {name}',
-  codexSelectionHint: 'Vibe Usage üzerinden yeni Codex başlatmaları için. Seçimi kaldırmak için seçili hesaba tıkla.',
+  monitorCodexLogin: 'Varsayılan Codex oturumunu izle',
+  codexDefaultLogin: 'Varsayılan oturum · {name}',
   switchAccountBtn: '{name} hesabına geç',
   activeLoginBadge: 'Antigravity şu an bu hesapla çalışıyor',
   switchAntigravityBtn: 'Hesabı değiştir',

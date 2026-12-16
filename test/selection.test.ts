@@ -16,8 +16,10 @@ import {
   selectProvider,
   tightestWindow,
   usableModel,
+  withSmartOrder,
   type QuotaState
 } from '../src/core/selection.ts';
+import { defaultSettings } from '../src/core/settings.ts';
 import { moveAccount } from '../src/shared/account-state.ts';
 import { PROVIDER_IDS, type ProviderId } from '../src/shared/catalog.ts';
 import type { AccountStatus, MeasuredAccount, QuotaWindow } from '../src/shared/types.ts';
@@ -370,7 +372,7 @@ test('a Codex profile that shares the spent quota cannot take over even with a h
   }
 });
 
-test('a Codex launch preference leaves the star, fallback order and hard overrides alone', () => {
+test('the current Codex login leaves the star, fallback order and hard overrides alone', () => {
   const state = snapshot([
     { id: 'codex:main', providerId: 'codex', primary: true, windows: general(50, 60) },
     { id: 'codex:backup', providerId: 'codex', primary: false, windows: general(40, 40) },
@@ -379,9 +381,11 @@ test('a Codex launch preference leaves the star, fallback order and hard overrid
   const [main, backup, choice] = state.settings.accounts;
   assert.ok(main && backup && choice);
   state.settings.accountStrategy = { codex: 'order' };
-  state.settings.preferredCodexAccountId = choice.id;
-  assert.equal(selectProvider(state, { now: NOW }).account?.id, choice.id);
-  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, choice.id);
+  const active = state.providers[0]?.accounts[2];
+  assert.ok(active);
+  active.activeLogin = true;
+  assert.equal(selectProvider(state, { now: NOW }).account?.id, main.id);
+  assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, main.id);
   assert.equal(selectProvider(state, { now: NOW, prefer: { accountId: backup.id } }).account?.id, backup.id);
   assert.equal(selectAccount(state, 'codex', { now: NOW, accountId: main.id })?.id, main.id);
   assert.equal(chooseSuccessor(state, main, 'accounts', { now: NOW })?.account?.id, backup.id);
@@ -392,7 +396,6 @@ test('a Codex launch preference leaves the star, fallback order and hard overrid
   assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, main.id);
   assert.equal(selectProvider(state, { now: NOW }).account?.id, main.id);
   reading.windows = general(80, 80);
-  state.settings.preferredCodexAccountId = null;
   assert.equal(selectAccount(state, 'codex', { now: NOW })?.id, main.id);
 });
 
@@ -418,10 +421,6 @@ test('smart Codex order discounts only the weekly share under 17 and bounds the 
     assert.equal(launch(), soon.id);
     assert.equal(move(), soon.id);
   }
-  state.settings.preferredCodexAccountId = full.id;
-  assert.equal(launch(), full.id);
-  assert.equal(move(), soon.id);
-  state.settings.preferredCodexAccountId = null;
   soon.windows = timed(80, 8.5, 1);
   assert.equal(continuationCapacity(state, soon), 40);
   assert.equal(launch(), full.id);
@@ -451,4 +450,34 @@ test('Codex weekly discount never applies to another tool or a standalone weekly
   const a = measured(timed(80, 20, 1));
   assert.equal(continuationCapacity(state, a), 20);
   assert.equal(continuationCapacity(state, { ...a, providerId: 'codex', windows: a.windows.slice(1) }), 20);
+});
+
+test('live smart order keeps near-empty profiles above exhausted ones and waits for the last blocking reset', () => {
+  const state = snapshot([
+    { id: 'main', providerId: 'codex', primary: true, windows: timed(59, 15, 4.3) },
+    { id: 'weekly-out', providerId: 'codex', primary: false, windows: timed(100, 0, 5) },
+    { id: 'low', providerId: 'codex', primary: false, windows: timed(4, 54, 3.9) },
+    { id: 'both-out', providerId: 'codex', primary: false, windows: timed(0, 0, 0.1) },
+    { id: 'short-out', providerId: 'codex', primary: false, windows: timed(0, 52, 3.33) },
+    { id: 'full', providerId: 'codex', primary: false, windows: timed(100, 69, 3.83) },
+    { id: 'shared', providerId: 'codex', primary: false, windows: timed(59, 15, 4.3) }
+  ]);
+  const settings = { ...defaultSettings(), ...state.settings, accountStrategy: { codex: 'smart' as const } };
+  const view = { settings, providers: state.providers, refreshing: false };
+  const ranked = () => withSmartOrder(view, NOW).providers[0]?.smartOrder;
+  const [main, week, low, both, short, full, shared] = state.providers[0]?.accounts ?? [];
+  assert.ok(main && week && low && both && short && full && shared);
+  main.accountKey = shared.accountKey = 'same';
+  const weekly = week.windows[1];
+  assert.ok(weekly);
+  weekly.resetsAt = new Date(NOW + 68 * 3600000).toISOString();
+  assert.deepEqual(ranked(), ['full', 'main', 'shared', 'low', 'short-out', 'both-out', 'weekly-out']);
+  full.windows = timed(15, 69, 3.82);
+  assert.deepEqual(ranked()?.slice(0, 3), ['main', 'shared', 'full']);
+  for (const a of [main, shared, full]) a.windows = timed(0, 70, 5);
+  assert.equal(ranked()?.[0], 'low');
+  assert.equal(selectAccount(view, 'codex', { now: NOW }), null, 'low and exhausted accounts never qualify for auto launch');
+  week.windows = timed(100, 100, 5);
+  assert.equal(ranked()?.[0], 'weekly-out');
+  assert.equal(selectAccount(view, 'codex', { now: NOW })?.id, 'weekly-out');
 });

@@ -8,6 +8,7 @@ import {
   INHERIT,
   isProfileProvider,
   LOW_QUOTA_RANGE,
+  MINUTES,
   normalizeProviderOrder,
   PROVIDER_IDS,
   providerById,
@@ -23,6 +24,7 @@ import {
   compactLines,
   displayAccounts,
   defaultShownAccount,
+  isCodexHome,
   isLowQuota,
   isSignedOut,
   moveAccount,
@@ -532,14 +534,27 @@ function limitLabel(window: QuotaWindow): string {
 }
 
 function pausedNote(window: QuotaWindow, account: MeasuredAccount): string | null {
-  const spent = pausedBy(window, account.windows);
+  // An idle Codex 5h allowance cannot start while the same account's week is exhausted.
+  const blocked =
+    account.providerId === 'codex' && account.status === 'ok' && window.startsOnUse && cadenceMinutes(window) === MINUTES.FIVE_HOURS
+      ? account.windows.find(
+          w =>
+            w.scope === window.scope &&
+            w.section !== 'details' &&
+            !w.stale &&
+            cadenceMinutes(w) === MINUTES.WEEK &&
+            w.remainingPercent === 0 &&
+            Date.parse(w.resetsAt ?? '') > Date.now()
+        )
+      : undefined;
+  const spent = blocked ?? pausedBy(window, account.windows);
   return spent ? t('pausedUntilReset', { label: describeWindow(spent, format()).label }) : null;
 }
 
 // The place of a limit an account has no number for: why, in a quiet dashed box.
 function gapCell(note: string, account: MeasuredAccount): HTMLElement {
   const cell = element('div', 'quota missing');
-  cell.classList.toggle('codex-selected', selectedForCodex(account));
+  cell.classList.toggle('codex-selected', matchesCodexLogin(account));
   cell.append(element('span', 'quota-note', note));
   return cell;
 }
@@ -559,7 +574,7 @@ function quotaCell(window: QuotaWindow, account: MeasuredAccount, label?: string
   const inUse = isActiveAntigravity(providerById(account.providerId), account);
   // An old number stays readable but quieter; how old it is, the card's last line says, and the box's tooltip.
   const cell = element('div', ['quota', low ? 'low' : '', inUse ? 'in-use' : '', view.freshness ? 'stale' : ''].filter(Boolean).join(' '));
-  cell.classList.toggle('codex-selected', selectedForCodex(account));
+  cell.classList.toggle('codex-selected', matchesCodexLogin(account));
   if (view.freshness) cell.title = view.freshness;
   if (label) {
     const name = element('span', 'quota-label', label);
@@ -721,20 +736,13 @@ const isActiveAntigravity = (provider: Provider, account: MeasuredAccount): bool
   provider.id === 'antigravity' && Boolean(account.configDir) && account.activeLogin === true;
 const pickerName = (account: Account): string => `${account.primary ? '★ ' : ''}${accountName(account)}`;
 
-const selectedForCodex = (account: Account): boolean =>
-  account.providerId === 'codex' && current().settings.preferredCodexAccountId === account.id;
-
-function codexSelectionButton(account: MeasuredAccount): HTMLButtonElement {
-  const selected = selectedForCodex(account);
-  const name = accountName(account);
-  const button = element('button', 'launch-button codex-choice');
-  const label = t(selected ? 'codexSelected' : 'switchAccountBtn', { name });
-  button.append(element('span', '', label));
-  button.type = 'button';
-  button.title = `${label}\n${t('codexSelectionHint')}`;
-  button.setAttribute('aria-pressed', String(selected));
-  onStart(button, () => saveSettings({ preferredCodexAccountId: selected ? null : account.id }));
-  return button;
+// Green means a verified match with the current default login, never a routing preference.
+function matchesCodexLogin(account: MeasuredAccount): boolean {
+  if (account.providerId !== 'codex' || account.monitorOnly || !account.accountKey || account.status !== 'ok') return false;
+  const home = current()
+    .providers.find(p => p.id === 'codex')
+    ?.accounts.find(a => a.monitorOnly);
+  return home?.status === 'ok' && home.accountKey === account.accountKey;
 }
 
 function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
@@ -839,9 +847,13 @@ function cardWindows(windows: readonly QuotaWindow[]): { limits: QuotaWindow[]; 
 function accountHead(provider: Provider, account: MeasuredAccount, compared = false): HTMLElement {
   const inUse = isActiveAntigravity(provider, account);
   const head = element('div', inUse ? 'account-head in-use' : 'account-head');
-  head.classList.toggle('codex-selected', selectedForCodex(account));
+  head.classList.toggle('codex-selected', matchesCodexLogin(account));
   const name = element('span', 'account-name', pickerName(account));
-  name.title = [accountName(account), account.configDir, inUse ? t('activeLoginBadge') : '']
+  name.title = [
+    matchesCodexLogin(account) ? t('codexDefaultLogin', { name: accountName(account) }) : accountName(account),
+    account.configDir,
+    inUse ? t('activeLoginBadge') : ''
+  ]
     .filter((part, i, all) => part && all.indexOf(part) === i)
     .join('\n');
   // An account without a name of its own ("Current account") is the tool's only one: its plan says enough.
@@ -868,8 +880,6 @@ function accountActions(
   // Claude's page of limit resets is the same for every account: compared, it is shown once.
   const resets = compare && provider.id === 'claude' ? [] : resetControls(account, accounts);
   const nodes: HTMLElement[] = [...resets];
-  if (provider.id === 'codex' && (selectedForCodex(account) || (accounts.length > 1 && account.status === 'ok')))
-    nodes.unshift(codexSelectionButton(account));
   if (canLaunch(provider, account))
     nodes.push(launchButton(provider, account, t('launchAccountBtn', { name: compare ? name : provider.name })));
   if (canSwitchAntigravity(provider, account)) nodes.push(switchAntigravityButton(account));
@@ -944,12 +954,6 @@ function compareRow(sample: QuotaWindow, accounts: readonly MeasuredAccount[]): 
 // Each account's status and next step, under its own column.
 function compareActions(provider: Provider, account: MeasuredAccount, accounts: readonly MeasuredAccount[]): HTMLElement {
   const column = element('div', 'compare-action');
-  if (
-    provider.id === 'codex' &&
-    account.accountKey &&
-    accounts.some(other => other.id !== account.id && other.accountKey === account.accountKey)
-  )
-    column.append(element('div', 'empty', t('duplicateCodexAccount')));
   const message = accountMessage(provider, account, accounts);
   if (message) column.append(element('div', 'empty', message));
   column.append(...accountActions(provider, account, accounts, true));
@@ -1362,7 +1366,7 @@ function compactNote(provider: Provider, line: CompactLine, accounts: readonly M
   const note = line.note ?? 'noData';
   const actionable = note === 'signIn' || note === 'openApp' || note === 'notFound' || note === 'blocked';
   const node = element(actionable ? 'button' : 'div', `compact-cell compact-gap ${note}`, t(COMPACT_NOTES[note]));
-  node.classList.toggle('codex-selected', selectedForCodex(line.account));
+  node.classList.toggle('codex-selected', matchesCodexLogin(line.account));
   node.title = [accountName(line.account), describeAccountMessage(line.account, accounts, t) || t('noDataYet')].join(' · ');
   if (actionable) {
     onStart(node, async () => {
@@ -1383,7 +1387,7 @@ function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: 
   const view = window && !paused ? describeWindow(window, { ...format(), account }) : null;
   if (!window || !view) {
     const gap = element('div', 'compact-cell compact-gap', paused ? t('compactPaused') : missingNote(account));
-    gap.classList.toggle('codex-selected', selectedForCodex(account));
+    gap.classList.toggle('codex-selected', matchesCodexLogin(account));
     gap.title = [accountName(account), window ? limitLabel(window) : '', paused ?? ''].filter(Boolean).join(' · ');
     slot.append(gap);
     return slot;
@@ -1391,7 +1395,7 @@ function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: 
   const low = isLowQuota(view.percent, current().settings.lowQuotaPercent);
   const classes = ['compact-cell', low ? 'low' : '', line.stale ? 'stale' : '', inUse ? 'in-use' : '', window.startsOnUse ? 'idle' : ''];
   const cell = element('div', classes.filter(Boolean).join(' '));
-  cell.classList.toggle('codex-selected', selectedForCodex(account));
+  cell.classList.toggle('codex-selected', matchesCodexLogin(account));
   const top = element('div', 'compact-top');
   // A number from an older reading has no bar, as in the full card: only its value, quieter.
   top.append(element('span', 'quota-value', view.percent === null ? view.value : formatPercent(view.percent, language)));
@@ -1421,7 +1425,7 @@ function compactHead(provider: Provider, account: MeasuredAccount, many: boolean
   const inUse = isActiveAntigravity(provider, account);
   const text = many ? pickerName(account) : hasOwnName(account) ? accountName(account) : '';
   const head = element('div', inUse ? 'compact-head in-use' : 'compact-head', text);
-  head.classList.toggle('codex-selected', selectedForCodex(account));
+  head.classList.toggle('codex-selected', matchesCodexLogin(account));
   head.title = [accountName(account), inUse ? t('activeLoginBadge') : ''].filter(Boolean).join(' · ');
   return head;
 }
@@ -1431,7 +1435,8 @@ function compactHead(provider: Provider, account: MeasuredAccount, many: boolean
 // full card does. A narrow window puts the tool's name on its own line above the table.
 function compactRow(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
-  const lines = compactLines(state, Date.now(), current().settings.hiddenLimitGroups);
+  const lines = compactLines(state, Date.now(), current().settings.hiddenLimitGroups).filter(line => !line.account.monitorOnly);
+  if (!lines.length && state.accounts.some(a => a.monitorOnly)) return providerCard(state);
   const accounts = lines.map(line => line.account);
   const samples = new Map<string, QuotaWindow>();
   for (const line of lines) if (!line.note) for (const w of line.account.windows) if (!samples.has(w.id)) samples.set(w.id, w);
@@ -1618,25 +1623,55 @@ function providerCard(state: ProviderState): HTMLElement {
   const provider = providerById(state.id);
   const section = element('section', 'provider');
   section.dataset.provider = provider.id;
-  const accounts = displayAccounts(state);
+  const monitor = state.accounts.find(a => a.monitorOnly);
+  const accounts = displayAccounts(state).filter(a => !a.monitorOnly);
   const compare = current().settings.compareAccounts && accounts.length > 1;
   const shown = compare
     ? undefined
     : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ??
-      accounts.find(selectedForCodex) ??
+      accounts.find(matchesCodexLogin) ??
       (state.smartOrder ? accounts[0] : defaultShownAccount(accounts)));
   section.append(cardHeader(provider, accounts, shown));
   const issue = current().serviceIssues?.find(entry => entry.providerId === provider.id);
   if (issue) section.append(serviceIssueNote(issue));
+  if (monitor && !accounts.some(matchesCodexLogin)) {
+    const login =
+      monitor.status === 'ok' && monitor.signedInAs
+        ? formatAccountName({ signedInAs: monitor.signedInAs }, t)
+        : accountMessage(provider, monitor, state.accounts) || t('noDataYet');
+    section.append(element('div', 'codex-monitor', t('codexDefaultLogin', { name: login })));
+    // A first-time user can inspect quota without making the mutable login a worker.
+    if (!accounts.length && monitor.status === 'ok') {
+      const limits = cardWindows(shownWindows(monitor)).limits;
+      if (limits.length)
+        section.append(
+          limitGrid(
+            limits.map(w => quotaCell(w, monitor, limitLabel(w))),
+            perLine(limits.length, 3)
+          )
+        );
+    }
+    section.append(addAccountButton('codex'));
+  }
   if (compare) section.append(...compareBody(provider, accounts));
   else if (shown) section.append(...accountBody(provider, shown, accounts));
-  else
+  else if (!monitor)
     section.append(
       element('div', 'empty', statusMessage(state) || t('status_no_accounts')),
       toolCannotStart(state) ? checkInstallButton() : signInButton(provider)
     );
-  if (provider.id === 'codex' && section.querySelector('.codex-choice'))
-    section.append(element('div', 'codex-choice-hint', t('codexSelectionHint')));
+  if (provider.id === 'codex') {
+    const notes = element('div', 'codex-notes');
+    if (compare) {
+      // Only matching account identities establish a shared quota. Equal percentages do not.
+      for (const [key, profiles] of Map.groupBy(accounts, account => account.accountKey)) {
+        if (!key || profiles.length < 2) continue;
+        const names = new Intl.ListFormat(language).format(profiles.map(accountName));
+        notes.append(element('div', 'codex-shared-quota', t('duplicateCodexAccount', { names })));
+      }
+    }
+    if (notes.childElementCount) section.append(notes);
+  }
   const inView = accountsInView(accounts, compare, shown);
   if (provider.id === 'antigravity' && current().antigravityBackup) section.append(restoreAntigravityButton());
   const panels: CardPanel[] = [];
@@ -2248,7 +2283,7 @@ function eyeIcon(struck: boolean): SVGSVGElement {
 
 function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement {
   const { accounts, hiddenProviders } = current().settings;
-  const owned = accounts.filter(a => a.providerId === provider.id).sort(primaryFirst);
+  const owned = accounts.filter(a => a.providerId === provider.id && !isCodexHome(a)).sort(primaryFirst);
   const hidden = hiddenProviders.includes(provider.id);
   const card = element('div', 'provider-settings-card');
   card.dataset.provider = provider.id;
@@ -2304,6 +2339,31 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   card.append(header);
   // A hidden tool keeps its settings: handover and the command line still use it.
   const rows = element('div', 'provider-accounts-list');
+  const home = provider.id === 'codex' && accounts.find(isCodexHome);
+  if (home) {
+    const measured = measuredAccount(home);
+    const name =
+      measured?.status === 'ok' && measured.signedInAs ? formatAccountName({ signedInAs: measured.signedInAs }, t) : t('noDataYet');
+    const info = element('label', 'toggle-row codex-monitor');
+    const toggle = element('input');
+    toggle.type = 'checkbox';
+    toggle.checked = !!home.monitorOnly;
+    onChange(toggle, async () => {
+      const checked = toggle.checked;
+      await editAccounts(({ accounts }) => ({
+        accounts: accounts.map(a => {
+          if (a.id !== home.id) return a;
+          const { monitorOnly: _old, ...rest } = a;
+          return checked ? { ...rest, monitorOnly: true as const } : rest;
+        })
+      }));
+      if (checked) await vibe.refresh();
+    });
+    info.append(toggle, element('span', '', t('monitorCodexLogin')));
+    if (home.monitorOnly && measured?.status === 'ok' && measured.signedInAs) info.append(element('span', 'codex-monitor', name));
+    info.title = home.configDir ?? '';
+    rows.append(info);
+  }
   if (provider.runsWork && owned.length > 1) {
     const mode = element('div', 'account-order');
     mode.id = `strategy-${provider.id}`;

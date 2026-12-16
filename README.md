@@ -127,6 +127,13 @@ to any of them (Windows, macOS, Linux) — the previous OS-keyring entry is back
 and `agy --hub` restarts automatically. Pick the primary account, launch Claude Code with a specific account, and set the fallback
 order and the preferred model per tool.
 
+Use **Add Codex account** to sign in separately for each account. Vibe Usage starts with the first free
+folder from `~/.codex-1`. The standard `~/.codex` login is excluded from work. With no separate profiles,
+you can still see its quota. Under **Settings › Accounts › Codex**, turn on **Monitor the default Codex login**
+to highlight a matching profile. If you previously disabled the default login, monitoring stays off until you enable it.
+While the window is visible, Vibe Usage checks for local login changes every 15 seconds. It never copies
+credentials. A signed-out profile needs a fresh sign-in to report live quotas.
+
 Open **Account priority** on a comparison card or go to **Settings › Accounts**. Pick a number to move an account.
 Rank 1 is the main account (★). Moving an account immediately selects **Use this order when a limit runs out**.
 The default starts with ★ and picks the most remaining quota for handover. **Smart order** ranks eligible accounts
@@ -136,16 +143,18 @@ For Codex with both limits, smart order estimates usable quota as `5h remaining 
 using percentage points. The 17% weekly cost is an estimate. Other tools use their lowest relevant remaining
 percentage. A running short window earns a bonus of up to 50%, proportional to the time elapsed. At one hour
 to reset, 80% scores 112 with 17% or more weekly, or 56 with 8.5% weekly. An idle or missing clock adds nothing.
-Scores only determine order. Actual percentages stay visible. The effective order is available to readers of
+The order updates on quota refresh. Profiles below the launch threshold follow eligible ones. Exhausted profiles
+come next, ordered by when all blocking limits reset. Unverified profiles come last. An idle Codex 5h window
+shows a pause while the weekly quota is spent. The effective order is available to readers of
 `settings.json` such as the Vibe Usage order option in vibe-skills. `status --json` includes `smartOrder` in smart mode.
 
 Each relevant limit must be verified above 5%. A stopped session also needs 20% capacity, measured in smart
 mode before the time bonus and otherwise against each limit. Profiles sharing the spent Codex quota are skipped.
 Choose the automatic continuation scope in **Settings › Automation**. Changing the order leaves running sessions alone.
 
-On a Codex card, **Switch to** marks the preferred profile for new launches from Vibe Usage in green. Click it
-again to clear the preference. It leaves ★, the backup order and open Codex windows unchanged. Explicit project
-and CLI choices take precedence. If the preferred profile lacks verified quota, normal account selection applies.
+A green frame marks a profile whose verified account matches the monitored `~/.codex` login.
+Changing priority leaves the desktop and plain CLI logins alone. Signing in to the same account
+in two folders gives them the same quota. It adds no extra capacity.
 
 A sign-in not finished within ten minutes takes the account off again, and the next account reuses its folder.
 Each account can be read less often than the refresh interval (Settings › Accounts, the account's ⋯ menu: 5 minutes to

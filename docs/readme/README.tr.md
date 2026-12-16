@@ -98,6 +98,14 @@ oturumunu manuel olarak başka bir izole profile geçirebilirsin: önceki sistem
 zaman geri yüklenebilir, `agy --hub` yeniden başlatılır ve IDE yeniden başlatıldığında yeni hesaba geçer; kota
 azaldığında devam etme önerisi yalnızca açık onayınızla çalışır. Ana hesabı seç, Claude Code’u belirli bir hesapla
 başlat, yedek araç sırasını ve her araç için tercih edilen modeli belirle.
+
+Her hesap için **Codex hesabı ekle** ile ayrı giriş yap. Vibe Usage, `~/.codex-1` ile başlayıp ilk boş
+klasörü kullanır. Standart `~/.codex` oturumu iş sırasına girmez. Ayrı profilin yoksa bu oturumun kotasını görebilirsin.
+**Ayarlar › Hesaplar › Codex** altında **Varsayılan Codex oturumunu izle** seçeneği eşleşen profili vurgular.
+Önceki sürümde varsayılan hesabı devre dışı bıraktıysan izleme sen açana kadar kapalı kalır. Pencere açıkken
+yerel oturum değişikliklerini 15 saniyede bir kontrol eder. Giriş bilgilerini kopyalamaz. Oturumu kapanan
+profilin güncel kotasını görmek için o profilde tekrar giriş yapman gerekir.
+
 Karşılaştırma kartındaki **Hesap önceliği** düğmesinden veya **Ayarlar › Hesaplar** bölümünden her hesabın
 sıra numarasını seçebilirsin. İlk sıradaki hesap ana hesap olur (★). Değişiklik yeni başlatmalarda hemen geçerli olur
 ve **Limit dolunca bu sırayı kullan** seçeneğini açar. Varsayılan modda önce ★ ile başlanır ve devir sırasında en çok
@@ -108,17 +116,18 @@ Codex’te iki limit de varsa taban puan `5 saatlik kalan yüzde × min(1, hafta
 %17 bir tam pencere için tahmini haftalık maliyettir. Diğer araçlarda ilgili limitlerin en düşük yüzdesi kullanılır.
 Kısa sürenin geçen bölümüyle orantılı olarak en fazla %50 ek puan verilir. Yenilenmeye 1 saat kala %80 kotanın
 puanı haftalık %17 ve üzerinde 112, haftalık %8,5 ise 56 olur. Başlamamış veya zamanı bilinmeyen süre ek puan getirmez.
-Kartlarda gerçek yüzdeler görünür. `vibe-skills` içindeki **Vibe Usage sırası** gibi seçenekler güncel sırayı
+Her kota yenilemesinde sıra güncellenir. Önce uygun hesaplar, ardından kotası başlatma eşiğine yetmeyenler,
+sonra tüm engelleyici limitlerinin yenilenme zamanına göre tükenenler ve en son doğrulanamayan hesaplar gelir.
+Codex’te haftalık kota tükenmişse başlamamış 5 saatlik pencere duraklatılmış olarak görünür. `vibe-skills` içindeki **Vibe Usage sırası** gibi seçenekler güncel sırayı
 `settings.json` dosyasından okuyabilir. Akıllı modda `status --json` çıktısına `smartOrder` da eklenir.
 
 Her ilgili limitin %5’in üzerinde olduğu doğrulanmalıdır. Duran işi devralmak için akıllı modda zaman eklenmeden
 önce en az 20 puan, diğer modlarda her limitte en az %20 gerekir. Tükenen Codex kotasını paylaşan profiller atlanır.
 Otomatik devamı **Ayarlar › Otomasyon** bölümünden açabilirsin. Sıralamayı değiştirmek çalışan oturumu etkilemez.
 
-Codex kartında **Hesabına geç** düğmesiyle seçtiğin hesap yeşil çerçeveyle gösterilir. Vibe Usage yeni Codex
-başlatmalarında önce bu hesabı dener. Tekrar tıklayarak seçimi kaldırabilirsin. Ana hesap (★), yedek sırası ve
-açık Codex pencereleri değişmez. Projeye özel hesap ve CLI üzerinden yapılan açık seçim önceliklidir.
-Seçtiğin hesabın kotası uygun değilse normal hesap sırası kullanılır.
+Yeşil çerçeve, izlenen `~/.codex` oturumuyla aynı hesaba bağlı olduğu doğrulanan profili gösterir.
+Önceliği değiştirmek masaüstünde veya doğrudan çalıştırdığın `codex` komutunda hesabı değiştirmez.
+Aynı hesaba iki klasörden giriş yaparsan ikisi de aynı kotayı kullanır.
 
 On dakika içinde tamamlanmayan bir giriş hesabı yeniden kaldırır; sonraki hesap onun klasörünü kullanır.
 

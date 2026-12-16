@@ -2,7 +2,7 @@ import type { AppErrorCode, StatusCode } from '../../types.ts';
 
 // The reference language: every other locale defines exactly these keys.
 export const en = {
-  duplicateCodexAccount: 'Shares quota with another profile',
+  duplicateCodexAccount: '{names} use the same Codex account and share one quota.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -420,8 +420,8 @@ export const en = {
   accountNotSignedIn: 'Not signed in right now.',
   error_antigravity_switch_failed: 'Could not switch the active Antigravity sign-in.',
   error_antigravity_no_backup: 'No backed-up Antigravity sign-in was found on this device.',
-  codexSelected: 'Selected · {name}',
-  codexSelectionHint: 'For new Codex launches in Vibe Usage. Click the selected account to clear.',
+  monitorCodexLogin: 'Monitor the default Codex login',
+  codexDefaultLogin: 'Default login · {name}',
   switchAccountBtn: 'Switch to {name}',
   activeLoginBadge: 'Antigravity runs with this account now',
   switchAntigravityBtn: 'Switch account',

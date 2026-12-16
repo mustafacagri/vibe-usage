@@ -22,9 +22,14 @@ export function aggregateProviderStatus(accounts: readonly MeasuredAccount[]): P
 // Stable within each tool: after its main account, the saved order decides.
 export const primaryFirst = (a: Account, b: Account): number => Number(b.primary) - Number(a.primary);
 
+// An opted-out standard home still has no rank. Explicit CODEX_HOME profiles keep theirs.
+export function isCodexHome(a: Account): boolean {
+  return a.providerId === 'codex' && a.id === 'codex:default' && (a.monitorOnly === true || /(?:^|[\\/])\.codex$/.test(a.configDir ?? ''));
+}
+
 // Insert a profile at the chosen rank without moving another tool's slots. Rank one owns the star.
 export function moveAccount(accounts: readonly Account[], account: Account, index: number): Account[] {
-  const owned = accounts.filter(a => a.providerId === account.providerId).sort(primaryFirst);
+  const owned = accounts.filter(a => a.providerId === account.providerId && !isCodexHome(a)).sort(primaryFirst);
   const from = owned.findIndex(a => a.id === account.id);
   if (from < 0 || index < 0 || index >= owned.length) return [...accounts];
   const [moved] = owned.splice(from, 1);
@@ -32,7 +37,7 @@ export function moveAccount(accounts: readonly Account[], account: Account, inde
   owned.splice(index, 0, moved);
   let slot = 0;
   return accounts.map(a => {
-    if (a.providerId !== account.providerId) return a;
+    if (a.providerId !== account.providerId || isCodexHome(a)) return a;
     const next = owned[slot++];
     return next ? { ...next, primary: next === owned[0] } : a;
   });

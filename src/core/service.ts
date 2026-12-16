@@ -15,7 +15,7 @@ import {
   type ProviderReading,
   type RefreshContext
 } from '../providers/types.ts';
-import { aggregateProviderStatus, HEALTHY_STATUSES, visibleAccountWindows } from '../shared/account-state.ts';
+import { aggregateProviderStatus, HEALTHY_STATUSES, isCodexHome, visibleAccountWindows } from '../shared/account-state.ts';
 import {
   ACCOUNT_ID_PATTERN,
   DURATION_MS,
@@ -161,7 +161,7 @@ export interface Service {
   // A read already under way is joined; with `fresh`, one begun after the call is waited for
   // (a sign-in just written must not be answered by a read that started before it).
   refresh(providerId?: ProviderId, options?: RefreshOptions): Promise<Snapshot>;
-  // Asks each tool's own app which account it runs with, reading no quota; true when that changed.
+  // Check active sign-ins and refresh changed Codex identities, including spent profiles.
   checkActiveSignIns(): Promise<boolean>;
   // `patch` is validated together with the current settings.
   updateSettings(patch: SettingsPatch): Promise<Snapshot>;
@@ -261,7 +261,11 @@ export async function createService({
 
   function rebuild(): void {
     for (const [controller, targets] of activeReads) {
-      if (targets.some(target => !settings.accounts.some(a => a.id === target.id && a.enabled && sameAccountSource(a, target))))
+      if (
+        targets.some(
+          target => !settings.accounts.some(a => a.id === target.id && (a.enabled || a.monitorOnly) && sameAccountSource(a, target))
+        )
+      )
         controller.abort();
     }
     const previousAccounts = providers.flatMap(provider => provider.accounts);
@@ -280,7 +284,7 @@ export async function createService({
     for (const provider of providers) {
       const previous = provider.accounts;
       provider.accounts = settings.accounts
-        .filter(a => a.providerId === provider.id && a.enabled)
+        .filter(a => a.providerId === provider.id && (a.enabled || a.monitorOnly))
         .map((account): MeasuredAccount => {
           const measured = previous.find(b => b.id === account.id);
           // The settings' own fields come only from the settings: one cleared there (a read
@@ -325,6 +329,7 @@ export async function createService({
       readEveryMinutes: _readEveryMinutes,
       primary: _primary,
       enabled: _enabled,
+      monitorOnly: _monitorOnly,
       ...reading
     } = measured;
     return reading;
@@ -511,14 +516,33 @@ export async function createService({
   // a read was in flight, or a newer read already reported.
   function currentTarget(provider: ProviderState, account: MeasuredAccount, generation: number): MeasuredAccount | null {
     const configured = settings.accounts.find(a => a.id === account.id);
-    if (!configured || !configured.enabled || !sameAccountSource(configured, account)) return null;
+    if (!configured || (!configured.enabled && !configured.monitorOnly) || !sameAccountSource(configured, account)) return null;
     if ((accountGenerations.get(account.id) ?? 0) > generation) return null;
     accountGenerations.set(account.id, generation);
     return provider.accounts.find(a => a.id === account.id && sameAccountSource(a, account)) ?? null;
   }
 
+  function clearCodexReading(target: MeasuredAccount): void {
+    delete target.fetchedAt;
+    delete target.accountKey;
+    delete target.signedInAs;
+    delete target.plan;
+    delete target.models;
+    delete target.resetCredits;
+    delete target.messageCode;
+    target.windows = [];
+    target.status = 'pending';
+    saved.delete(target.id);
+    cooldownUntil.delete(target.id);
+    for (const map of [windowStartedAt, startFailedAt]) {
+      for (const key of map.keys()) if (key.startsWith(`${target.id}\n`)) map.delete(key);
+    }
+  }
+
   function applyResult(target: MeasuredAccount, result: FetchResult, fetchedAt: string): void {
     delete target.awaitingRead;
+    if (target.providerId === 'codex' && (target.accountKey !== result.accountKey || target.signedInAs !== result.signedInAs))
+      clearCodexReading(target);
     const normalized = result.windows.map(normalizeWindow);
     const windows = normalized.map(window => markUnstarted(window, normalized, target.id, Date.parse(fetchedAt)));
     if (!windows.length && result.status !== 'no_limits_reported') throw new ProviderError('invalid_response');
@@ -563,13 +587,8 @@ export async function createService({
     const code = providerErrorCode(error);
     delete target.awaitingRead;
     delete target.resetCredits;
-    if (target.providerId === 'codex' && (code === 'auth_invalid' || code === 'auth_missing')) {
-      delete target.fetchedAt;
-      delete target.accountKey;
-      delete target.signedInAs;
-      delete target.plan;
-      target.windows = [];
-    }
+    if (target.providerId === 'codex' && (code === 'auth_invalid' || code === 'auth_missing' || code === 'auth_expired'))
+      clearCodexReading(target);
     // A failed read keeps the last good measurement, labelled stale.
     target.status = target.fetchedAt ? 'stale' : code;
     target.messageCode = code;
@@ -639,7 +658,7 @@ export async function createService({
     // Only a tool that starts a chosen model group starts groups: another one's request lands in the
     // group of the model it picked (Codex's Spark, say), so it starts the window outside any.
     const startsGroups = adapter.startsGroupWindows === true;
-    const readable = provider.accounts.filter(account => account.status === 'ok' && !account.awaitingRead);
+    const readable = provider.accounts.filter(account => account.enabled && account.status === 'ok' && !account.awaitingRead);
     const idle = readable.flatMap(account =>
       [...groups(account)]
         .filter(([scope, windows]) => (startsGroups || scope === undefined) && isIdle(account.id, scope, windows, clock()))
@@ -769,6 +788,24 @@ export async function createService({
   async function refreshProvider(adapter: ProviderAdapter, due: boolean): Promise<void> {
     const provider = providers.find(p => p.id === adapter.id);
     if (!provider) return;
+    // A new login invalidates the old quota even during a spent or slow poll period.
+    if (adapter.currentAccountKey) {
+      const readKey = adapter.currentAccountKey.bind(adapter);
+      const changed = await Promise.all(
+        provider.accounts.map(async account => {
+          if (!account.accountKey) return false;
+          const key = await readWithinBudget(adapter, [account], ctx => readKey(account, ctx)).catch(() => undefined);
+          const target = provider.accounts.find(a => a.id === account.id && sameAccountSource(a, account));
+          if (!target || target.accountKey === key) return false;
+          clearCodexReading(target);
+          return true;
+        })
+      );
+      if (changed.some(Boolean)) {
+        keepMeasurements();
+        onChange?.();
+      }
+    }
     const now = clock();
     const toRead = due
       ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenLimitGroups))
@@ -858,7 +895,14 @@ export async function createService({
     await Promise.allSettled(targets.map(adapter => startRefresh(adapter, fresh, due)));
     // A CLI command may have changed settings while the network request was in flight.
     await serialized(async () => {
-      if (transaction && !notice && targets.some(adapter => settings.accountStrategy[adapter.id] === 'smart')) {
+      if (
+        transaction &&
+        !notice &&
+        targets.some(
+          adapter =>
+            settings.accountStrategy[adapter.id] === 'smart' || (adapter.id === 'codex' && settings.accounts.some(a => a.monitorOnly))
+        )
+      ) {
         const written = await transaction.save(settings, externalOrder);
         revision = written.revision;
       }
@@ -882,7 +926,7 @@ export async function createService({
   function addPendingAccount(account: Omit<DiscoveredAccount, 'primary'>): Promise<Snapshot> {
     return serialized(() => {
       const next = structuredClone(settings);
-      const primary = !next.accounts.some(a => a.providerId === account.providerId);
+      const primary = !next.accounts.some(a => a.providerId === account.providerId && !isCodexHome(a));
       next.accounts.push({ ...account, primary, origin: 'pending', signInUntil: clock() + SIGN_IN_WINDOW_MS });
       // Adding it again undoes an earlier dismissal of the same folder.
       next.dismissedAccountIds = next.dismissedAccountIds.filter(id => id !== account.id);
@@ -986,6 +1030,20 @@ export async function createService({
       for (const adapter of adapters) {
         const provider = providers.find(p => p.id === adapter.id);
         if (provider && (await markActiveSignIns(adapter, provider))) changed = true;
+        const readKey = adapter.currentAccountKey?.bind(adapter);
+        if (!provider || !readKey || inFlight.has(adapter.id) || settings.hiddenProviders.includes(adapter.id)) continue;
+        const switched = await Promise.all(
+          provider.accounts.map(async account => {
+            // A failed network read does not justify retrying every 15 seconds.
+            if (!account.accountKey && account.status !== 'auth_missing' && account.status !== 'auth_expired') return false;
+            const key = await readWithinBudget(adapter, [account], ctx => readKey(account, ctx)).catch(() => undefined);
+            return key !== account.accountKey;
+          })
+        );
+        if (!disposed && switched.some(Boolean)) {
+          await refresh(adapter.id, { due: true });
+          changed = true;
+        }
       }
       return changed;
     },

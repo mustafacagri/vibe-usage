@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const nl: Messages = {
-  duplicateCodexAccount: 'Deelt het quotum met een ander profiel',
+  duplicateCodexAccount: '{names} gebruiken hetzelfde Codex-account en delen één quotum.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -424,8 +424,8 @@ export const nl: Messages = {
   accountNotSignedIn: 'Momenteel niet ingelogd.',
   error_antigravity_switch_failed: 'De actieve Antigravity-aanmelding kon niet worden gewisseld.',
   error_antigravity_no_backup: 'Er is geen back-up van een Antigravity-aanmelding op dit apparaat gevonden.',
-  codexSelected: 'Gekozen · {name}',
-  codexSelectionHint: 'Voor nieuwe Codex-sessies via Vibe Usage. Klik op het gekozen account om de selectie te wissen.',
+  monitorCodexLogin: 'Standaardaanmelding van Codex volgen',
+  codexDefaultLogin: 'Standaardaanmelding · {name}',
   switchAccountBtn: 'Overschakelen naar {name}',
   activeLoginBadge: 'Antigravity draait nu met dit account',
   switchAntigravityBtn: 'Account wisselen',

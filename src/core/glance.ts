@@ -19,7 +19,7 @@ import { tightestWindow, type KnownWindow } from './selection.ts';
 
 const UNMEASURED = '—';
 
-const isMeasured = (account: MeasuredAccount): boolean => account.status === 'ok';
+const isMeasured = (account: MeasuredAccount): boolean => account.enabled && account.status === 'ok';
 
 // The most headroom any measured account of the tool has: its tightest limit.
 function bestWindow(snapshot: Snapshot, providerId: ProviderId): KnownWindow | null {
@@ -63,7 +63,7 @@ export interface QuotaAlert {
 // `threshold` (by default the low line the user set). An account's first reading only sets the
 // baseline.
 export function createQuotaWatch(threshold?: number): (snapshot: Snapshot) => QuotaAlert[] {
-  const lastHeadroom = new Map<string, number>();
+  const lastHeadroom = new Map<string, { percent: number; key: string | undefined }>();
   const lastHiddenGroups = new Map<ProviderId, string>();
   return snapshot => {
     const line = threshold ?? snapshot.settings.lowQuotaPercent;
@@ -85,10 +85,10 @@ export function createQuotaWatch(threshold?: number): (snapshot: Snapshot) => Qu
           const window = tightestWindow({ ...account, windows: visibleAccountWindows(account, hidden) });
           if (!window) return [];
           const before = lastHeadroom.get(account.id);
-          lastHeadroom.set(account.id, window.remainingPercent);
-          if (before === undefined) return [];
+          lastHeadroom.set(account.id, { percent: window.remainingPercent, key: account.accountKey });
+          if (before === undefined || before.key !== account.accountKey) return [];
           const isLow = window.remainingPercent <= line;
-          if (isLow === before <= line) return [];
+          if (isLow === before.percent <= line) return [];
           return [{ kind: isLow ? 'low' : 'available', providerId: provider.id, account, window }];
         })
       );

@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const ru: Messages = {
-  duplicateCodexAccount: 'Общая квота с другим профилем',
+  duplicateCodexAccount: '{names} используют один аккаунт Codex и общую квоту.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -419,8 +419,8 @@ export const ru: Messages = {
   accountNotSignedIn: 'Сейчас вход не выполнен.',
   error_antigravity_switch_failed: 'Не удалось переключить активный вход Antigravity.',
   error_antigravity_no_backup: 'На этом устройстве не найдена резервная копия входа Antigravity.',
-  codexSelected: 'Выбран · {name}',
-  codexSelectionHint: 'Для новых запусков Codex через Vibe Usage. Нажмите на выбранный аккаунт, чтобы снять выбор.',
+  monitorCodexLogin: 'Отслеживать основной вход в Codex',
+  codexDefaultLogin: 'Вход по умолчанию · {name}',
   switchAccountBtn: 'Переключиться на {name}',
   activeLoginBadge: 'Antigravity сейчас работает с этим аккаунтом',
   switchAntigravityBtn: 'Переключить аккаунт',

@@ -1,3 +1,4 @@
+import { isCodexHome } from '../shared/account-state.ts';
 import crypto from 'node:crypto';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -32,11 +33,11 @@ import { hasControlChars, normalizeEmail } from './model.ts';
 import { withSettingsLock } from './settings-lock.ts';
 
 // 2: model groups hidden per tool (hiddenLimitGroups). 3: startIdleWindows, startHiddenGroups.
-// 4: account order and Codex launch preference. An older reader
+// 4: account order and Codex launch preference. 5: monitor-only default profile. An older reader
 // refuses a key it does not know and would call the file damaged; the higher version tells it the
 // file is a newer version's, which it then leaves alone. Older files read here unchanged.
-const SETTINGS_SCHEMA_VERSION = 4;
-const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, 2, 3, SETTINGS_SCHEMA_VERSION];
+const SETTINGS_SCHEMA_VERSION = 5;
+const READABLE_SCHEMA_VERSIONS: readonly unknown[] = [undefined, 1, 2, 3, 4, SETTINGS_SCHEMA_VERSION];
 const SETTINGS_FILE = 'settings.json';
 // The last document that validated before it was replaced.
 const BACKUP_SUFFIX = '.bak';
@@ -59,7 +60,6 @@ const SETTINGS_KEYS = [
   'accountStrategy',
   'manualAccounts',
   'continueInOrder',
-  'preferredCodexAccountId',
   'homeOrder',
   'hiddenProviders',
   'hiddenLimitGroups',
@@ -95,6 +95,7 @@ const ACCOUNT_KEYS = [
   'origin',
   'signInUntil',
   'readEveryMinutes',
+  'monitorOnly',
   'email'
 ];
 const WINDOW_KEYS = ['x', 'y', 'width', 'height'];
@@ -164,6 +165,11 @@ function validateAccount(input: unknown, ids: Set<string>, primaries: Set<Provid
   check(labelKey === undefined || isOneOf(ACCOUNT_LABEL_KEYS, labelKey), 'invalid_account_label');
   check(!hasControlChars(label), 'invalid_account_label');
   check(typeof primary === 'boolean' && typeof enabled === 'boolean' && isOptionalBoolean(configDirExplicit), 'invalid_account_flags');
+  check(
+    input.monitorOnly === undefined ||
+      (input.monitorOnly === true && providerId === 'codex' && id === 'codex:default' && !enabled && !primary),
+    'invalid_account_flags'
+  );
   check(origin === undefined || isOneOf(ACCOUNT_ORIGINS, origin), 'invalid_account_flags');
   check(signInUntil === undefined || (typeof signInUntil === 'number' && Number.isFinite(signInUntil)), 'invalid_account_flags');
   check(
@@ -184,6 +190,7 @@ function validateAccount(input: unknown, ids: Set<string>, primaries: Set<Provid
     // Only a pending account waits for a sign-in; without a time, its sign-in is closed.
     ...(origin === 'pending' && typeof signInUntil === 'number' ? { signInUntil } : {}),
     ...(email === undefined ? {} : { email: normalizeEmail(email) }),
+    ...(input.monitorOnly === true ? { monitorOnly: true as const } : {}),
     ...(isOneOf(ACCOUNT_READ_MINUTES, readEveryMinutes) ? { readEveryMinutes } : {}),
     primary,
     enabled
@@ -361,7 +368,7 @@ const isFutureDocument = (document: unknown): boolean =>
 // A document without a version predates versioning and reads as version 1 unchanged.
 // Settings an earlier version wrote that no longer exist: a file that has them is read without
 // them (and saved without them next time), rather than refused as unknown.
-const RETIRED_SETTINGS = ['globalShortcut'];
+const RETIRED_SETTINGS = ['globalShortcut', 'preferredCodexAccountId'];
 
 export function validateSettings(document: unknown): Settings {
   let input = isObject(document)
@@ -439,25 +446,29 @@ export function validateSettings(document: unknown): Settings {
       const account = typeof item.id === 'string' && byId.get(item.id);
       check(!!account && typeof item.primary === 'boolean', 'invalid_accounts');
       byId.delete(account.id);
-      check(!item.primary || !primaries.has(account.providerId), 'duplicate_primary');
+      check(!item.primary || (!account.monitorOnly && !primaries.has(account.providerId)), 'duplicate_primary');
       if (item.primary) primaries.add(account.providerId);
       return { ...account, primary: item.primary };
     });
   }
   const ordered =
     input.continueInOrder === undefined ? [] : validateToolList(input.continueInOrder, WORK_PROVIDER_IDS, 'invalid_provider_order');
-  const preferred = input.preferredCodexAccountId;
-  check(preferred == null || (typeof preferred === 'string' && ACCOUNT_ID_PATTERN.test(preferred)), 'invalid_account');
+  // A desktop login can change without changing the folder. Reserve the standard
+  // home for observation and leave explicit CODEX_HOME profiles available for work.
+  const home = validatedAccounts.find(isCodexHome);
+  if (home) {
+    if (home.enabled) home.monitorOnly = true;
+    home.enabled = false;
+    home.primary = false;
+    const workers = validatedAccounts.filter(a => a.providerId === 'codex' && a.enabled);
+    if (workers[0] && !workers.some(a => a.primary)) workers[0].primary = true;
+  }
   const defaults = defaultSettings();
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     pinned,
     intervalSeconds,
     accounts: validatedAccounts,
-    // Forget a removed or disabled profile so a future account cannot inherit its selection.
-    ...(typeof preferred === 'string' && validatedAccounts.some(a => a.id === preferred && a.enabled && a.providerId === 'codex')
-      ? { preferredCodexAccountId: preferred }
-      : {}),
     dismissedAccountIds:
       input.dismissedAccountIds === undefined ? defaults.dismissedAccountIds : validateDismissed(input.dismissedAccountIds),
     providerOrder:
@@ -637,7 +648,12 @@ async function writeSettings(file: string, input: unknown, order?: AccountOrder)
   const settings = validateSettings(input);
   const previous = await readStored(file);
   const text = `${JSON.stringify(settingsDocument(settings, order), null, 2)}\n`;
-  if (order && previous === text && Object.values(settings.accountStrategy).includes('smart')) return settings;
+  if (
+    order &&
+    previous === text &&
+    (settings.accounts.some(a => a.monitorOnly) || Object.values(settings.accountStrategy).includes('smart'))
+  )
+    return settings;
   if (typeof previous === 'string' && isFutureDocument(attemptParse(previous))) throw new AppError('settings_locked');
   let damaged: string | undefined;
   if (typeof previous === 'string' && attemptValidate(previous)) await keepBackup(file, previous);

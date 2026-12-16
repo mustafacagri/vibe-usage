@@ -74,7 +74,7 @@ export function snapshot(
   return {
     refreshing: false,
     settings: {
-      schemaVersion: 4,
+      schemaVersion: 5,
       accountStrategy: {},
       language,
       intervalSeconds: 120,

@@ -211,12 +211,17 @@ test('the Antigravity groups older settings hid by name stay hidden', () => {
   assert.equal('hiddenAntigravityGroups' in settings, false);
 });
 
-test('the Codex launch choice clears on removal, disabling and reset', () => {
-  const codex = account({ providerId: 'codex', id: 'codex:work' });
-  const selected = validateSettings({ ...base, accounts: [codex], preferredCodexAccountId: codex.id });
-  assert.equal(selected.preferredCodexAccountId, codex.id);
-  assert.equal(validateSettings({ ...selected, accounts: [] }).preferredCodexAccountId, undefined);
-  assert.equal(validateSettings({ ...selected, accounts: [{ ...codex, enabled: false }] }).preferredCodexAccountId, undefined);
-  assert.equal(validateSettings({ ...selected, preferredCodexAccountId: null }).preferredCodexAccountId, undefined);
-  assert.throws(() => validateSettings({ ...selected, preferredCodexAccountId: 123 }), /invalid_account/);
+test('schema 4 reserves the mutable Codex home and drops the retired launch choice', () => {
+  const home = account({ id: 'codex:default', providerId: 'codex', configDir: path.resolve('.codex'), label: 'Old name' });
+  const worker = account({ id: 'codex:worker', providerId: 'codex', configDir: path.resolve('.codex-1'), primary: false });
+  const settings = validateSettings({ ...base, schemaVersion: 4, accounts: [home, worker], preferredCodexAccountId: home.id });
+  assert.equal('preferredCodexAccountId' in settings, false);
+  assert.deepEqual(
+    settings.accounts.map(a => [a.enabled, a.primary, !!a.monitorOnly]),
+    [
+      [false, false, true],
+      [true, true, false]
+    ]
+  );
+  assert.deepEqual(validateSettings(settings), settings);
 });

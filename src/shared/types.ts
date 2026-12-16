@@ -152,6 +152,8 @@ export interface Account {
   email?: string;
   // How often the background refresh reads it (one of ACCOUNT_READ_MINUTES); unset: automatic.
   readEveryMinutes?: number;
+  // Read the mutable Codex login, but disable it for work (including external readers).
+  monitorOnly?: true;
   primary: boolean;
   enabled: boolean;
 }
@@ -200,8 +202,6 @@ export interface Settings {
   providerOrder: ProviderId[];
   // Unset keeps primary-first launches and maximum remaining quota for continuation.
   accountStrategy: Partial<Record<ProviderId, 'order' | 'smart'>>;
-  // First choice for new Codex launches only. Never changes the desktop login or backup order.
-  preferredCodexAccountId?: string | null;
   // The order the window and the tray list tools in; without one, `providerOrder`.
   homeOrder?: ProviderId[];
   // Tools the window and the tray leave out: their quota is not read and they raise no alerts.

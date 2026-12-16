@@ -1,7 +1,7 @@
 import type { Messages } from '../messages.ts';
 
 export const pl: Messages = {
-  duplicateCodexAccount: 'Współdzieli limit z innym profilem',
+  duplicateCodexAccount: '{names} korzystają z jednego konta Codex i wspólnego limitu.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
   codexResetConfirm: 'Use one earned Codex reset? This cannot be undone.',
@@ -420,8 +420,8 @@ export const pl: Messages = {
   accountNotSignedIn: 'Obecnie nie jest zalogowane.',
   error_antigravity_switch_failed: 'Nie udało się przełączyć aktywnego logowania Antigravity.',
   error_antigravity_no_backup: 'Na tym urządzeniu nie znaleziono kopii zapasowej logowania Antigravity.',
-  codexSelected: 'Wybrane · {name}',
-  codexSelectionHint: 'Dla nowych uruchomień Codex w Vibe Usage. Kliknij wybrane konto, aby cofnąć wybór.',
+  monitorCodexLogin: 'Monitoruj domyślne logowanie do Codex',
+  codexDefaultLogin: 'Sesja domyślna · {name}',
   switchAccountBtn: 'Przełącz na {name}',
   activeLoginBadge: 'Antigravity działa teraz na tym koncie',
   switchAntigravityBtn: 'Przełącz konto',

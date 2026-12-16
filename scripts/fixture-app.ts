@@ -46,7 +46,7 @@ export function serveFixture(fixture: Fixture): void {
       ...provider,
       accounts: settings.accounts.flatMap(account => {
         const measured = provider.accounts.find(a => a.id === account.id);
-        return measured && account.enabled ? [{ ...measured, ...account }] : [];
+        return measured && (account.enabled || account.monitorOnly) ? [{ ...measured, ...account }] : [];
       })
     }));
     return withSmartOrder({ ...base, settings, providers });
