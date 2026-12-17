@@ -47,7 +47,7 @@ verouderd gemarkeerd. Onbekende waarden worden nooit als vol quotum getoond. Bew
 zien wat elke tool nog heeft; kies desgewenst voor een melding wanneer een limiet bijna op is of weer beschikbaar wordt.
 De app kan openen bij aanmelden.
 Claude, Codex en Antigravity kunnen de limieten van 5 uur en per week van een account in één vak tonen (Instellingen ›
-Accounts; standaard aan voor Codex): de weeklimiet klein eronder, een opgebruikte week toont alleen wanneer die terugkomt.
+Accounts; standaard aan voor Codex en Antigravity): de weeklimiet klein eronder, een opgebruikte week toont alleen wanneer die terugkomt.
 
 </td>
 <td width="50%" valign="top">

@@ -4,6 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { ProviderError } from '../src/core/errors.ts';
 import {
+  ANTIGRAVITY_CLI_SUBDIR,
+  ANTIGRAVITY_UNIFIED_TOKEN_FILE,
   antigravityProfile,
   antigravityProfileFolders,
   antigravityTokenPath,
@@ -241,6 +243,21 @@ test('the app reports the sign-ins it runs with apart from any quota reading', a
     }),
     []
   );
+  // Newer agy hubs (lsVersion 2.41+) serve HTTP only: HTTPS fails with transport_error, then HTTP succeeds.
+  const triedProtocols: (string | undefined)[] = [];
+  assert.deepEqual(
+    await activeOf({
+      discoverAntigravityServers: () => Promise.resolve([server(501, 'tok', [5101])]),
+      requestLocalJson: (_target, _port, _method, options) => {
+        triedProtocols.push(options?.protocol);
+        return options?.protocol === 'http'
+          ? Promise.resolve(status('HttpOnly@Example.com'))
+          : Promise.reject(new ProviderError('transport_error'));
+      }
+    }),
+    ['httponly@example.com']
+  );
+  assert.deepEqual(triedProtocols, ['https', 'http']);
 });
 
 test('several accounts start their agy runs apart; one alone starts at once', async t => {
@@ -410,4 +427,67 @@ test('an idle group window is started with its lightest model, from an empty fol
   assert.deepEqual(cleaned, [`conversations clean --yes ${CONVERSATION}`]);
   await assert.rejects(fs.stat(brain), 'the brain folder agy leaves is removed');
   await assert.rejects(startWindow(profile, context, 'Unknown group'), 'a group without known models is not started');
+});
+
+test('unified OAuth token files from newer agy sign-ins are discovered, read and preferred over legacy files', async t => {
+  const home = await tempDir(t, 'vibe-agy-unified-');
+  const unifiedDir = await createAntigravityProfileFolder(home, async d => !(await isSignedInAntigravityProfile(d)));
+  const unifiedFile = path.join(unifiedDir, ANTIGRAVITY_CLI_SUBDIR, ANTIGRAVITY_UNIFIED_TOKEN_FILE);
+  await fs.writeFile(
+    unifiedFile,
+    JSON.stringify({
+      token: { access_token: 'unified-access', refresh_token: 'unified-refresh', expiry: '2099-01-01T00:00:00Z' },
+      auth_method: 'consumer',
+      unified: true,
+      id_token_email: 'unified@example.com'
+    })
+  );
+  assert.equal(await isSignedInAntigravityProfile(unifiedDir), true);
+
+  const bothDir = await createAntigravityProfileFolder(home, async d => !(await isSignedInAntigravityProfile(d)));
+  await fs.writeFile(
+    antigravityTokenPath(bothDir),
+    JSON.stringify({
+      token: { access_token: 'legacy-access', refresh_token: 'legacy-refresh', expiry: '2099-01-01T00:00:00Z' },
+      id_token_email: 'legacy@example.com'
+    })
+  );
+  await fs.writeFile(
+    path.join(bothDir, ANTIGRAVITY_CLI_SUBDIR, ANTIGRAVITY_UNIFIED_TOKEN_FILE),
+    JSON.stringify({
+      token: { access_token: 'newer-unified', refresh_token: 'newer-refresh', expiry: '2099-01-01T00:00:00Z' },
+      unified: true,
+      id_token_email: 'newer@example.com'
+    })
+  );
+
+  const { adapter } = provider(home, () => Promise.resolve(agyUsage(0.8)));
+  const discovery = await adapter.discover();
+  assert.ok(!Array.isArray(discovery) && discovery.kind === 'complete');
+  assert.deepEqual(
+    discovery.accounts.map(a => `${a.configDir} ${a.email}`).sort(),
+    [`${bothDir} newer@example.com`, `${unifiedDir} unified@example.com`].sort()
+  );
+
+  const readings = await adapter.fetchAll?.(discovery.accounts, context());
+  const unifiedAccount = discovery.accounts.find(a => a.configDir === unifiedDir);
+  assert.ok(unifiedAccount);
+  const reading = readings?.get(unifiedAccount.id);
+  assert.ok(reading?.kind === 'complete');
+  assert.deepEqual([reading.result.signedInAs, reading.result.plan], ['unified@example.com', 'pro']);
+
+  // An empty/corrupt unified file falls back to a valid legacy file rather than hiding the account.
+  const fallbackDir = await createAntigravityProfileFolder(home, async d => !(await isSignedInAntigravityProfile(d)));
+  await fs.writeFile(path.join(fallbackDir, ANTIGRAVITY_CLI_SUBDIR, ANTIGRAVITY_UNIFIED_TOKEN_FILE), '');
+  await fs.writeFile(
+    antigravityTokenPath(fallbackDir),
+    JSON.stringify({
+      token: { access_token: 'fallback-access', refresh_token: 'fallback-refresh', expiry: '2099-01-01T00:00:00Z' },
+      id_token_email: 'fallback@example.com'
+    })
+  );
+  assert.equal(await isSignedInAntigravityProfile(fallbackDir), true);
+  const afterFallback = await adapter.discover();
+  assert.ok(!Array.isArray(afterFallback) && afterFallback.kind === 'complete');
+  assert.ok(afterFallback.accounts.some(a => a.configDir === fallbackDir && a.email === 'fallback@example.com'));
 });

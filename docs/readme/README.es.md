@@ -48,7 +48,7 @@ como desactualizada. Los valores desconocidos nunca se muestran como cuota compl
 la bandeja para ver lo que le queda a cada herramienta; si quieres, recibe un aviso cuando un límite se agote o vuelva a
 estar disponible. La app puede abrirse al iniciar sesión.
 Claude, Codex y Antigravity pueden mostrar los límites de 5 horas y semanal de cada cuenta en un solo cuadro (Ajustes ›
-Cuentas; activado para Codex por defecto): el semanal va pequeño debajo, y una semana agotada solo dice cuándo vuelve.
+Cuentas; activado para Codex y Antigravity por defecto): el semanal va pequeño debajo, y una semana agotada solo dice cuándo vuelve.
 
 </td>
 <td width="50%" valign="top">

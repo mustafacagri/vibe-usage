@@ -9,7 +9,7 @@ import {
   restoreAntigravityBackup,
   switchAntigravityAccount
 } from '../src/core/antigravity-switch.ts';
-import { antigravityTokenPath } from '../src/providers/antigravity.ts';
+import { ANTIGRAVITY_CLI_SUBDIR, ANTIGRAVITY_UNIFIED_TOKEN_FILE, antigravityTokenPath } from '../src/providers/antigravity.ts';
 import type { RunProcess } from '../src/providers/common.ts';
 import { account, tempDir } from './helpers/fixtures.ts';
 
@@ -191,4 +191,37 @@ test('Antigravity credential helper scripts back up before replacing, check owne
   assert.ok(sh.includes(ANTIGRAVITY_KEYRING.macBackupService));
   assert.match(sh, /add-generic-password -U -s/);
   assert.match(sh, /go-keyring-base64:/);
+});
+
+test('Antigravity switch uses the unified OAuth token file when present and prefers it over legacy', async t => {
+  const dir = await tempDir(t, 'vibe-agy-switch-unified-');
+  const configDir = path.join(dir, '.antigravity-6');
+  const unifiedFile = path.join(configDir, ANTIGRAVITY_CLI_SUBDIR, ANTIGRAVITY_UNIFIED_TOKEN_FILE);
+  await fs.mkdir(path.dirname(unifiedFile), { recursive: true });
+  await fs.writeFile(unifiedFile, JSON.stringify({ token: { access_token: 'unified' }, unified: true }));
+  const target = account({ id: 'antigravity:profile-6', providerId: 'antigravity', configDir });
+
+  const passed: string[] = [];
+  const runProcess: RunProcess = (_binary, args) => {
+    passed.push(args.at(-1) ?? '');
+    return Promise.resolve(JSON.stringify({ ok: true, backedUp: false, hubRestarted: true }));
+  };
+
+  assert.deepEqual(await switchAntigravityAccount(target, { platform: 'linux', runProcess }), {
+    backedUp: false,
+    hubRestarted: true
+  });
+  assert.deepEqual(passed, [unifiedFile]);
+
+  // Even when a legacy file also exists, the unified file takes precedence.
+  await fs.writeFile(antigravityTokenPath(configDir), JSON.stringify({ token: { access_token: 'legacy' } }));
+  passed.length = 0;
+  await switchAntigravityAccount(target, { platform: 'linux', runProcess });
+  assert.deepEqual(passed, [unifiedFile]);
+
+  // A 0-byte unified file does not shadow a non-empty legacy token file.
+  await fs.writeFile(unifiedFile, '');
+  passed.length = 0;
+  await switchAntigravityAccount(target, { platform: 'linux', runProcess });
+  assert.deepEqual(passed, [antigravityTokenPath(configDir)]);
 });

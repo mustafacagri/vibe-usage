@@ -48,7 +48,7 @@ veraltet markiert. Unbekannte Werte werden nie als volles Kontingent angezeigt. 
 sehen, was jedem Tool noch bleibt; auf Wunsch benachrichtigt die App, wenn ein Limit knapp oder wieder verfügbar wird.
 Die App kann bei der Anmeldung starten.
 Claude, Codex und Antigravity können das 5-Stunden- und das Wochenlimit eines Kontos in einem Feld zeigen (Einstellungen ›
-Konten; bei Codex standardmäßig an): das Wochenlimit klein darunter, eine aufgebrauchte Woche nur mit ihrer Rückkehr.
+Konten; bei Codex und Antigravity standardmäßig an): das Wochenlimit klein darunter, eine aufgebrauchte Woche nur mit ihrer Rückkehr.
 
 </td>
 <td width="50%" valign="top">

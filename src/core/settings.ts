@@ -116,7 +116,7 @@ export function defaultSettings(): Settings {
     language: DEFAULT_LANGUAGE,
     notifications: false,
     compareAccounts: false,
-    combinedLimits: ['codex'],
+    combinedLimits: ['codex', 'antigravity'],
     autoContinue: 'off',
     returnToPrimary: 'ask',
     reopenAfterRestart: 'ask',
