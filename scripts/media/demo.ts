@@ -81,7 +81,7 @@ export function snapshot(
       pinned: false,
       notifications: true,
       compareAccounts: view.compareAccounts ?? false,
-      combinedLimits: ['codex'],
+      combinedLimits: ['codex', 'antigravity'],
       // Settings as someone who uses them would have them, for the screenshots of Settings.
       autoContinue: 'tools',
       returnToPrimary: 'ask',

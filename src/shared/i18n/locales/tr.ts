@@ -418,6 +418,7 @@ export const tr: Messages = {
   codexDefaultLogin: 'Varsayılan oturum · {name}',
   switchAccountBtn: '{name} hesabına geç',
   activeLoginBadge: 'Antigravity şu an bu hesapla çalışıyor',
+  useAccountBtn: 'Kullan',
   switchAntigravityBtn: 'Hesabı değiştir',
   switchAntigravityConfirm:
     'Bu cihazdaki etkin Antigravity oturumu değiştirilsin mi? Mevcut oturumunuz daha sonra geri yükleyebilmeniz için önce yedeklenir. Yerel agy --hub servisi yeniden başlatılır; yeni hesabın geçerli olması için Antigravity IDE’yi yeniden başlatın (açık oturumlar önceki girişi bellekte tutar).',

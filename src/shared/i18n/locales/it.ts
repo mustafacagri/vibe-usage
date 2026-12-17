@@ -436,6 +436,7 @@ export const it: Messages = {
   codexDefaultLogin: 'Sessione predefinita · {name}',
   switchAccountBtn: 'Passa a {name}',
   activeLoginBadge: 'Antigravity usa questo account ora',
+  useAccountBtn: 'Usa',
   switchAntigravityBtn: 'Cambia account',
   switchAntigravityConfirm:
     'Sostituire l’accesso Antigravity attivo su questo dispositivo? L’accesso attuale viene prima salvato in backup per poterlo ripristinare in seguito. Il servizio locale agy --hub verrà riavviato; riavvia Antigravity IDE per applicare (le sessioni in corso mantengono in memoria l’accesso precedente).',

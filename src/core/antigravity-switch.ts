@@ -8,9 +8,8 @@
 // `agy --hub` process. Node.js never reads, logs or prints raw token bytes: the
 // platform helper script performs the file-to-keyring and backup transfers directly.
 import path from 'node:path';
-import { antigravityTokenPath } from '../providers/antigravity.ts';
+import { findAntigravityTokenPath } from '../providers/antigravity.ts';
 import { runProcess as defaultRunProcess, unpackedPath, windowsPowerShell, type RunProcess } from '../providers/common.ts';
-import { isRegularFile } from '../providers/profiles.ts';
 import type { Account, Snapshot } from '../shared/types.ts';
 import type { Environment } from './environment.ts';
 import { AppError } from './errors.ts';
@@ -147,9 +146,8 @@ export async function switchAntigravityAccount(
 ): Promise<AntigravitySwitchResult> {
   if (account.providerId !== 'antigravity' || !account.configDir) throw new AppError('account_not_found');
   const configDir = validateConfigDir(account.configDir);
-  const tokenFile = antigravityTokenPath(configDir);
-  const checkFile = options.isFile ?? isRegularFile;
-  if (!(await checkFile(tokenFile))) throw new AppError('auth_missing');
+  const tokenFile = await findAntigravityTokenPath(configDir, options.isFile);
+  if (!tokenFile) throw new AppError('auth_missing');
   let response: HelperResponse;
   try {
     response = await runHelper(options.keepBackup ? 'swap' : 'switch', tokenFile, options);

@@ -422,6 +422,7 @@ export const ja: Messages = {
   codexDefaultLogin: '既定のログイン · {name}',
   switchAccountBtn: '{name} に切り替え',
   activeLoginBadge: 'Antigravity は現在このアカウントで動作中',
+  useAccountBtn: '使う',
   switchAntigravityBtn: 'アカウントを切り替え',
   switchAntigravityConfirm:
     'このデバイスのアクティブな Antigravity サインインを置き換えますか？ 後で戻せるよう現在のサインインを先にバックアップします。ローカルの agy --hub が再起動します。反映するには Antigravity IDE を再起動してください（実行中のセッションは前のサインインをメモリに保持します）。',

@@ -416,6 +416,7 @@ test(
     await fs.mkdir(daemon, { recursive: true });
     const write = (name: string, body: unknown) => fs.writeFile(path.join(daemon, name), JSON.stringify(body));
     await write('hub_40263.json', { pid: 101, httpPort: 40263, httpsPort: 40301, csrfToken: 'hub-descriptor-token' });
+    await write('hub_43697.json', { pid: 107, httpPort: 43697, httpsPort: 0, csrfToken: 'http-only-hub-token' });
     await write('hub_foreign_pid.json', { pid: 999, httpPort: 40263, httpsPort: 40301, csrfToken: 'wrong-pid' });
     await write('hub_foreign_port.json', { pid: 102, httpPort: 59999, httpsPort: 59998, csrfToken: 'wrong-port' });
     await fs.writeFile(path.join(daemon, 'hub_broken.json'), '{not-json');
@@ -436,7 +437,9 @@ test(
       // Recycled PID: startTime changes between pre- and post-socket inspection.
       104: () => ({ uid, exe: lsExe, startTime: ++recycledCalls === 1 ? '44444' : '99999' }),
       // Valid language server with command-line CSRF token.
-      105: () => ({ uid, exe: lsExe, startTime: '55555' })
+      105: () => ({ uid, exe: lsExe, startTime: '55555' }),
+      // Valid HTTP-only agy hub (lsVersion 2.41+, httpsPort: 0) with another loopback port before httpPort.
+      107: () => ({ uid, exe: agyExe, startTime: '77777' })
     };
 
     const servers = await discoverAntigravityServers({
@@ -454,7 +457,8 @@ test(
               `103 ${uid} /tmp/evil/agy --hub --csrf_token=spoofed`,
               `106 ${uid} ${agyExe} --hub --csrf_token=subdir-spoof`,
               `104 ${uid} ${lsExe} --csrf_token=recycled-token`,
-              `105 ${uid} ${lsExe} --csrf_token=ls-valid-token`
+              `105 ${uid} ${lsExe} --csrf_token=ls-valid-token`,
+              `107 ${uid} ${agyExe} --hub --hub-port=43697 --app_data_dir=antigravity`
             ].join('\n')
           );
         }
@@ -467,7 +471,9 @@ test(
               'LISTEN 0 4096 127.0.0.1:40400 0.0.0.0:* users:(("agy",pid=102,fd=11))',
               'LISTEN 0 4096 127.0.0.1:40500 0.0.0.0:* users:(("language_server",pid=104,fd=9))',
               'LISTEN 0 4096 127.0.0.1:40600 0.0.0.0:* users:(("language_server",pid=105,fd=9))',
-              'LISTEN 0 4096 127.0.0.1:40700 0.0.0.0:* users:(("agy",pid=106,fd=9))'
+              'LISTEN 0 4096 127.0.0.1:40700 0.0.0.0:* users:(("agy",pid=106,fd=9))',
+              'LISTEN 0 4096 127.0.0.1:39000 0.0.0.0:* users:(("agy",pid=107,fd=8))',
+              'LISTEN 0 4096 127.0.0.1:43697 0.0.0.0:* users:(("agy",pid=107,fd=9))'
             ].join('\n')
           );
         }
@@ -476,7 +482,8 @@ test(
     });
     assert.deepEqual(servers, [
       { pid: 101, csrfToken: 'hub-descriptor-token', ports: [40301, 40263] },
-      { pid: 105, csrfToken: 'ls-valid-token', ports: [40600] }
+      { pid: 105, csrfToken: 'ls-valid-token', ports: [40600] },
+      { pid: 107, csrfToken: 'http-only-hub-token', ports: [43697, 39000] }
     ]);
 
     await assert.rejects(
@@ -535,6 +542,21 @@ test('a loopback request fixes host, path and TLS scope and rejects unowned port
     respond(fakeResponse(302, { location: 'https://evil.example' }));
   });
   await assert.rejects(requestLocalJson(server, 3333, 'GetUserStatus', { request: redirect }), /http_rejected/);
+  const plainHttp = fakeRequest((_body, respond, options) => {
+    assert.equal(options.hostname, '127.0.0.1');
+    assert.equal(options.rejectUnauthorized, undefined);
+    const response = fakeResponse(200);
+    respond(response);
+    response.emit('data', Buffer.from(JSON.stringify({ userStatus: { email: 'http@example.com' } })));
+    response.emit('end');
+  });
+  assert.deepEqual(await requestLocalJson(server, 3333, 'GetUserStatus', { protocol: 'http', request: plainHttp }), {
+    userStatus: { email: 'http@example.com' }
+  });
+  await assert.rejects(
+    requestLocalJson(server, 3333, 'GetUserStatus', { protocol: 'ftp' as unknown as 'http', request: unused }),
+    /endpoint_not_allowed/
+  );
 });
 
 test('the loopback response byte limit rejects oversized bodies', async () => {

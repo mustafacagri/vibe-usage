@@ -48,7 +48,7 @@ jest wyraźnie oznaczony jako nieaktualny. Nieznane wartości nigdy nie są poka
 zasobniku, aby zobaczyć, ile zostało w każdym narzędziu; opcjonalnie otrzymasz powiadomienie, gdy limit się kończy lub
 znów jest dostępny. Aplikacja może uruchamiać się po zalogowaniu.
 Claude, Codex i Antigravity mogą pokazywać limity 5-godzinny i tygodniowy konta w jednym polu (Ustawienia › Konta;
-w Codex domyślnie włączone): tygodniowy mniejszy pod spodem, a wyczerpany tydzień pokazuje tylko, kiedy wróci.
+w Codex i Antigravity domyślnie włączone): tygodniowy mniejszy pod spodem, a wyczerpany tydzień pokazuje tylko, kiedy wróci.
 
 </td>
 <td width="50%" valign="top">

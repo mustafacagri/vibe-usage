@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import fsp from 'node:fs/promises';
-import type { ClientRequest, IncomingMessage } from 'node:http';
+import http, { type ClientRequest, type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
@@ -440,6 +440,7 @@ export async function inspectLinuxProcess(pid: number): Promise<LinuxProcessInfo
 interface HubDescriptor {
   csrfToken: string;
   httpsPort?: number;
+  httpPort?: number;
 }
 
 async function readHubDescriptor(
@@ -473,7 +474,8 @@ async function readHubDescriptor(
     if (!matchesPort || !isSafeToken(parsed.csrfToken)) continue;
     return {
       csrfToken: parsed.csrfToken,
-      ...(httpsPort !== undefined && ports.includes(httpsPort) ? { httpsPort } : {})
+      ...(httpsPort !== undefined && ports.includes(httpsPort) ? { httpsPort } : {}),
+      ...(httpPort !== undefined && ports.includes(httpPort) ? { httpPort } : {})
     };
   }
   return null;
@@ -527,8 +529,9 @@ async function discoverLinuxServers(
         const descriptor = await readHubDescriptor(daemonDir, entry.pid, ports, currentUid);
         if (!descriptor) return null;
         csrfToken = descriptor.csrfToken;
-        if (descriptor.httpsPort !== undefined) {
-          orderedPorts = [descriptor.httpsPort, ...ports.filter(port => port !== descriptor.httpsPort)];
+        const preferred = [descriptor.httpsPort, descriptor.httpPort].filter((port): port is number => port !== undefined);
+        if (preferred.length) {
+          orderedPorts = [...new Set([...preferred, ...ports])];
         }
       }
       // Recheck identity after querying sockets so a recycled PID cannot inherit this server's capability.
@@ -576,18 +579,22 @@ const STATUS_BODY = JSON.stringify({
   metadata: { ideName: 'antigravity', extensionName: 'antigravity', locale: 'en', ideVersion: 'unknown' }
 });
 
-type HttpsRequest = (options: https.RequestOptions, callback: (response: IncomingMessage) => void) => ClientRequest;
+const LOCAL_PROTOCOLS = ['https', 'http'] as const;
+type LocalProtocol = (typeof LOCAL_PROTOCOLS)[number];
+type LocalRequest = (options: https.RequestOptions, callback: (response: IncomingMessage) => void) => ClientRequest;
 
 export interface LocalRequestOptions extends Partial<RefreshContext> {
   timeoutMs?: number;
   maxBytes?: number;
-  request?: HttpsRequest;
+  protocol?: LocalProtocol;
+  request?: LocalRequest;
 }
 
 export type RequestLocalJson = (server: LanguageServer, port: number, method: RpcMethod, options?: LocalRequestOptions) => Promise<unknown>;
 
-// The local language server listens on 127.0.0.1 with a self-signed certificate; access is
-// scoped by the per-process CSRF token and the PID-owned port, not by TLS identity.
+// The local language server listens on 127.0.0.1 with a self-signed certificate (or plain HTTP
+// on agy hubs with lsVersion 2.41+, where httpsPort is 0); access is scoped by the per-process
+// CSRF token and the PID-owned port, not by TLS identity.
 export const requestLocalJson: RequestLocalJson = (server, port, method, options = {}) =>
   new Promise((resolve, reject) => {
     if (!isAllowedTarget(server, port, method)) {
@@ -602,18 +609,24 @@ export const requestLocalJson: RequestLocalJson = (server, port, method, options
       return;
     }
     const maxBytes = Math.min(options.maxBytes ?? MAX_RESPONSE_BYTES, MAX_RESPONSE_BYTES);
+    const protocol: unknown = options.protocol ?? 'https';
+    if (!isOneOf(LOCAL_PROTOCOLS, protocol)) {
+      reject(new ProviderError('endpoint_not_allowed'));
+      return;
+    }
+    const send: LocalRequest = options.request ?? (protocol === 'http' ? http.request : https.request);
     const body = STATUS_BODY;
     const settle = settleOnce<unknown>(resolve, reject, timeoutMs, options.signal);
     try {
       const request = settle.attach(
-        (options.request ?? https.request)(
+        send(
           {
             hostname: '127.0.0.1',
             port,
             path: `${RPC_PATH_PREFIX}${method}`,
             method: 'POST',
             agent: false,
-            rejectUnauthorized: false,
+            ...(protocol === 'https' ? { rejectUnauthorized: false } : {}),
             timeout: timeoutMs,
             headers: {
               'Content-Type': MEDIA_TYPE.json,
@@ -649,11 +662,18 @@ async function resolveServerEmails(servers: LanguageServer[], read: RequestLocal
     servers.map(async server => {
       let lastError: ProviderError | null = null;
       for (const port of server.ports) {
-        try {
-          const email = extractEmail(await read(server, port, RPC_METHODS.status, { timeoutMs: timeLeft(deadline) }));
-          if (email) return email;
-        } catch (error) {
-          lastError = asProviderError(error);
+        for (const protocol of ['https', 'http'] as const) {
+          try {
+            const email = extractEmail(await read(server, port, RPC_METHODS.status, { timeoutMs: timeLeft(deadline), protocol }));
+            if (email) return email;
+            break;
+          } catch (error) {
+            lastError = asProviderError(error);
+            // Newer agy hubs (lsVersion 2.41+) serve loopback HTTP only (httpsPort: 0); fall back
+            // to HTTP only when TLS transport failed, not on HTTP/timeout/auth rejections.
+            if (protocol === 'https' && lastError.code === 'transport_error') continue;
+            break;
+          }
         }
       }
       if (lastError) throw lastError;
@@ -668,6 +688,9 @@ const fulfilled = <T>(results: PromiseSettledResult<T>[]): T[] =>
 export const ANTIGRAVITY_PROFILE_PREFIX = '.antigravity';
 export const ANTIGRAVITY_CLI_SUBDIR = 'antigravity-cli';
 export const ANTIGRAVITY_TOKEN_FILE = 'antigravity-oauth-token';
+export const ANTIGRAVITY_UNIFIED_TOKEN_FILE = 'antigravity-oauth-token-unified';
+// agy 1.5.32+ writes the unified token file on new sign-ins and prefers it over the legacy file.
+export const ANTIGRAVITY_TOKEN_FILES: readonly string[] = [ANTIGRAVITY_UNIFIED_TOKEN_FILE, ANTIGRAVITY_TOKEN_FILE];
 // Triggers `agy`'s built-in file-based token storage (`composite_token_storage.go` / `wslDetector`)
 // so isolated profile folders never read or overwrite Windows Credential Manager (`gemini:antigravity`)
 // or macOS Keychain. Verified on Windows with agy 1.5.13 (`--gemini_dir=<profile>`).
@@ -691,6 +714,26 @@ const PLAN_TIERS: Readonly<Record<string, string>> = {
 };
 
 export const antigravityTokenPath = (configDir: string): string => path.join(configDir, ANTIGRAVITY_CLI_SUBDIR, ANTIGRAVITY_TOKEN_FILE);
+export const antigravityTokenPaths = (configDir: string): string[] =>
+  ANTIGRAVITY_TOKEN_FILES.map(file => path.join(configDir, ANTIGRAVITY_CLI_SUBDIR, file));
+
+async function isNonEmptyRegularFile(file: string): Promise<boolean> {
+  const stat = await fsp.lstat(file).catch((error: unknown) => {
+    if (systemErrorCode(error) === 'ENOENT') return null;
+    throw error;
+  });
+  return stat !== null && stat.isFile() && stat.size > 0;
+}
+
+export async function findAntigravityTokenPath(
+  configDir: string,
+  isFile: (file: string) => Promise<boolean> = isNonEmptyRegularFile
+): Promise<string | null> {
+  for (const file of antigravityTokenPaths(configDir)) {
+    if (await isFile(file)) return file;
+  }
+  return null;
+}
 
 export const antigravityProfileId = (configDir: string): string =>
   accountId('antigravity', `profile-${sha256Prefix(path.resolve(configDir), PROFILE_ID_HASH_LENGTH)}`);
@@ -760,10 +803,24 @@ export function parseAntigravityTokenDocument(raw: unknown): AntigravityTokenDoc
   };
 }
 
+async function readAntigravityToken(configDir: string, context?: RefreshContext): Promise<AntigravityTokenDocument | null> {
+  let lastError: Error | undefined;
+  for (const file of antigravityTokenPaths(configDir)) {
+    if (!(await isRegularFile(file))) continue;
+    try {
+      const doc = parseAntigravityTokenDocument(await readCredentialFile(file, context));
+      if (doc) return doc;
+    } catch (error) {
+      if (error instanceof ProviderError && error.code === 'request_timeout') throw error;
+      lastError = error instanceof Error ? error : new ProviderError('auth_invalid', { cause: error });
+    }
+  }
+  if (lastError) throw lastError;
+  return null;
+}
+
 export async function isSignedInAntigravityProfile(configDir: string): Promise<boolean> {
-  const file = antigravityTokenPath(configDir);
-  if (!(await isRegularFile(file))) return false;
-  return parseAntigravityTokenDocument(await readCredentialFile(file)) !== null;
+  return (await readAntigravityToken(configDir)) !== null;
 }
 
 export function antigravityProfile(configDir: string, email?: string): DiscoveredAccount {
@@ -825,7 +882,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
   // The plan is a side detail: the reading stands without it. `agy usage` has just renewed the
   // folder's access token when it had expired, so the file holds a working one.
   async function readPlan(configDir: string, context: RefreshContext): Promise<string | undefined> {
-    const token = parseAntigravityTokenDocument(await readCredentialFile(antigravityTokenPath(configDir), context));
+    const token = await readAntigravityToken(configDir, context);
     if (!token?.accessToken || (token.expiryMs !== undefined && isExpired(token.expiryMs, options.clock))) return undefined;
     const response = await post(QUOTA_ENDPOINTS.antigravityLoadCodeAssist, {
       ...context,
@@ -843,9 +900,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
   async function fetchProfileAccount(account: Account, context: RefreshContext): Promise<FetchResult> {
     if (!account.configDir) throw new ProviderError('auth_missing');
     const configDir = path.resolve(account.configDir);
-    const tokenFile = antigravityTokenPath(configDir);
-    if (!(await isRegularFile(tokenFile))) throw new ProviderError('auth_missing');
-    const token = parseAntigravityTokenDocument(await readCredentialFile(tokenFile, context));
+    const token = await readAntigravityToken(configDir, context);
     if (!token) throw new ProviderError('auth_missing');
     const command = await agyCommand();
     const output = await runAgy(command.binary, [...command.args, ...AGY_QUIET_LOG, `--gemini_dir=${configDir}`, 'usage', '--json'], {
@@ -873,9 +928,7 @@ export function createAntigravityProvider(options: AntigravityProviderOptions = 
     let complete = true;
     for (const dir of await antigravityProfileFolders(profileHome)) {
       try {
-        const file = antigravityTokenPath(dir);
-        if (!(await isRegularFile(file))) continue;
-        const doc = parseAntigravityTokenDocument(await readCredentialFile(file));
+        const doc = await readAntigravityToken(dir);
         if (!doc) continue;
         accounts.push(antigravityProfile(dir, doc.email));
       } catch {

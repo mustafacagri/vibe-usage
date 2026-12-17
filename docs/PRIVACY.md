@@ -10,7 +10,7 @@ refresh itself, embed or extract any provider's OAuth client secret, copy refres
 send them to a Vibe Usage service. When enabled, Claude renewal is delegated to Claude Code through a minimal Haiku
 request, at most once per account every 30 minutes. Every Antigravity account is an isolated profile (`~/.antigravity-<n>`). Adding one runs
 `agy --gemini_dir=<profile>` with `WSL_INTEROP=1`, so `agy` keeps that sign-in in its own file
-(`<profile>/antigravity-cli/antigravity-oauth-token`) and not in the OS keyring. Its quota is read by running
+(`<profile>/antigravity-cli/antigravity-oauth-token-unified` on `agy` 1.5.32+, or `antigravity-oauth-token`) and not in the OS keyring. Its quota is read by running
 `agy --gemini_dir=<profile> usage --json` with the same setting; `agy` renews the profile's access token itself when it
 has expired. Note that `WSL_INTEROP=1` uses `agy`'s unofficial file-storage fallback, so the token file written by
 `agy` lives in that private profile directory on disk rather than the OS keyring. Quota is never read through the

@@ -48,7 +48,7 @@ et est clairement marquée comme périmée. Une valeur inconnue n'est jamais aff
 l’icône de la barre pour voir ce qu’il reste à chaque outil ; activez si vous le souhaitez une notification quand une
 limite s’épuise ou redevient disponible. L’app peut s’ouvrir à l’ouverture de session.
 Claude, Codex et Antigravity peuvent afficher les limites de 5 heures et hebdomadaire d’un compte dans une seule case
-(Réglages › Comptes ; activé pour Codex par défaut) : l’hebdomadaire en petit dessous, une semaine épuisée indique seulement son retour.
+(Réglages › Comptes ; activé pour Codex et Antigravity par défaut) : l’hebdomadaire en petit dessous, une semaine épuisée indique seulement son retour.
 
 </td>
 <td width="50%" valign="top">

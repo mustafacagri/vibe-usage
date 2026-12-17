@@ -434,6 +434,7 @@ export const de: Messages = {
   codexDefaultLogin: 'Standardanmeldung · {name}',
   switchAccountBtn: 'Zu {name} wechseln',
   activeLoginBadge: 'Antigravity läuft gerade mit diesem Konto',
+  useAccountBtn: 'Nutzen',
   switchAntigravityBtn: 'Konto wechseln',
   switchAntigravityConfirm:
     'Die aktive Antigravity-Anmeldung auf diesem Gerät ersetzen? Ihre aktuelle Anmeldung wird zuerst gesichert, damit Sie sie später wiederherstellen können. Der lokale Dienst agy --hub wird neu gestartet; starten Sie Antigravity IDE neu, um den Wechsel zu übernehmen (laufende Sitzungen behalten die vorherige Anmeldung im Speicher).',
