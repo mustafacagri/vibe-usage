@@ -417,6 +417,7 @@ export const ko: Messages = {
   codexDefaultLogin: '기본 로그인 · {name}',
   switchAccountBtn: '{name} 계정으로 전환',
   activeLoginBadge: 'Antigravity가 지금 이 계정으로 실행 중',
+  useAccountBtn: '사용',
   switchAntigravityBtn: '계정 전환',
   switchAntigravityConfirm:
     '이 기기의 활성 Antigravity 로그인을 교체할까요? 나중에 복원할 수 있도록 현재 로그인을 먼저 백업합니다. 로컬 agy --hub 서비스가 다시 시작되며, 변경 사항을 적용하려면 Antigravity IDE를 다시 시작해야 합니다(실행 중인 세션은 이전 로그인을 메모리에 유지합니다).',

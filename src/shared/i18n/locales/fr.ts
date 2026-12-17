@@ -432,6 +432,7 @@ export const fr: Messages = {
   codexDefaultLogin: 'Session par défaut · {name}',
   switchAccountBtn: 'Basculer vers {name}',
   activeLoginBadge: 'Antigravity utilise ce compte en ce moment',
+  useAccountBtn: 'Utiliser',
   switchAntigravityBtn: 'Changer de compte',
   switchAntigravityConfirm:
     'Remplacer la connexion Antigravity active sur cet appareil ? Votre connexion actuelle est d’abord sauvegardée afin de pouvoir la restaurer plus tard. Le service local agy --hub va redémarrer ; redémarrez Antigravity IDE pour appliquer (les sessions en cours gardent la connexion précédente en mémoire).',

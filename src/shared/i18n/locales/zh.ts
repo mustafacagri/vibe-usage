@@ -404,6 +404,7 @@ export const zh: Messages = {
   codexDefaultLogin: '默认登录 · {name}',
   switchAccountBtn: '切换到 {name}',
   activeLoginBadge: 'Antigravity 当前正使用此账号',
+  useAccountBtn: '使用',
   switchAntigravityBtn: '切换账号',
   switchAntigravityConfirm:
     '替换此设备上当前活动的 Antigravity 登录？系统会先备份当前登录以便稍后恢复。本地 agy --hub 服务将重启；请重启 Antigravity IDE 以生效（正在运行的会话会在内存中保留先前的登录）。',

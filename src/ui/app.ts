@@ -874,6 +874,17 @@ function switchAntigravityButton(account: MeasuredAccount): HTMLButtonElement {
   return button;
 }
 
+// Accounts side by side: a small Use at the top right of the account's first box, in place of a
+// Switch button under the columns.
+function useAccountButton(account: MeasuredAccount): HTMLButtonElement {
+  const button = switchAntigravityButton(account);
+  button.className = 'use-button';
+  button.title = button.textContent;
+  button.setAttribute('aria-label', button.title);
+  button.textContent = t('useAccountBtn');
+  return button;
+}
+
 function restoreAntigravityButton(className = 'link-button'): HTMLButtonElement {
   const button = element('button', className, t('restoreAntigravityBtn'));
   onStart(button, async () => {
@@ -963,7 +974,7 @@ function cardWindows(windows: readonly QuotaWindow[]): { limits: QuotaWindow[]; 
 
 // An account's name and plan; the name the tool uses now is marked. Its folder is in the tooltip;
 // its e-mail is never shown.
-function accountHead(provider: Provider, account: MeasuredAccount, compared = false): HTMLElement {
+function accountHead(provider: Provider, account: MeasuredAccount, compared = false, useButton = false): HTMLElement {
   const inUse = isActiveAntigravity(provider, account);
   const head = element('div', inUse ? 'account-head in-use' : 'account-head');
   head.classList.toggle('codex-selected', matchesCodexLogin(account));
@@ -978,6 +989,7 @@ function accountHead(provider: Provider, account: MeasuredAccount, compared = fa
   // An account without a name of its own ("Current account") is the tool's only one: its plan says enough.
   if (compared || hasOwnName(account) || !account.plan) head.append(name);
   if (account.plan) head.append(element('span', 'plan-badge', account.plan.toUpperCase()));
+  if (useButton && canSwitchAntigravity(provider, account)) head.append(useAccountButton(account));
   if (inUse) head.setAttribute('aria-label', `${pickerName(account)} · ${t('activeLoginBadge')}`);
   return head;
 }
@@ -1001,8 +1013,8 @@ function accountActions(
   const nodes: HTMLElement[] = [...resets];
   if (canLaunch(provider, account))
     nodes.push(launchButton(provider, account, t('launchAccountBtn', { name: compare ? name : provider.name })));
-  if (canSwitchAntigravity(provider, account)) nodes.push(switchAntigravityButton(account));
-  else if (compare && isActiveAntigravity(provider, account)) nodes.push(element('div', 'in-use-note', t('inUseNote')));
+  // Compared, each account's first box carries a Use button instead (accountHead).
+  if (!compare && canSwitchAntigravity(provider, account)) nodes.push(switchAntigravityButton(account));
   if (needsSignIn(account))
     nodes.push(
       signInWaiting(provider, account)
@@ -1053,7 +1065,7 @@ function missingNote(account: MeasuredAccount): string {
 }
 
 // One limit across accounts: its name over a line, then a box per account under its column.
-function compareRow(sample: LimitRow, accounts: readonly MeasuredAccount[]): HTMLElement {
+function compareRow(sample: LimitRow, accounts: readonly MeasuredAccount[], first = false): HTMLElement {
   const row = element('div', 'compare');
   const title = element('div', 'compare-title');
   title.append(element('span', '', rowLabel(sample)));
@@ -1063,12 +1075,12 @@ function compareRow(sample: LimitRow, accounts: readonly MeasuredAccount[]): HTM
       accounts.map(account => {
         if (isPair(sample)) {
           const cell = pairCell(sample, account, undefined, pickerName(account));
-          cell.prepend(accountHead(providerById(account.providerId), account, true));
+          cell.prepend(accountHead(providerById(account.providerId), account, true, first));
           return cell;
         }
         const window = shownWindows(account).find(w => w.id === sample.id);
         const cell = window ? quotaCell(window, account, undefined, pickerName(account)) : gapCell(missingNote(account), account);
-        cell.prepend(accountHead(providerById(account.providerId), account, true));
+        cell.prepend(accountHead(providerById(account.providerId), account, true, first));
         return cell;
       })
     )
@@ -1094,9 +1106,9 @@ function compareBody(provider: Provider, accounts: readonly MeasuredAccount[]): 
   const { limits, details } = cardWindows([...samples.values()]);
   // On wrapping grids the names and plans move into the cells. Without any visible
   // limits keep the headings, even when all that is shown is a status or sign-in.
-  const heads = compareGrid(accounts.map(account => accountHead(provider, account, true)));
+  const heads = compareGrid(accounts.map(account => accountHead(provider, account, true, true)));
   if (limits.length) heads.classList.add('compare-heads');
-  const nodes = [heads, ...pairRows(provider.id, limits).map(row => compareRow(row, accounts))];
+  const nodes = [heads, ...pairRows(provider.id, limits).map((row, i) => compareRow(row, accounts, i === 0))];
   if (details.length) nodes.push(spendingDetails(details.map(w => compareRow(w, accounts))));
   const actions = accounts.map(account => compareActions(provider, account, accounts));
   if (actions.some(column => column.childElementCount)) nodes.push(compareGrid(actions));

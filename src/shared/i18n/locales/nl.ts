@@ -432,6 +432,7 @@ export const nl: Messages = {
   codexDefaultLogin: 'Standaardaanmelding · {name}',
   switchAccountBtn: 'Overschakelen naar {name}',
   activeLoginBadge: 'Antigravity draait nu met dit account',
+  useAccountBtn: 'Gebruik',
   switchAntigravityBtn: 'Account wisselen',
   switchAntigravityConfirm:
     'De actieve Antigravity-aanmelding op dit apparaat vervangen? Je huidige aanmelding wordt eerst als back-up opgeslagen zodat je die later kunt herstellen. De lokale service agy --hub wordt herstart; herstart Antigravity IDE om dit toe te passen (lopende sessies houden de vorige aanmelding in het geheugen).',

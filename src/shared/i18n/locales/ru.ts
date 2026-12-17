@@ -427,6 +427,7 @@ export const ru: Messages = {
   codexDefaultLogin: 'Вход по умолчанию · {name}',
   switchAccountBtn: 'Переключиться на {name}',
   activeLoginBadge: 'Antigravity сейчас работает с этим аккаунтом',
+  useAccountBtn: 'Выбрать',
   switchAntigravityBtn: 'Переключить аккаунт',
   switchAntigravityConfirm:
     'Заменить активный вход Antigravity на этом устройстве? Текущий вход сначала сохранится в резервную копию, чтобы его можно было вернуть позже. Локальная служба agy --hub перезапустится; перезапустите Antigravity IDE, чтобы применить изменение (открытые сессии сохраняют прежний вход в памяти).',

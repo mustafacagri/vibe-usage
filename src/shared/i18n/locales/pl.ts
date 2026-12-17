@@ -428,6 +428,7 @@ export const pl: Messages = {
   codexDefaultLogin: 'Sesja domyślna · {name}',
   switchAccountBtn: 'Przełącz na {name}',
   activeLoginBadge: 'Antigravity działa teraz na tym koncie',
+  useAccountBtn: 'Użyj',
   switchAntigravityBtn: 'Przełącz konto',
   switchAntigravityConfirm:
     'Zastąpić aktywne logowanie Antigravity na tym urządzeniu? Bieżące logowanie zostanie najpierw zapisane jako kopia zapasowa, aby można je było później przywrócić. Lokalna usługa agy --hub zostanie uruchomiona ponownie; uruchom ponownie Antigravity IDE, aby zastosować zmianę (działające sesje zachowują poprzednie logowanie w pamięci).',
