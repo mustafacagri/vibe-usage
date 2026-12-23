@@ -368,6 +368,68 @@ async function checkAccountPriority(): Promise<void> {
     win.destroy();
   }
 
+  // A Free account's 30 days stay in its own box: no row of their own, the others stay 5 hours and a week.
+  const paid = codex.accounts.filter(a => a.id !== login.id);
+  const [free] = paid;
+  assert.ok(free);
+  free.plan = 'free';
+  free.windows = [
+    {
+      id: 'codex:primary:43200',
+      labelKey: 'labelNDays',
+      labelParams: { n: 30 },
+      durationMinutes: 43200,
+      usedPercent: 6,
+      remainingPercent: 94,
+      resetsAt: new Date(Date.now() + 27 * 24 * 3600000).toISOString()
+    }
+  ];
+  for (const [view, combined, compact] of [
+    ['combined', true, false],
+    ['rows', false, false],
+    ['compact', true, true]
+  ] as const) {
+    state.settings.combinedLimits = combined ? ['codex'] : [];
+    const mixed = await openFixtureWindow(1100, 980);
+    try {
+      const card = '.provider[data-provider="codex"]';
+      // On a busy machine the page can be quiet before its first snapshot arrives.
+      await run(
+        mixed,
+        `new Promise(resolve => {
+          const until = Date.now() + 10000;
+          const look = () => (document.querySelector('${card}') || Date.now() > until ? resolve() : setTimeout(look, 50));
+          look();
+        })`
+      );
+      await quiet(mixed);
+      // Through its button: once the language checks have used it, the fixture keeps its own value.
+      if (compact) {
+        await run(mixed, "document.querySelector('#compact-button').click()");
+        await quiet(mixed);
+      }
+      await screenshot(mixed, `tr-codex-free-${view}.png`);
+      const texts = async (selector: string): Promise<string[]> => {
+        const found: unknown = await run(mixed, `[...document.querySelectorAll('${card} ${selector}')].map(el => el.textContent)`);
+        assert.ok(Array.isArray(found));
+        return found.map(String);
+      };
+      const titles = await texts(compact ? '.compact-label' : '.compare-title');
+      assert.equal(titles.length, combined && !compact ? 1 : 2, titles.join(' | '));
+      assert.ok(!titles.some(title => title.includes('30')), titles.join(' | '));
+      const boxes = (await texts(compact ? '.compact-cell' : '.quota')).filter(text => text.includes('94'));
+      assert.equal(boxes.length, 1);
+      assert.match(boxes[0] ?? '', /30/);
+      if (compact) {
+        await run(mixed, "document.querySelector('#compact-button').click()");
+        await quiet(mixed);
+      }
+    } finally {
+      mixed.destroy();
+    }
+  }
+  state.settings.combinedLimits = [];
+
   codex.accounts = [login];
   state.settings.accounts = [home, ...state.settings.accounts.filter(a => a.providerId !== 'codex')];
   const only = await openFixtureWindow(780, 980);
