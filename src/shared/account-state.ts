@@ -158,6 +158,8 @@ export function standInWindow(account: MeasuredAccount, accounts: readonly Measu
   const limitsOf = (a: MeasuredAccount): QuotaWindow[] => a.windows.filter(w => !w.scope && w.section !== 'details');
   const [own, ...more] = limitsOf(account);
   if (!own || more.length || isCommon(own) || !Number.isFinite(cadenceMinutes(own))) return undefined;
+  // An account with this limit beside others gives it a row, and everyone's belongs there.
+  if (accounts.some(other => limitsOf(other).length > 1 && limitsOf(other).some(w => w.id === own.id))) return undefined;
   return accounts.some(other => limitsOf(other).some(isCommon)) ? own : undefined;
 }
 

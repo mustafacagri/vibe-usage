@@ -390,7 +390,6 @@ async function checkAccountPriority(): Promise<void> {
     ['compact', true, true]
   ] as const) {
     state.settings.combinedLimits = combined ? ['codex'] : [];
-    state.settings.compact = compact;
     const mixed = await openFixtureWindow(1100, 980);
     try {
       const card = '.provider[data-provider="codex"]';
@@ -404,6 +403,11 @@ async function checkAccountPriority(): Promise<void> {
         })`
       );
       await quiet(mixed);
+      // Through its button: once the language checks have used it, the fixture keeps its own value.
+      if (compact) {
+        await run(mixed, "document.querySelector('#compact-button').click()");
+        await quiet(mixed);
+      }
       await screenshot(mixed, `tr-codex-free-${view}.png`);
       const texts = async (selector: string): Promise<string[]> => {
         const found: unknown = await run(mixed, `[...document.querySelectorAll('${card} ${selector}')].map(el => el.textContent)`);
@@ -416,12 +420,15 @@ async function checkAccountPriority(): Promise<void> {
       const boxes = (await texts(compact ? '.compact-cell' : '.quota')).filter(text => text.includes('94'));
       assert.equal(boxes.length, 1);
       assert.match(boxes[0] ?? '', /30/);
+      if (compact) {
+        await run(mixed, "document.querySelector('#compact-button').click()");
+        await quiet(mixed);
+      }
     } finally {
       mixed.destroy();
     }
   }
   state.settings.combinedLimits = [];
-  state.settings.compact = false;
 
   codex.accounts = [login];
   state.settings.accounts = [home, ...state.settings.accounts.filter(a => a.providerId !== 'codex')];

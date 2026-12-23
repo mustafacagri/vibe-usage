@@ -115,6 +115,8 @@ export async function checkHandoverOrdering(): Promise<void> {
     const empty = await requestPreview();
     empty.resolve({ from: null, to: 'antigravity', model: null, sessionId: null, sessionProvider: null, brief: 'NO SESSION' });
     await quiet(win);
+    await run(win, "void document.querySelector('#handover-dialog').dispatchEvent(new Event('close'))");
+    assert.equal(await disabled(), false, 'the late close event of an earlier dialog leaves the reopened one alone');
     await click('#handover-execute-btn');
     await quiet(win);
     assert.equal(executed.length, 2);

@@ -2966,6 +2966,8 @@ ui.handoverCancel.addEventListener('click', () => {
 });
 ui.handoverDialog.addEventListener('cancel', clearHandoverPreview);
 ui.handoverDialog.addEventListener('close', () => {
+  // The event comes after the close: a dialog opened again meanwhile keeps its new form.
+  if (ui.handoverDialog.open) return;
   clearHandoverPreview();
   sessionRequest++;
   modelRequest++;

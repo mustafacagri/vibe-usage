@@ -242,4 +242,5 @@ test("a plan's only limit stands in its account's box when the others have 5 hou
   assert.equal(standInWindow(free, [free, empty]), undefined, 'with nothing else to compare by, 30 days keeps its own row');
   const both = reading({ id: 'codex:both', windows: [week, month] });
   assert.equal(standInWindow(both, [both, plus]), undefined, 'a limit beside a common one keeps its row');
+  assert.equal(standInWindow(free, [free, both]), undefined, 'and an account with only that limit is shown in that row, once');
 });
