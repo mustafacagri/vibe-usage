@@ -7,6 +7,7 @@ import {
   isSignedOut,
   needsSignIn,
   orderWindowsByCadence,
+  standInWindow,
   toolNotFound,
   visibleAccountWindows
 } from '../src/shared/account-state.ts';
@@ -225,4 +226,20 @@ test('a hidden model group is one tool’s: hiding Claude’s Fable leaves anoth
     ['seven_day'],
     'nor shown in the compact table'
   );
+});
+
+test("a plan's only limit stands in its account's box when the others have 5 hours and a week", () => {
+  const month = limit('codex:primary:43200', 94, { durationMinutes: 43200 });
+  const five = limit('codex:primary', 100, { durationMinutes: 300 });
+  const week = limit('codex:secondary', 0, { durationMinutes: 10080 });
+  const free = reading({ id: 'codex:free', windows: [month] });
+  const plus = reading({ id: 'codex:plus', windows: [five, week] });
+  const empty = reading({ id: 'codex:out', status: 'auth_missing', windows: [] });
+  const all = [free, plus, empty];
+  assert.equal(standInWindow(free, all), month);
+  assert.equal(standInWindow(plus, all), undefined);
+  assert.equal(standInWindow(empty, all), undefined);
+  assert.equal(standInWindow(free, [free, empty]), undefined, 'with nothing else to compare by, 30 days keeps its own row');
+  const both = reading({ id: 'codex:both', windows: [week, month] });
+  assert.equal(standInWindow(both, [both, plus]), undefined, 'a limit beside a common one keeps its row');
 });

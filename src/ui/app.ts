@@ -35,6 +35,7 @@ import {
   cadenceMinutes,
   limitGroupKey,
   pausedBy,
+  standInWindow,
   visibleAccountWindows,
   type CompactLine,
   type CompactNote
@@ -1073,13 +1074,16 @@ function compareRow(sample: LimitRow, accounts: readonly MeasuredAccount[], firs
     title,
     compareGrid(
       accounts.map(account => {
-        if (isPair(sample)) {
-          const cell = pairCell(sample, account, undefined, pickerName(account));
-          cell.prepend(accountHead(providerById(account.providerId), account, true, first));
-          return cell;
-        }
-        const window = shownWindows(account).find(w => w.id === sample.id);
-        const cell = window ? quotaCell(window, account, undefined, pickerName(account)) : gapCell(missingNote(account), account);
+        const owner = pickerName(account);
+        const standIn = first ? standInWindow(account, accounts) : undefined;
+        const own = isPair(sample) ? undefined : shownWindows(account).find(w => w.id === sample.id);
+        const cell = standIn
+          ? quotaCell(standIn, account, limitLabel(standIn), owner)
+          : isPair(sample)
+            ? pairCell(sample, account, undefined, owner)
+            : own
+              ? quotaCell(own, account, undefined, owner)
+              : gapCell(missingNote(account), account);
         cell.prepend(accountHead(providerById(account.providerId), account, true, first));
         return cell;
       })
@@ -1102,7 +1106,10 @@ function compareActions(provider: Provider, account: MeasuredAccount, accounts: 
 // others.
 function compareBody(provider: Provider, accounts: readonly MeasuredAccount[]): HTMLElement[] {
   const samples = new Map<string, QuotaWindow>();
-  for (const window of accounts.flatMap(shownWindows)) if (!samples.has(window.id)) samples.set(window.id, window);
+  for (const account of accounts) {
+    const standIn = standInWindow(account, accounts);
+    for (const window of shownWindows(account)) if (window !== standIn && !samples.has(window.id)) samples.set(window.id, window);
+  }
   const { limits, details } = cardWindows([...samples.values()]);
   // On wrapping grids the names and plans move into the cells. Without any visible
   // limits keep the headings, even when all that is shown is a status or sign-in.
@@ -1516,8 +1523,8 @@ function compactNote(provider: Provider, line: CompactLine, accounts: readonly M
 
 // One account's number for one limit: what is left, when it resets, a bar; when the pace runs it
 // out first, that is said under the box, so every box keeps one size. A limit the account has
-// none of, or one paused, is a quiet dashed box.
-function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: boolean): HTMLElement {
+// none of, or one paused, is a quiet dashed box. `tag` names a limit that is not its row's.
+function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: boolean, tag = ''): HTMLElement {
   const { account } = line;
   const slot = element('div', 'compact-slot');
   const paused = window ? pausedNote(window, account) : null;
@@ -1535,7 +1542,10 @@ function compactCell(window: QuotaWindow | undefined, line: CompactLine, inUse: 
   cell.classList.toggle('codex-selected', matchesCodexLogin(account));
   const top = element('div', 'compact-top');
   // A number from an older reading has no bar, as in the full card: only its value, quieter.
-  top.append(element('span', 'quota-value', view.percent === null ? view.value : formatPercent(view.percent, language)));
+  const value = element('span', 'quota-value');
+  if (tag) value.append(element('span', 'quota-tag', tag));
+  value.append(view.percent === null ? view.value : formatPercent(view.percent, language));
+  top.append(value);
   const resetMs = window.resetsAt ? Date.parse(window.resetsAt) - Date.now() : NaN;
   if (window.startsOnUse) top.append(element('span', 'compact-reset', t('notStarted')));
   else if (resetMs > 0) top.append(element('span', 'compact-reset', `↻ ${formatDuration(resetMs, language)}`));
@@ -1576,7 +1586,10 @@ function compactRow(state: ProviderState): HTMLElement {
   if (!lines.length && state.accounts.some(a => a.monitorOnly)) return providerCard(state);
   const accounts = lines.map(line => line.account);
   const samples = new Map<string, QuotaWindow>();
-  for (const line of lines) if (!line.note) for (const w of line.account.windows) if (!samples.has(w.id)) samples.set(w.id, w);
+  const measured = lines.filter(line => !line.note).map(line => line.account);
+  const standIns = new Map(measured.map(account => [account.id, standInWindow(account, measured)]));
+  for (const account of measured)
+    for (const w of account.windows) if (w !== standIns.get(account.id) && !samples.has(w.id)) samples.set(w.id, w);
   const rows = compactTableRows(cardWindows([...samples.values()]).limits);
   const windowRows = rows.filter(row => 'window' in row);
   // One account turns its limits into the columns, unless they come in model groups: those need
@@ -1596,14 +1609,17 @@ function compactRow(state: ProviderState): HTMLElement {
   }
   const cellsOf = (line: CompactLine): Map<string, HTMLElement> => {
     const inUse = isActiveAntigravity(provider, line.account);
+    const standIn = standIns.get(line.account.id);
     return new Map(
-      windowRows.map(r => [
+      windowRows.map((r, i) => [
         r.window.id,
-        compactCell(
-          line.account.windows.find(w => w.id === r.window.id),
-          line,
-          inUse
-        )
+        standIn && i === 0
+          ? compactCell(standIn, line, inUse, shortLimit(standIn))
+          : compactCell(
+              line.account.windows.find(w => w.id === r.window.id),
+              line,
+              inUse
+            )
       ])
     );
   };

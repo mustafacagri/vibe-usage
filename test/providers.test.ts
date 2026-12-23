@@ -335,6 +335,13 @@ test('provider data is language-neutral', () => {
     rateLimits: { primary: { usedPercent: 11, windowDurationMins: 43200, resetsAt: 1780000000 } }
   }).windows;
   assert.deepEqual([month?.labelKey, month?.labelParams], ['labelNDays', { n: 30 }]);
+  assert.equal(fiveHours?.id, 'codex:primary');
+  assert.notEqual(month?.id, fiveHours.id, "a Free plan's 30 days share the slot of the paid plans' 5 hours, not their id");
+  const [weekOnly] = parseCodexRateLimits({ rateLimits: { primary: { usedPercent: 5, windowDurationMins: 10080 } } }).windows;
+  assert.equal(weekOnly?.id, 'codex:secondary', 'a week is the same limit in either slot');
+  const week = { usedPercent: 5, windowDurationMins: 10080 };
+  const twins = parseCodexRateLimits({ rateLimits: { primary: week, secondary: week } }).windows;
+  assert.equal(new Set(twins.map(w => w.id)).size, 2, 'two limits of one length keep an id each');
 });
 
 test('a limit the Claude plan does not have is left out, not shown as unknown', () => {

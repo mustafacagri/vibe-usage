@@ -11,7 +11,7 @@ import { MODEL_ID } from '../core/measurements.ts';
 import { EFFORT_ORDER, lightestModel } from '../core/model-families.ts';
 import { isoFromUnixSeconds, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
 import type { QuotaWindow } from '../shared/types.ts';
-import { accountId, APP_NAME, APP_SLUG, DEFAULT_ACCOUNT_KEY, durationLabel, PROFILE_ENV } from '../shared/catalog.ts';
+import { accountId, APP_NAME, APP_SLUG, DEFAULT_ACCOUNT_KEY, durationLabel, MINUTES, PROFILE_ENV } from '../shared/catalog.ts';
 import {
   APP_VERSION,
   findCommand,
@@ -43,6 +43,15 @@ const PROBE_REQUESTS = 3;
 const DEFAULT_BUCKET = 'codex';
 const WINDOW_SLOTS = ['primary', 'secondary'] as const;
 
+// A limit's id names its length, not its slot: a Free plan's 30-day limit comes in the slot the
+// paid plans use for 5 hours, and two limits with one id would be compared as the same one.
+// The usual lengths keep the names of their usual slots, so their stored history stays theirs.
+function windowId(bucketId: string, slot: (typeof WINDOW_SLOTS)[number], minutes: unknown): string {
+  if (minutes === MINUTES.FIVE_HOURS) return `${bucketId}:primary`;
+  if (minutes === MINUTES.WEEK) return `${bucketId}:secondary`;
+  return typeof minutes === 'number' && minutes > 0 ? `${bucketId}:${slot}:${minutes}` : `${bucketId}:${slot}`;
+}
+
 export function parseCodexRateLimits(response: unknown): ParsedQuota {
   if (!isObject(response) || !(isObject(response.rateLimitsByLimitId) || isObject(response.rateLimits)))
     throw new ProviderError('invalid_response');
@@ -54,9 +63,11 @@ export function parseCodexRateLimits(response: unknown): ParsedQuota {
       const raw = isObject(value) ? value[slot] : undefined;
       if (raw !== undefined && raw !== null && !isObject(raw)) throw new ProviderError('invalid_response');
       if (!isObject(raw)) continue;
+      const id = windowId(bucketId, slot, raw.windowDurationMins);
       windows.push(
         normalizeWindow({
-          id: `${bucketId}:${slot}`,
+          // Two limits of one length in a bucket still need an id each.
+          id: windows.some(w => w.id === id) ? `${id}:${slot}` : id,
           ...durationLabel(raw.windowDurationMins),
           usedPercent: raw.usedPercent,
           resetsAt: isoFromUnixSeconds(raw.resetsAt),

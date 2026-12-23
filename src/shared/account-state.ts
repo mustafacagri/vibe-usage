@@ -150,6 +150,17 @@ export function orderWindowsByCadence<T extends QuotaWindow>(windows: readonly T
   return [...windows].sort((a, b) => cadenceMinutes(a) - cadenceMinutes(b));
 }
 
+// The only limit of an account whose plan has neither the 5-hour nor the weekly limit the other
+// accounts are compared by (a free Codex plan has one of 30 days). It is shown in that account's
+// own box: a row of its own would be a line of empty boxes for everyone else.
+export function standInWindow(account: MeasuredAccount, accounts: readonly MeasuredAccount[]): QuotaWindow | undefined {
+  const isCommon = (w: QuotaWindow): boolean => cadenceMinutes(w) === MINUTES.FIVE_HOURS || cadenceMinutes(w) === MINUTES.WEEK;
+  const limitsOf = (a: MeasuredAccount): QuotaWindow[] => a.windows.filter(w => !w.scope && w.section !== 'details');
+  const [own, ...more] = limitsOf(account);
+  if (!own || more.length || isCommon(own) || !Number.isFinite(cadenceMinutes(own))) return undefined;
+  return accounts.some(other => limitsOf(other).some(isCommon)) ? own : undefined;
+}
+
 // A tool's model group the user hid in Settings, as `hiddenLimitGroups` names it.
 export const limitGroupKey = (providerId: ProviderId, group: string): string => `${providerId}:${group.trim().toLowerCase()}`;
 
