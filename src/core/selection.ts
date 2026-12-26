@@ -157,6 +157,19 @@ export function continuationCapacity(state: QuotaState, account: MeasuredAccount
   return headroomPercent(account, model) ?? 0;
 }
 
+// A plan's quota as a multiple of the tool's basic paid plan (Plus, Pro), for plans whose account
+// does not report its own. Estimates, used only to order accounts: OpenAI publishes no multiple,
+// and Google's Ultra is 5x or 20x without saying which. A plan not listed counts as 1.
+const PLAN_SIZES: Partial<Record<ProviderId, Readonly<Record<string, number>>>> = {
+  codex: { go: 0.5, prolite: 5, self_serve_business_prolite: 5, edu_pro: 5, pro: 20, promax: 50 },
+  claude: { max: 5 },
+  antigravity: { ultra: 5 }
+};
+const planName = (account: MeasuredAccount | null): string => account?.plan?.toLowerCase() ?? '';
+const isFreePlan = (account: MeasuredAccount | null): boolean => planName(account) === 'free';
+const planSize = (account: MeasuredAccount | null): number =>
+  account?.planSize ?? (account && PLAN_SIZES[account.providerId]?.[planName(account)]) ?? 1;
+
 // Bound the time bonus so a nearly empty account cannot win just because it resets soon.
 function smartScore(account: MeasuredAccount | null, windows: QuotaWindow[], now: number): number {
   const left = smartCapacity(account, windows);
@@ -193,18 +206,21 @@ function smartRank(account: MeasuredAccount | null, model: string | undefined, n
     );
     return { tier: rankTier.spent, score: -availableAt };
   }
-  return { tier: usable ? rankTier.eligible : rankTier.low, score: smartScore(account, windows, now) };
+  return { tier: usable ? rankTier.eligible : rankTier.low, score: planSize(account) * smartScore(account, windows, now) };
 }
 
-// Manual order breaks score ties. The current default login never changes the order.
+// Smart order puts Free plans after every paid one, whatever either has left; a launch still falls
+// back to them when no paid account can take the work. Manual order breaks score ties. The
+// current default login never changes the order.
 function rankedAccounts(state: QuotaState, providerId: ProviderId, accounts: Account[], model: string | undefined, now: number): Account[] {
   const smart = state.settings.accountStrategy?.[providerId] === 'smart';
   return accounts
     .map(account => {
-      const rank = smart ? smartRank(measuredAccount(state, account), model, now) : { tier: rankTier.eligible, score: 0 };
-      return { account, ...rank };
+      if (!smart) return { account, free: false, tier: rankTier.eligible, score: 0 };
+      const measured = measuredAccount(state, account);
+      return { account, free: isFreePlan(measured), ...smartRank(measured, model, now) };
     })
-    .sort((a, b) => b.tier - a.tier || b.score - a.score || primaryFirst(a.account, b.account))
+    .sort((a, b) => Number(a.free) - Number(b.free) || b.tier - a.tier || b.score - a.score || primaryFirst(a.account, b.account))
     .map(entry => entry.account);
 }
 

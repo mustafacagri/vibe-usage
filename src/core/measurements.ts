@@ -32,6 +32,8 @@ export interface SavedMeasurement {
   // the file; the app itself works it out again.
   nextReadAt?: string;
   plan?: string;
+  // The plan's quota as a multiple of the tool's basic paid plan, where the tool says it.
+  planSize?: number;
   // The model ids the account may use, where the tool lists them: a plan offers some only.
   models?: string[];
   windows: QuotaWindow[];
@@ -97,6 +99,7 @@ export async function loadMeasurements(file: string, now = Date.now()): Promise<
       ...(typeof entry.signedInAs === 'string' && entry.signedInAs.length <= MAX_SIGNED_IN_AS ? { signedInAs: entry.signedInAs } : {}),
       fetchedAt: new Date(at).toISOString(),
       ...(typeof entry.plan === 'string' ? { plan: entry.plan } : {}),
+      ...(typeof entry.planSize === 'number' && entry.planSize > 0 ? { planSize: entry.planSize } : {}),
       ...savedModels(entry.models),
       windows
     });
@@ -118,6 +121,7 @@ export function measurementOf(account: MeasuredAccount, holdsMs?: number): Saved
     fetchedAt: account.fetchedAt,
     ...(holdsMs === undefined ? {} : { nextReadAt: new Date(Date.parse(account.fetchedAt) + holdsMs).toISOString() }),
     ...(account.plan ? { plan: account.plan } : {}),
+    ...(account.planSize ? { planSize: account.planSize } : {}),
     ...(account.models ? { models: account.models } : {}),
     windows
   };

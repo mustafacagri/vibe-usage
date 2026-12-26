@@ -302,6 +302,7 @@ export async function createService({
                 fetchedAt: last.fetchedAt,
                 ...(last.signedInAs ? { signedInAs: last.signedInAs } : {}),
                 ...(last.plan ? { plan: last.plan } : {}),
+                ...(last.planSize ? { planSize: last.planSize } : {}),
                 ...(last.models ? { models: [...last.models] } : {})
               }
             : { ...account, status: 'pending', windows: [] };
@@ -527,6 +528,7 @@ export async function createService({
     delete target.accountKey;
     delete target.signedInAs;
     delete target.plan;
+    delete target.planSize;
     delete target.models;
     delete target.resetCredits;
     delete target.messageCode;
@@ -547,6 +549,8 @@ export async function createService({
     const windows = normalized.map(window => markUnstarted(window, normalized, target.id, Date.parse(fetchedAt)));
     if (!windows.length && result.status !== 'no_limits_reported') throw new ProviderError('invalid_response');
     if (result.plan) target.plan = result.plan;
+    if (result.planSize) target.planSize = result.planSize;
+    else delete target.planSize;
     // A list counts for the reading that brought it: none now is unknown, not the last one.
     if (result.models) target.models = [...result.models];
     else delete target.models;

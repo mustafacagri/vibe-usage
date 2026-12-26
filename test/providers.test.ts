@@ -212,6 +212,33 @@ test('Claude live Free profile overrides old Pro credentials and skips subscript
   assert.equal(calls.length, 1);
 });
 
+test('Codex takes the plan from the limits, as the sign-in can still name the one before a downgrade', () => {
+  const limits = { primary: { usedPercent: 0, windowDurationMins: 43200 }, secondary: null };
+  const plan = (planType?: string) =>
+    parseCodexRateLimits({ rateLimits: { ...limits, planType }, rateLimitsByLimitId: { codex: { ...limits, planType } } }).plan;
+  assert.equal(plan('free'), 'free');
+  assert.equal(plan('unknown'), undefined);
+  assert.equal(plan(), undefined);
+});
+
+test('Claude reports how large a plan is from its rate-limit tier', async () => {
+  const size = async (tier: string | undefined, saved?: string) => {
+    const provider = createClaudeProvider({
+      readCredentials: () => Promise.resolve({ claudeAiOauth: { accessToken: 'fixture', subscriptionType: 'max', rateLimitTier: saved } }),
+      getJson: url =>
+        Promise.resolve(
+          url === 'https://api.anthropic.com/api/oauth/profile'
+            ? { account: { uuid: 'a' }, organization: { uuid: 'o', organization_type: 'claude_max', rate_limit_tier: tier } }
+            : { five_hour: { utilization: 10 }, seven_day: { utilization: 20 } }
+        )
+    });
+    return (await provider.fetch(account())).planSize;
+  };
+  assert.equal(await size('default_claude_max_20x', 'default_claude_max_5x'), 20);
+  assert.equal(await size(undefined, 'default_claude_max_5x'), 5);
+  assert.equal(await size('default_claude_ai'), undefined);
+});
+
 test('Claude falls back to quota when profile lookup fails, without claiming Free', async () => {
   const provider = createClaudeProvider({
     readCredentials: () => Promise.resolve({ claudeAiOauth: { accessToken: 'fixture', subscriptionType: 'pro' } }),

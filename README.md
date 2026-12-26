@@ -145,6 +145,9 @@ For Codex with both limits, smart order estimates usable quota as `5h remaining 
 using percentage points. The 17% weekly cost is an estimate. Other tools use their lowest relevant remaining
 percentage. A running short window earns a bonus of up to 50%, proportional to the time elapsed. At one hour
 to reset, 80% scores 112 with 17% or more weekly, or 56 with 8.5% weekly. An idle or missing clock adds nothing.
+The score is then multiplied by the size of the plan, so 30% of a 20x plan goes ahead of a full Plus. Claude reports
+its size. For the others it is an estimate (Codex Plus 1, Pro 5, 20 or 50; Antigravity Pro 1, Ultra 5). Free accounts
+always come last and are used only when no paid account can take the work.
 The order updates on quota refresh. Profiles below the launch threshold follow eligible ones. Exhausted profiles
 come next, ordered by when all blocking limits reset. Unverified profiles come last. An idle Codex 5h window
 shows a pause while the weekly quota is spent. The effective order is available to readers of
