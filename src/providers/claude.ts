@@ -119,6 +119,7 @@ interface OAuthCredentials {
   accessToken: string;
   expiresAt?: unknown;
   subscriptionType?: unknown;
+  rateLimitTier?: unknown;
 }
 
 // The section of Claude Code's credentials (file or Keychain item) that holds its sign-in.
@@ -129,7 +130,14 @@ export const claudeOAuthSection = (credentials: unknown): JsonObject | null =>
 function oauthCredentials(credentials: unknown): OAuthCredentials | null {
   const oauth = claudeOAuthSection(credentials);
   if (!oauth || typeof oauth.accessToken !== 'string' || !oauth.accessToken.trim()) return null;
-  return { accessToken: oauth.accessToken, expiresAt: oauth.expiresAt, subscriptionType: oauth.subscriptionType };
+  const { accessToken, expiresAt, subscriptionType, rateLimitTier } = oauth;
+  return { accessToken, expiresAt, subscriptionType, rateLimitTier };
+}
+
+// How many times Pro's quota a rate-limit tier gives: its name ends in it (default_claude_max_20x).
+function tierSize(tier: unknown): number | undefined {
+  const size = typeof tier === 'string' ? Number(/_(\d{1,3})x$/.exec(tier)?.[1]) : 0;
+  return size > 0 ? size : undefined;
 }
 
 // The account a Claude profile folder holds. Any folder but the default one is explicit: Claude
@@ -288,6 +296,7 @@ export function createClaudeProvider(options: ClaudeProviderOptions = {}): Provi
         claude_enterprise: 'enterprise'
       };
       const plan = (organization ? plans[safeText(organization.organization_type)] : undefined) ?? safePlan(oauth.subscriptionType);
+      const planSize = tierSize(organization?.rate_limit_tier ?? oauth.rateLimitTier);
       const signedInAs = await readSignedInEmail(account, options);
       remainingTimeout(25000, context);
       if (plan === 'free' && organization?.organization_type === 'claude_free')
@@ -298,7 +307,7 @@ export function createClaudeProvider(options: ClaudeProviderOptions = {}): Provi
       });
       const result = parseClaudeUsage(usage);
       remainingTimeout(25000, context);
-      return { ...result, ...(plan ? { plan } : {}), ...(signedInAs ? { signedInAs } : {}) };
+      return { ...result, ...(plan ? { plan } : {}), ...(planSize ? { planSize } : {}), ...(signedInAs ? { signedInAs } : {}) };
     }
   };
 }

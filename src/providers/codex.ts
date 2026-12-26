@@ -78,9 +78,13 @@ export function parseCodexRateLimits(response: unknown): ParsedQuota {
   }
   const reset = isObject(response.rateLimitResetCredits) ? response.rateLimitResetCredits.availableCount : undefined;
   const credits = typeof reset === 'number' && Number.isSafeInteger(reset) && reset >= 0 ? { resetCredits: reset } : {};
-  return windows.length
-    ? { windows, completeness: 'complete', ...credits }
-    : { windows, status: 'no_limits_reported', completeness: 'complete', ...credits };
+  // The plan these limits belong to. The sign-in's own plan can be an old one: it is recorded at
+  // sign-in, so an account that has since dropped to Free still says Plus there.
+  const plan = [response.rateLimits, buckets[DEFAULT_BUCKET]]
+    .map(bucket => (isObject(bucket) ? safePlan(bucket.planType) : undefined))
+    .find(p => p && p !== 'unknown');
+  const facts = { completeness: 'complete' as const, ...(plan ? { plan } : {}), ...credits };
+  return windows.length ? { windows, ...facts } : { windows, status: 'no_limits_reported', ...facts };
 }
 
 interface RpcServer {
@@ -434,7 +438,7 @@ export function createCodexProvider(options: CodexProviderOptions = {}): Provide
         Boolean(before.key),
         async (server, account) => {
           const quota = parseCodexRateLimits(await server.request('account/rateLimits/read'));
-          const plan = safePlan(account.planType);
+          const plan = quota.plan ?? safePlan(account.planType);
           const signedInAs = safeEmail(account.email);
           return { ...quota, ...(plan ? { plan } : {}), ...(signedInAs ? { signedInAs } : {}) };
         },

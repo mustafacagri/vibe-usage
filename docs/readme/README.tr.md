@@ -118,6 +118,9 @@ Codex’te iki limit de varsa taban puan `5 saatlik kalan yüzde × min(1, hafta
 %17 bir tam pencere için tahmini haftalık maliyettir. Diğer araçlarda ilgili limitlerin en düşük yüzdesi kullanılır.
 Kısa sürenin geçen bölümüyle orantılı olarak en fazla %50 ek puan verilir. Yenilenmeye 1 saat kala %80 kotanın
 puanı haftalık %17 ve üzerinde 112, haftalık %8,5 ise 56 olur. Başlamamış veya zamanı bilinmeyen süre ek puan getirmez.
+Çıkan puan planın büyüklüğüyle çarpılır; örneğin 20x bir planın %30’u, dolu bir Plus’ın önüne geçer. Claude bu büyüklüğü
+kendisi bildirir, diğerlerinde tahminidir (Codex Plus 1, Pro 5, 20 veya 50; Antigravity Pro 1, Ultra 5). Free hesaplar her
+zaman en sonda yer alır ve yalnızca işi alabilecek ücretli hesap kalmadığında kullanılır.
 Her kota yenilemesinde sıra güncellenir. Önce uygun hesaplar, ardından kotası başlatma eşiğine yetmeyenler,
 sonra tüm engelleyici limitlerinin yenilenme zamanına göre tükenenler ve en son doğrulanamayan hesaplar gelir.
 Codex’te haftalık kota tükenmişse başlamamış 5 saatlik pencere duraklatılmış olarak görünür. `vibe-skills` içindeki **Vibe Usage sırası** gibi seçenekler güncel sırayı

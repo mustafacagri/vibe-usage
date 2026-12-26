@@ -481,3 +481,31 @@ test('live smart order keeps near-empty profiles above exhausted ones and waits 
   assert.equal(ranked()?.[0], 'weekly-out');
   assert.equal(selectAccount(view, 'codex', { now: NOW })?.id, 'weekly-out');
 });
+
+test('smart order weighs what is left by the size of the plan and puts Free after every paid account', () => {
+  const state = snapshot([
+    { id: 'free', providerId: 'codex', primary: true, windows: [quotaWindow({ id: 'codex:primary:43200', remainingPercent: 100 })] },
+    { id: 'plus', providerId: 'codex', primary: false, windows: timed(100, 100, 5) },
+    { id: 'pro', providerId: 'codex', primary: false, windows: [quotaWindow({ id: 'codex:secondary', remainingPercent: 30 })] },
+    { id: 'plus-spent', providerId: 'codex', primary: false, windows: timed(0, 60, 2) }
+  ]);
+  const settings = { ...defaultSettings(), ...state.settings, accountStrategy: { codex: 'smart' as const } };
+  const view = { settings, providers: state.providers, refreshing: false };
+  const ranked = () => withSmartOrder(view, NOW).providers[0]?.smartOrder;
+  const [free, plus, pro, spent] = state.providers[0]?.accounts ?? [];
+  assert.ok(free && plus && pro && spent);
+  Object.assign(free, { plan: 'free' });
+  Object.assign(plus, { plan: 'plus' });
+  Object.assign(pro, { plan: 'pro' });
+  Object.assign(spent, { plan: 'plus' });
+  assert.deepEqual(ranked(), ['pro', 'plus', 'plus-spent', 'free'], '30% of a Pro plan is more than all of a Plus one');
+  pro.planSize = 2;
+  assert.deepEqual(ranked(), ['plus', 'pro', 'plus-spent', 'free'], 'the size an account reports wins over the estimate');
+  assert.equal(selectAccount(view, 'codex', { now: NOW })?.id, 'plus');
+  plus.windows = timed(0, 60, 2);
+  pro.windows = [quotaWindow({ id: 'codex:secondary', remainingPercent: 0 })];
+  assert.equal(ranked()?.at(-1), 'free');
+  assert.equal(selectAccount(view, 'codex', { now: NOW })?.id, 'free', 'Free still takes the work when no paid account can');
+  Object.assign(settings, { accountStrategy: { codex: 'order' } });
+  assert.equal(selectAccount(view, 'codex', { now: NOW })?.id, 'free', "the user's own order is left alone");
+});

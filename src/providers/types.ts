@@ -9,6 +9,8 @@ export interface FetchResult {
   completeness?: 'complete' | 'partial';
   removedWindowIds?: readonly string[];
   plan?: string;
+  // The plan's quota as a multiple of the tool's basic paid plan, where the tool says it.
+  planSize?: number;
   // The models the account may use, as the tool lists them; a plan offers some only.
   models?: readonly string[];
   // The e-mail the account is signed in with, as the tool recorded it on this device.
