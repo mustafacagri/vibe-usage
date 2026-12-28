@@ -416,6 +416,8 @@ export const tr: Messages = {
   error_antigravity_no_backup: 'Bu cihazda yedeklenmiş bir Antigravity oturumu bulunamadı.',
   monitorCodexLogin: 'Varsayılan Codex oturumunu izle',
   codexDefaultLogin: 'Varsayılan oturum · {name}',
+  codexSignInDefaultWorkspace: 'Varsayılan çalışma alanına giriş yap',
+  codexAddOtherWorkspace: 'Başka çalışma alanından ekle',
   switchAccountBtn: '{name} hesabına geç',
   activeLoginBadge: 'Antigravity şu an bu hesapla çalışıyor',
   useAccountBtn: 'Kullan',

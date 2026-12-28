@@ -431,6 +431,8 @@ export const es: Messages = {
   error_antigravity_no_backup: 'No se encontró ninguna copia de seguridad de sesión de Antigravity en este dispositivo.',
   monitorCodexLogin: 'Supervisar la sesión predeterminada de Codex',
   codexDefaultLogin: 'Sesión predeterminada · {name}',
+  codexSignInDefaultWorkspace: 'Iniciar sesión en el espacio de trabajo predeterminado',
+  codexAddOtherWorkspace: 'Añadir desde otro espacio de trabajo',
   switchAccountBtn: 'Cambiar a {name}',
   activeLoginBadge: 'Antigravity usa esta cuenta ahora',
   useAccountBtn: 'Usar',

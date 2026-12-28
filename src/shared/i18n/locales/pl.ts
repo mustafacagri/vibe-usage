@@ -426,6 +426,8 @@ export const pl: Messages = {
   error_antigravity_no_backup: 'Na tym urządzeniu nie znaleziono kopii zapasowej logowania Antigravity.',
   monitorCodexLogin: 'Monitoruj domyślne logowanie do Codex',
   codexDefaultLogin: 'Sesja domyślna · {name}',
+  codexSignInDefaultWorkspace: 'Zaloguj się do domyślnej przestrzeni roboczej',
+  codexAddOtherWorkspace: 'Dodaj z innej przestrzeni roboczej',
   switchAccountBtn: 'Przełącz na {name}',
   activeLoginBadge: 'Antigravity działa teraz na tym koncie',
   useAccountBtn: 'Użyj',

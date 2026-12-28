@@ -430,6 +430,8 @@ export const fr: Messages = {
   error_antigravity_no_backup: 'Aucune sauvegarde de connexion Antigravity n’a été trouvée sur cet appareil.',
   monitorCodexLogin: 'Suivre la session Codex par défaut',
   codexDefaultLogin: 'Session par défaut · {name}',
+  codexSignInDefaultWorkspace: 'Se connecter à l’espace de travail par défaut',
+  codexAddOtherWorkspace: 'Ajouter depuis un autre espace de travail',
   switchAccountBtn: 'Basculer vers {name}',
   activeLoginBadge: 'Antigravity utilise ce compte en ce moment',
   useAccountBtn: 'Utiliser',

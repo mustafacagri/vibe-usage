@@ -402,6 +402,8 @@ export const zh: Messages = {
   error_antigravity_no_backup: '在此设备上未找到备份的 Antigravity 登录。',
   monitorCodexLogin: '监测 Codex 默认登录状态',
   codexDefaultLogin: '默认登录 · {name}',
+  codexSignInDefaultWorkspace: '登录默认工作区',
+  codexAddOtherWorkspace: '从其他工作区添加',
   switchAccountBtn: '切换到 {name}',
   activeLoginBadge: 'Antigravity 当前正使用此账号',
   useAccountBtn: '使用',

@@ -30,7 +30,14 @@ import {
   isSignedInAntigravityProfile
 } from '../providers/antigravity.ts';
 import { claudeProfile, isSignedInProfile } from '../providers/claude.ts';
-import { codexProfile, isSignedInCodexHome, resetCodexQuota } from '../providers/codex.ts';
+import {
+  codexDefaultWorkspace,
+  codexProfile,
+  DEFAULT_ACCOUNT_ID as CODEX_DEFAULT_ACCOUNT_ID,
+  isSignedInCodexHome,
+  resetCodexQuota,
+  stageCodexWorkspaceSignIn
+} from '../providers/codex.ts';
 import { createProfileFolder } from '../providers/profiles.ts';
 import type { DiscoveredAccount } from '../providers/types.ts';
 import { HEALTHY_STATUSES } from '../shared/account-state.ts';
@@ -180,8 +187,8 @@ export function createHandlers(context: MainContext): Handlers {
   // The tool writes a finished sign-in into the profile folder, so the folder is watched while
   // the sign-in is open to read quota right away. When it closes, a pending account still
   // without a sign-in is withdrawn there and then rather than at the next discovery.
-  async function signIn(providerId: ProviderId, account: Account | undefined): Promise<void> {
-    await openSignIn({ providerId, account, dataDir, cwd: homeDir, platform, spawnProcess });
+  async function signIn(providerId: ProviderId, account: Account | undefined, codexWorkspace?: string): Promise<void> {
+    await openSignIn({ providerId, account, codexWorkspace, dataDir, cwd: homeDir, platform, spawnProcess });
     context.setTimeout(() => {
       context.refresh(providerId).catch(() => undefined);
     }, SIGN_IN_REFRESH_DELAY_MS);
@@ -210,6 +217,79 @@ export function createHandlers(context: MainContext): Handlers {
         () => undefined
       );
     }, SIGN_IN_WINDOW_MS);
+  }
+
+  const codexWorkspaceSignIns = new Set<string>();
+  async function changeCodexWorkspace(account: Account, configDir: string, workspace: string): Promise<void> {
+    if (codexWorkspaceSignIns.has(configDir)) return;
+    codexWorkspaceSignIns.add(configDir);
+    try {
+      const staged = await stageCodexWorkspaceSignIn(configDir, workspace);
+      let active = true;
+      let checking: Promise<void> | undefined;
+      let changed = false;
+      const finish = async (): Promise<void> => {
+        if (!active) return;
+        active = false;
+        stop();
+        try {
+          await staged.dispose();
+        } finally {
+          codexWorkspaceSignIns.delete(configDir);
+        }
+      };
+      const check = async (): Promise<void> => {
+        if (!active) return;
+        try {
+          if (!settings().accounts.some(a => a.id === account.id && a.enabled && a.configDir === configDir)) {
+            await finish();
+          } else if (await staged.commit()) {
+            await finish();
+            await context.refresh('codex', { fresh: true });
+          }
+        } catch {
+          await finish().catch(() => undefined);
+        }
+      };
+      const scheduleCheck = (): void => {
+        if (!active) return;
+        if (checking) {
+          changed = true;
+          return;
+        }
+        changed = false;
+        checking = check().finally(() => {
+          checking = undefined;
+          if (changed) scheduleCheck();
+        });
+      };
+      const stop = context.watchFolder(staged.config, scheduleCheck);
+      try {
+        await openSignIn({
+          providerId: 'codex',
+          account: { ...account, configDir: staged.config },
+          codexWorkspace: workspace,
+          dataDir,
+          cwd: homeDir,
+          platform,
+          spawnProcess
+        });
+      } catch (error) {
+        await finish().catch(() => undefined);
+        throw error;
+      }
+      context.setTimeout(scheduleCheck, SIGN_IN_REFRESH_DELAY_MS);
+      context.setTimeout(
+        () =>
+          void Promise.resolve(checking)
+            .then(finish)
+            .catch(() => undefined),
+        SIGN_IN_WINDOW_MS
+      );
+    } catch (error) {
+      codexWorkspaceSignIns.delete(configDir);
+      throw error;
+    }
   }
 
   // A session that is still being written runs in its terminal: continuing it elsewhere too
@@ -271,8 +351,11 @@ export function createHandlers(context: MainContext): Handlers {
   // The tool keeps one sign-in per folder, so a new account gets a new folder. It is named
   // "New account" until the sign-in finishes; then its e-mail names it. It stays pending until
   // then, and goes again if its sign-in closes without one.
-  async function addProfileAccount(providerId: ProviderId): Promise<void> {
+  async function addProfileAccount(providerId: ProviderId, chooseWorkspace?: boolean): Promise<void> {
     if (!canAddAccount(providerId)) throw new AppError('invalid_provider');
+    const workspace =
+      providerId === 'codex' && !chooseWorkspace ? await codexDefaultWorkspace(homeDir, true).catch(() => undefined) : undefined;
+    if (providerId === 'codex' && chooseWorkspace === false && !workspace) throw new AppError('invalid_argument');
     const used = new Set(settings().accounts.flatMap(a => (a.configDir ? [pathKey(a.configDir)] : [])));
     // A folder that cannot be inspected is not free: it may hold a sign-in.
     const isFree = async (dir: string): Promise<boolean> =>
@@ -284,7 +367,7 @@ export function createHandlers(context: MainContext): Handlers {
     } = PROFILES[providerId].account(await PROFILES[providerId].createFolder(homeDir, isFree), homeDir);
     await service.addPendingAccount({ ...profile, labelKey: 'newAccount' });
     // A sign-in that could not even be opened (the tool is missing) leaves nothing to wait for.
-    await signIn(providerId, enabledAccount(providerId, profile.id)).catch(async (error: unknown) => {
+    await signIn(providerId, enabledAccount(providerId, profile.id), workspace).catch(async (error: unknown) => {
       await service.withdrawPendingAccount(profile.id);
       context.publish();
       throw error;
@@ -389,9 +472,17 @@ export function createHandlers(context: MainContext): Handlers {
       await service.restoreDismissedAccounts();
       return context.refresh();
     },
-    async signIn(providerId, accountId) {
+    async signIn(providerId, accountId, useDefaultWorkspace) {
       if (!isProviderId(providerId)) throw new AppError('invalid_provider');
       const account = accountId === undefined ? undefined : enabledAccount(providerId, accountId);
+      if (useDefaultWorkspace !== undefined && requiredBoolean(useDefaultWorkspace)) {
+        if (providerId !== 'codex' || !account?.configDir || account.id === CODEX_DEFAULT_ACCOUNT_ID)
+          throw new AppError('invalid_argument');
+        const workspace = await codexDefaultWorkspace(homeDir, true);
+        if (!workspace) throw new AppError('invalid_argument');
+        await changeCodexWorkspace(account, account.configDir, workspace);
+        return;
+      }
       // An Antigravity account read only through the app has no sign-in of its own: it signs in
       // into a new folder, which becomes its own once the same e-mail is found there.
       if (providerId === 'antigravity' && account && !account.configDir) {
@@ -408,9 +499,9 @@ export function createHandlers(context: MainContext): Handlers {
       }
       await signIn(providerId, account);
     },
-    async addAccount(providerId) {
+    async addAccount(providerId, chooseWorkspace) {
       if (!isProviderId(providerId)) throw new AppError('invalid_provider');
-      await addProfileAccount(providerId);
+      await addProfileAccount(providerId, chooseWorkspace === undefined ? undefined : requiredBoolean(chooseWorkspace));
       return context.publish();
     },
     async switchAntigravityAccount(accountId) {

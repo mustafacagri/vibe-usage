@@ -430,6 +430,8 @@ export const nl: Messages = {
   error_antigravity_no_backup: 'Er is geen back-up van een Antigravity-aanmelding op dit apparaat gevonden.',
   monitorCodexLogin: 'Standaardaanmelding van Codex volgen',
   codexDefaultLogin: 'Standaardaanmelding · {name}',
+  codexSignInDefaultWorkspace: 'Aanmelden bij de standaardwerkruimte',
+  codexAddOtherWorkspace: 'Toevoegen vanuit een andere werkruimte',
   switchAccountBtn: 'Overschakelen naar {name}',
   activeLoginBadge: 'Antigravity draait nu met dit account',
   useAccountBtn: 'Gebruik',

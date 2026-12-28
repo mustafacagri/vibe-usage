@@ -426,6 +426,8 @@ export const en = {
   error_antigravity_no_backup: 'No backed-up Antigravity sign-in was found on this device.',
   monitorCodexLogin: 'Monitor the default Codex login',
   codexDefaultLogin: 'Default login · {name}',
+  codexSignInDefaultWorkspace: 'Sign in to default workspace',
+  codexAddOtherWorkspace: 'Add from another workspace',
   switchAccountBtn: 'Switch to {name}',
   activeLoginBadge: 'Antigravity runs with this account now',
   useAccountBtn: 'Use',

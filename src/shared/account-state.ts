@@ -22,6 +22,10 @@ export function aggregateProviderStatus(accounts: readonly MeasuredAccount[]): P
 // Stable within each tool: after its main account, the saved order decides.
 export const primaryFirst = (a: Account, b: Account): number => Number(b.primary) - Number(a.primary);
 
+export function isCodexBusinessPlan(plan: string | undefined): boolean {
+  return /^(?:team|business|self_serve_business(?:_[a-z0-9_]+)?)$/i.test(plan ?? '');
+}
+
 // An opted-out standard home still has no rank. Explicit CODEX_HOME profiles keep theirs.
 export function isCodexHome(a: Account): boolean {
   return a.providerId === 'codex' && a.id === 'codex:default' && (a.monitorOnly === true || /(?:^|[\\/])\.codex$/.test(a.configDir ?? ''));
@@ -176,9 +180,14 @@ export function visibleAccountWindows(account: MeasuredAccount, hiddenLimitGroup
 
 export function displayAccounts(state: ProviderState): MeasuredAccount[] {
   const order = state.smartOrder;
-  if (!order) return state.accounts.toSorted(primaryFirst);
-  const ranks = new Map(order.map((id, i) => [id, i]));
-  return state.accounts.toSorted((a, b) => (ranks.get(a.id) ?? order.length) - (ranks.get(b.id) ?? order.length));
+  const ranks = new Map(order?.map((id, i) => [id, i]));
+  return state.accounts.toSorted((a, b) => {
+    if (state.id === 'codex') {
+      const businessFirst = Number(isCodexBusinessPlan(b.plan)) - Number(isCodexBusinessPlan(a.plan));
+      if (businessFirst) return businessFirst;
+    }
+    return order ? (ranks.get(a.id) ?? order.length) - (ranks.get(b.id) ?? order.length) : primaryFirst(a, b);
+  });
 }
 
 // One line per account in the same order as the full card.

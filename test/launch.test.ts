@@ -435,6 +435,35 @@ test('Claude signs in with `claude auth login`, which works even over expired cr
   assert.ok(content.endsWith(`exec '${binary}' 'auth' 'login'\n`));
 });
 
+test('Codex signs into the requested workspace in the existing isolated profile', async t => {
+  const binary = path.join(await tempDir(t, 'vibe-bin-'), 'codex');
+  await fs.writeFile(binary, '');
+  process.env.VIBE_CODEX_BINARY = binary;
+  t.after(() => {
+    delete process.env.VIBE_CODEX_BINARY;
+  });
+  const dataDir = await tempDir(t, 'vibe-data-');
+  const configDir = await tempDir(t, 'vibe-codex-secondary-');
+  const calls: string[][] = [];
+  const workspace = 'd7800705-b235-448c-94b4-6ec745e38e56';
+  await openSignIn({
+    providerId: 'codex',
+    account: account({ id: 'codex:secondary', providerId: 'codex', configDir }),
+    codexWorkspace: workspace,
+    dataDir,
+    cwd: dataDir,
+    platform: 'darwin',
+    spawnProcess: fakeSpawn(calls)
+  });
+  const content = await fs.readFile(calls[0]?.at(-1) ?? '', 'utf8');
+  assert.ok(content.includes(`export CODEX_HOME=${shellQuote(configDir)}`));
+  assert.ok(
+    content.endsWith(
+      `exec '${binary}' 'login' '--config' 'cli_auth_credentials_store="file"' '--config' 'forced_chatgpt_workspace_id="${workspace}"'\n`
+    )
+  );
+});
+
 test('a program the system will not start is named, and a refused sign-in points to the own terminal', async t => {
   const binary = path.join(await tempDir(t, 'vibe-bin-'), 'codex');
   await fs.writeFile(binary, '');

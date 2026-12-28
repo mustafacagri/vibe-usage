@@ -420,6 +420,8 @@ export const ja: Messages = {
   error_antigravity_no_backup: 'このデバイスにバックアップ済みの Antigravity サインインが見つかりませんでした。',
   monitorCodexLogin: 'Codex の既定のログインを監視',
   codexDefaultLogin: '既定のログイン · {name}',
+  codexSignInDefaultWorkspace: '既定のワークスペースにサインイン',
+  codexAddOtherWorkspace: '別のワークスペースから追加',
   switchAccountBtn: '{name} に切り替え',
   activeLoginBadge: 'Antigravity は現在このアカウントで動作中',
   useAccountBtn: '使う',

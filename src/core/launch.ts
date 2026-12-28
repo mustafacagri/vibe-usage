@@ -484,6 +484,7 @@ export interface SignIn {
   providerId: ProviderId;
   // The account to sign in; without one the tool's default profile.
   account?: Account | undefined;
+  codexWorkspace?: string | undefined;
   dataDir: string;
   cwd: string;
   platform?: NodeJS.Platform | undefined;
@@ -502,7 +503,15 @@ export async function openSignIn(signIn: SignIn): Promise<void> {
   }
 }
 
-async function startSignIn({ providerId, account, dataDir, cwd, platform = process.platform, spawnProcess }: SignIn): Promise<void> {
+async function startSignIn({
+  providerId,
+  account,
+  codexWorkspace,
+  dataDir,
+  cwd,
+  platform = process.platform,
+  spawnProcess
+}: SignIn): Promise<void> {
   // Recent Cursor Desktop builds encrypt their stored token with safeStorage, so when the
   // Agent CLI is installed we sign in with `cursor-agent login`, whose session can be read;
   // otherwise we fall back to opening the Cursor desktop app.
@@ -534,7 +543,12 @@ async function startSignIn({ providerId, account, dataDir, cwd, platform = proce
   return openInTerminal({
     cwd,
     binary: command.binary,
-    args: [...command.args, ...args],
+    args: [
+      ...command.args,
+      ...args,
+      ...(providerId === 'codex' && account?.configDir ? ['--config', 'cli_auth_credentials_store="file"'] : []),
+      ...(providerId === 'codex' && codexWorkspace ? ['--config', `forced_chatgpt_workspace_id=${JSON.stringify(codexWorkspace)}`] : [])
+    ],
     env,
     dataDir,
     platform,
