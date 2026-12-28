@@ -282,6 +282,7 @@ test('adding an account creates the next profile folder and opens its sign-in th
   const content = await fs.readFile(log.spawned[0]?.at(-1) ?? '', 'utf8');
   assert.ok(content.includes(`export CODEX_HOME='${folder}'`));
   assert.ok(content.includes(`exec '${binary}' 'login'`));
+  assert.ok(!content.includes('forced_chatgpt_workspace_id'));
   assert.deepEqual(
     timers.map(timer => timer.ms),
     [SIGN_IN_REFRESH_DELAY_MS, SIGN_IN_WINDOW_MS]
@@ -314,7 +315,13 @@ test('adding an account creates the next profile folder and opens its sign-in th
   );
 
   // A sign-in that closes without one withdraws its account; the next account reuses its folder.
+  const workspace = 'cc321857-6e93-441a-a559-078b588dc302';
+  const claims = { 'https://api.openai.com/auth': { chatgpt_account_id: workspace, chatgpt_plan_type: 'team' } };
+  const token = `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
+  await fs.mkdir(path.join(home, '.codex'), { recursive: true });
+  await fs.writeFile(path.join(home, '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: token, account_id: workspace } }));
   const second = (await handlers.addAccount('codex')).settings.accounts.filter(a => a.providerId === 'codex').at(-1);
+  assert.ok((await fs.readFile(log.spawned.at(-1)?.at(-1) ?? '', 'utf8')).includes(`forced_chatgpt_workspace_id="${workspace}"`));
   const abandoned = path.join(home, '.codex-3');
   assert.deepEqual([second?.configDir, second?.primary, second?.origin], [abandoned, false, 'pending']);
   const closed = timers.filter(timer => timer.ms === SIGN_IN_WINDOW_MS).at(-1);
@@ -331,8 +338,9 @@ test('adding an account creates the next profile folder and opens its sign-in th
     [folder]
   );
   assert.equal(log.published, published + 1, 'the window shows it gone at once');
-  const third = (await handlers.addAccount('codex')).settings.accounts.filter(a => a.providerId === 'codex').at(-1);
+  const third = (await handlers.addAccount('codex', true)).settings.accounts.filter(a => a.providerId === 'codex').at(-1);
   assert.equal(third?.configDir, abandoned);
+  assert.ok(!(await fs.readFile(log.spawned.at(-1)?.at(-1) ?? '', 'utf8')).includes('forced_chatgpt_workspace_id'));
 });
 
 test('launching Claude asks for a folder, honours declined warnings and starts the CLI', async t => {

@@ -127,9 +127,9 @@ export interface VibeMethods {
   exportDiagnostics(): Canceled | { status: 'saved' };
   restoreDismissedAccounts(): Snapshot;
   // Signs in the given account's profile, or the tool's default profile.
-  signIn(providerId: ProviderId, accountId?: string): void;
+  signIn(providerId: ProviderId, accountId?: string, useDefaultWorkspace?: boolean): void;
   // Adds an account in a new profile folder and opens the tool's sign-in for it.
-  addAccount(providerId: AddableProviderId): Snapshot;
+  addAccount(providerId: AddableProviderId, chooseWorkspace?: boolean): Snapshot;
   // Manually switches the active Antigravity OS-keyring sign-in to an isolated profile (backing up the previous login first).
   switchAntigravityAccount(accountId: string): Canceled | { status: 'switched'; hubRestarted: boolean } | { status: 'already_active' };
   // Restores the backed-up Antigravity OS-keyring sign-in.

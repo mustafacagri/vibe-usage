@@ -24,6 +24,7 @@ import {
   compactLines,
   displayAccounts,
   defaultShownAccount,
+  isCodexBusinessPlan,
   isCodexHome,
   isLowQuota,
   isSignedOut,
@@ -895,6 +896,18 @@ function restoreAntigravityButton(className = 'link-button'): HTMLButtonElement 
   return button;
 }
 
+function planBadge(account: MeasuredAccount, className: string): HTMLElement {
+  const label = account.providerId === 'codex' && isCodexBusinessPlan(account.plan) ? 'Business' : account.plan;
+  return element('span', className, label?.toUpperCase());
+}
+
+function defaultCodexHasBusiness(): boolean {
+  const home = current()
+    .providers.find(provider => provider.id === 'codex')
+    ?.accounts.find(isCodexHome);
+  return isCodexBusinessPlan(home?.plan);
+}
+
 function cardHeader(provider: Provider, accounts: readonly MeasuredAccount[], shown: MeasuredAccount | undefined): HTMLElement {
   const heading = element('div', 'provider-heading');
   const brand = element('div', 'provider-brand');
@@ -913,7 +926,7 @@ function cardHeader(provider: Provider, accounts: readonly MeasuredAccount[], sh
     });
     meta.append(priority);
   } else if (accounts.length > 1 && shown) {
-    if (shown.plan) meta.append(element('span', 'plan-pill', shown.plan.toUpperCase()));
+    if (shown.plan) meta.append(planBadge(shown, 'plan-pill'));
     const picker = element('select', 'account-picker');
     picker.setAttribute('aria-label', `${provider.name} ${t('accountLabelPlaceholder')}`);
     fillSelect(
@@ -989,7 +1002,7 @@ function accountHead(provider: Provider, account: MeasuredAccount, compared = fa
     .join('\n');
   // An account without a name of its own ("Current account") is the tool's only one: its plan says enough.
   if (compared || hasOwnName(account) || !account.plan) head.append(name);
-  if (account.plan) head.append(element('span', 'plan-badge', account.plan.toUpperCase()));
+  if (account.plan) head.append(planBadge(account, 'plan-badge'));
   if (useButton && canSwitchAntigravity(provider, account)) head.append(useAccountButton(account));
   if (inUse) head.setAttribute('aria-label', `${pickerName(account)} · ${t('activeLoginBadge')}`);
   return head;
@@ -1782,19 +1795,21 @@ function providerCard(state: ProviderState): HTMLElement {
   const shown = compare
     ? undefined
     : (accounts.find(a => a.id === selectedAccount.get(provider.id)) ??
+      accounts.find(a => a.providerId === 'codex' && a.status === 'ok' && isCodexBusinessPlan(a.plan)) ??
       accounts.find(matchesCodexLogin) ??
       (state.smartOrder ? accounts[0] : defaultShownAccount(accounts)));
   section.append(cardHeader(provider, accounts, shown));
   const issue = current().serviceIssues?.find(entry => entry.providerId === provider.id);
   if (issue) section.append(serviceIssueNote(issue));
   if (monitor && !accounts.some(matchesCodexLogin)) {
-    const login =
-      monitor.status === 'ok' && monitor.signedInAs
-        ? formatAccountName({ signedInAs: monitor.signedInAs }, t)
-        : accountMessage(provider, monitor, state.accounts) || t('noDataYet');
-    section.append(element('div', 'codex-monitor', t('codexDefaultLogin', { name: login })));
-    // A first-time user can inspect quota without making the mutable login a worker.
-    if (!accounts.length && monitor.status === 'ok') {
+    const login = monitor.signedInAs
+      ? formatAccountName({ signedInAs: monitor.signedInAs }, t)
+      : accountMessage(provider, monitor, state.accounts) || t('noDataYet');
+    const loginRow = element('div', 'codex-monitor codex-login-row', t('codexDefaultLogin', { name: login }));
+    if (monitor.plan) loginRow.append(planBadge(monitor, 'plan-badge'));
+    if (monitor.plan && monitor.status === 'stale') loginRow.append(element('span', '', t('refreshFailed')));
+    section.append(loginRow);
+    if (monitor.status === 'ok' && (!accounts.length || isCodexBusinessPlan(monitor.plan))) {
       const limits = cardWindows(shownWindows(monitor)).limits;
       if (limits.length)
         section.append(
@@ -1804,7 +1819,10 @@ function providerCard(state: ProviderState): HTMLElement {
           )
         );
     }
-    section.append(addAccountButton('codex'));
+    const addAccounts = element('div', 'codex-add-accounts');
+    addAccounts.append(addAccountButton('codex'));
+    if (isCodexBusinessPlan(monitor.plan)) addAccounts.append(addAccountButton('codex', true));
+    section.append(addAccounts);
   }
   if (compare) section.append(...compareBody(provider, accounts));
   else if (shown) section.append(...accountBody(provider, shown, accounts));
@@ -2278,7 +2296,7 @@ function accountRow(provider: Provider, account: Account, rank: number, count: n
     await editAccounts(({ accounts }) => ({ accounts: moveAccount(accounts, account, 0) }));
   });
   item.append(star, element('span', 'account-item-name', name));
-  if (measured?.plan) item.append(element('span', 'plan-pill', measured.plan.toUpperCase()));
+  if (measured?.plan) item.append(planBadge(measured, 'plan-pill'));
   if (measured && isActiveAntigravity(provider, measured)) item.append(element('span', 'account-in-use', `● ${t('inUseNote')}`));
   const spacer = element('span', 'account-item-spacer');
   item.append(spacer);
@@ -2325,7 +2343,18 @@ function accountRow(provider: Provider, account: Account, rank: number, count: n
     render(await vibe.dismissAccount(account.id));
     await renderSettings();
   });
-  panel.append(inputWrap, readEverySelect(provider, account), remove);
+  panel.append(inputWrap, readEverySelect(provider, account));
+  if (provider.id === 'codex' && account.enabled && account.configDir && !account.monitorOnly && defaultCodexHasBusiness()) {
+    const label = t('codexSignInDefaultWorkspace');
+    const workspaceLogin = element('button', 'secondary-button', label);
+    workspaceLogin.setAttribute('aria-label', `${label} · ${name}`);
+    onStart(workspaceLogin, async () => {
+      await vibe.signIn('codex', account.id, true);
+      toast(t('signInOpened', { tool: provider.name }));
+    });
+    panel.append(workspaceLogin);
+  }
+  panel.append(remove);
   menu.append(summary, panel);
   // One menu open at a time.
   menu.addEventListener('toggle', () => {
@@ -2363,11 +2392,13 @@ function readEverySelect(provider: Provider, account: Account): HTMLElement {
   return wrap;
 }
 
-function addAccountButton(providerId: AddableProviderId): HTMLButtonElement {
+function addAccountButton(providerId: AddableProviderId, chooseWorkspace = false): HTMLButtonElement {
   const tool = providerById(providerId).name;
-  const button = element('button', 'secondary-button small-button', t('addAccountBtn', { tool }));
+  const business = providerId === 'codex' && defaultCodexHasBusiness();
+  const label = chooseWorkspace ? t('codexAddOtherWorkspace') : t('addAccountBtn', { tool: business ? `${tool} Business` : tool });
+  const button = element('button', 'secondary-button small-button', label);
   onStart(button, async () => {
-    render(await vibe.addAccount(providerId));
+    render(await vibe.addAccount(providerId, chooseWorkspace ? true : business ? false : undefined));
     showSettingsMessage(t('signInOpened', { tool }));
     await renderSettings();
   });
@@ -2560,6 +2591,7 @@ function toolCard(provider: Provider, order: readonly ProviderId[]): HTMLElement
   if (groupsControl) footer.append(groupsControl);
   footer.append(element('span', 'account-item-spacer'));
   if (canAddAccount(provider.id)) footer.append(addAccountButton(provider.id));
+  if (provider.id === 'codex') footer.append(addAccountButton('codex', true));
   if (provider.id === 'antigravity' && current().antigravityBackup) footer.append(restoreAntigravityButton('link-button'));
   if (footer.childElementCount > 1) card.append(footer);
   return card;

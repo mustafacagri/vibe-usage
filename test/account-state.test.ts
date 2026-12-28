@@ -4,6 +4,7 @@ import {
   aggregateProviderStatus,
   compactLines,
   defaultShownAccount,
+  displayAccounts,
   isSignedOut,
   needsSignIn,
   orderWindowsByCadence,
@@ -26,6 +27,21 @@ const limit = (id: string, remaining: number, fields: Partial<QuotaWindow> = {})
 const reading = (fields: Partial<MeasuredAccount>): MeasuredAccount =>
   measuredAccount({ id: 'claude:a', status: 'ok', fetchedAt: '2026-10-17T12:00:00.000Z', windows: [], ...fields });
 const tool = (accounts: MeasuredAccount[]): ProviderState => ({ id: 'claude', status: 'ok', accounts });
+
+test('Codex displays Business profiles first while keeping their relative account priority', () => {
+  const accounts = [
+    reading({ id: 'codex:free', providerId: 'codex', plan: 'free', primary: true }),
+    reading({ id: 'codex:legacy', providerId: 'codex', plan: 'team' }),
+    reading({ id: 'codex:plus', providerId: 'codex', plan: 'plus' }),
+    reading({ id: 'codex:business', providerId: 'codex', plan: 'business' })
+  ];
+  const smartOrder = ['codex:plus', 'codex:business', 'codex:free', 'codex:legacy'];
+  assert.deepEqual(
+    displayAccounts({ id: 'codex', status: 'ok', accounts, smartOrder }).map(a => a.id),
+    ['codex:business', 'codex:legacy', 'codex:plus', 'codex:free']
+  );
+  assert.equal(accounts[0]?.primary, true);
+});
 
 test('compact view does not advertise retained quota after its reset has passed', () => {
   const now = Date.parse('2026-11-09T12:00:00Z');

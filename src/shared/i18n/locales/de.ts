@@ -432,6 +432,8 @@ export const de: Messages = {
   error_antigravity_no_backup: 'Auf diesem Gerät wurde keine gesicherte Antigravity-Anmeldung gefunden.',
   monitorCodexLogin: 'Standardanmeldung von Codex überwachen',
   codexDefaultLogin: 'Standardanmeldung · {name}',
+  codexSignInDefaultWorkspace: 'Im Standard-Workspace anmelden',
+  codexAddOtherWorkspace: 'Aus anderem Workspace hinzufügen',
   switchAccountBtn: 'Zu {name} wechseln',
   activeLoginBadge: 'Antigravity läuft gerade mit diesem Konto',
   useAccountBtn: 'Nutzen',

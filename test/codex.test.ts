@@ -3,7 +3,13 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { createCodexProvider, resetCodexQuota, startCodexWindow, type CodexProviderOptions } from '../src/providers/codex.ts';
+import {
+  createCodexProvider,
+  resetCodexQuota,
+  stageCodexWorkspaceSignIn,
+  startCodexWindow,
+  type CodexProviderOptions
+} from '../src/providers/codex.ts';
 import { account, tempDir, windowsOf } from './helpers/fixtures.ts';
 
 // A stand-in for `codex app-server --listen stdio://`: answers JSON-RPC requests line by line.
@@ -28,6 +34,42 @@ readline.createInterface({ input: process.stdin }).on('line', line => {
 `;
 
 const jwt = (claims: object): string => ['header', Buffer.from(JSON.stringify(claims)).toString('base64url'), 'signature'].join('.');
+
+test('workspace sign-in keeps the old login until the same user signs into the requested workspace', async t => {
+  const profile = await tempDir(t, 'vibe-codex-reconnect-');
+  const file = path.join(profile, 'auth.json');
+  const workspace = 'da1e0a17-657f-4851-bc0b-e2cf31c2ae74';
+  const personal = '1e55d54a-e84c-4d15-929b-c75bc0ed9b3b';
+  const credentials = (id: string, email: string): string =>
+    JSON.stringify({
+      tokens: {
+        account_id: id,
+        id_token: jwt({ email }),
+        access_token: jwt({ 'https://api.openai.com/auth': { chatgpt_account_id: id } })
+      }
+    });
+  const original = credentials(personal, 'work@example.com');
+  await fs.writeFile(file, original);
+  const staged = await stageCodexWorkspaceSignIn(profile, workspace);
+  t.after(() => staged.dispose());
+  assert.equal(await staged.commit(), false);
+  assert.equal(await fs.readFile(file, 'utf8'), original);
+  const stagedFile = path.join(staged.config, 'auth.json');
+  await fs.writeFile(stagedFile, credentials(workspace, 'someone-else@example.com'));
+  await assert.rejects(staged.commit(), /auth_invalid/);
+  await fs.writeFile(stagedFile, original);
+  await assert.rejects(staged.commit(), /auth_invalid/);
+  assert.equal(await fs.readFile(file, 'utf8'), original);
+  const updated = credentials(workspace, 'work@example.com');
+  await fs.writeFile(stagedFile, updated);
+  const concurrent = credentials(personal, 'someone-else@example.com');
+  await fs.writeFile(file, concurrent);
+  await assert.rejects(staged.commit(), /auth_invalid/);
+  assert.equal(await fs.readFile(file, 'utf8'), concurrent);
+  await fs.writeFile(file, original);
+  assert.equal(await staged.commit(), true);
+  assert.equal(await fs.readFile(file, 'utf8'), updated);
+});
 
 async function setup(t: TestContext, mode: string) {
   const dir = await tempDir(t, 'vibe-codex-');

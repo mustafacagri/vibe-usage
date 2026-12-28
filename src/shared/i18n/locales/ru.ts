@@ -425,6 +425,8 @@ export const ru: Messages = {
   error_antigravity_no_backup: 'На этом устройстве не найдена резервная копия входа Antigravity.',
   monitorCodexLogin: 'Отслеживать основной вход в Codex',
   codexDefaultLogin: 'Вход по умолчанию · {name}',
+  codexSignInDefaultWorkspace: 'Войти в рабочее пространство по умолчанию',
+  codexAddOtherWorkspace: 'Добавить из другого рабочего пространства',
   switchAccountBtn: 'Переключиться на {name}',
   activeLoginBadge: 'Antigravity сейчас работает с этим аккаунтом',
   useAccountBtn: 'Выбрать',

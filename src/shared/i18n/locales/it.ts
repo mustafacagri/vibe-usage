@@ -434,6 +434,8 @@ export const it: Messages = {
   error_antigravity_no_backup: 'Nessun backup dell’accesso Antigravity trovato su questo dispositivo.',
   monitorCodexLogin: 'Monitora la sessione predefinita di Codex',
   codexDefaultLogin: 'Sessione predefinita · {name}',
+  codexSignInDefaultWorkspace: 'Accedi allo spazio di lavoro predefinito',
+  codexAddOtherWorkspace: 'Aggiungi da un altro spazio di lavoro',
   switchAccountBtn: 'Passa a {name}',
   activeLoginBadge: 'Antigravity usa questo account ora',
   useAccountBtn: 'Usa',

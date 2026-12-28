@@ -6,11 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { cleanEnvironment, type Environment } from '../core/environment.ts';
 import { ProviderError } from '../core/errors.ts';
-import { attemptSync, isObject, parseJson } from '../core/files.ts';
+import { attemptSync, isObject, parseJson, writeFileAtomic } from '../core/files.ts';
 import { MODEL_ID } from '../core/measurements.ts';
 import { EFFORT_ORDER, lightestModel } from '../core/model-families.ts';
 import { isoFromUnixSeconds, normalizeWindow, safeEmail, safePlan, safeText } from '../core/model.ts';
 import type { QuotaWindow } from '../shared/types.ts';
+import { isCodexBusinessPlan } from '../shared/account-state.ts';
 import { accountId, APP_NAME, APP_SLUG, DEFAULT_ACCOUNT_KEY, durationLabel, MINUTES, PROFILE_ENV } from '../shared/catalog.ts';
 import {
   APP_VERSION,
@@ -33,6 +34,7 @@ import { type Discovery, type DiscoveredAccount, type ParsedQuota, type Provider
 
 export const DEFAULT_ACCOUNT_ID = accountId('codex', DEFAULT_ACCOUNT_KEY);
 const AUTH_FILE = 'auth.json';
+const WORKSPACE_ID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 // Where a Codex home keeps its session rollouts, by date.
 export const CODEX_SESSIONS_DIR = 'sessions';
 const RPC_TIMEOUT_MS = 10000;
@@ -292,6 +294,55 @@ async function readLocalSignIn(
 // The folder plain `codex` uses: CODEX_HOME when set, else `~/.codex`.
 const codexDefaultDir = (home: string, env: Environment = process.env): string =>
   env[PROFILE_ENV.codex] ?? defaultProfileDir('codex', home);
+
+function workspaceClaims(tokens: Record<string, unknown>): { id: string; plan: string | undefined } | undefined {
+  const { access_token: token, account_id: accountId } = tokens;
+  if (typeof token !== 'string' || typeof accountId !== 'string' || !WORKSPACE_ID.test(accountId)) return undefined;
+  const claims = attemptSync(() => jwtClaims(token));
+  const workspace = claims?.['https://api.openai.com/auth'];
+  if (!isObject(workspace) || workspace.chatgpt_account_id !== accountId) return undefined;
+  return { id: accountId, plan: safePlan(workspace.chatgpt_plan_type) };
+}
+
+export async function codexDefaultWorkspace(home: string, businessOnly = false): Promise<string | undefined> {
+  const auth = await readCredentialFile(path.join(codexDefaultDir(home), AUTH_FILE));
+  const workspace = isObject(auth.tokens) ? workspaceClaims(auth.tokens) : undefined;
+  return workspace && (!businessOnly || isCodexBusinessPlan(workspace.plan)) ? workspace.id : undefined;
+}
+
+// Codex can clear a saved login before OAuth finishes when its workspace doesn't match.
+// The caller opens OAuth in a private temporary home and commits only a checked result.
+export async function stageCodexWorkspaceSignIn(configDir: string, workspace: string) {
+  const target = path.join(configDir, AUTH_FILE);
+  const previous = await readCredentialFile(target).catch((error: unknown) => {
+    if (error instanceof ProviderError && error.code === 'auth_missing') return undefined;
+    throw error;
+  });
+  const previousTokens = previous?.tokens;
+  const original = isObject(previousTokens) ? attemptSync(() => jwtClaims(previousTokens.id_token)) : undefined;
+  const email = safeEmail(original?.email);
+  if (previous && !email) throw new ProviderError('auth_invalid');
+  const config = await fs.mkdtemp(path.join(os.tmpdir(), `${APP_SLUG}-codex-sign-in-`));
+  return {
+    config,
+    async commit(): Promise<boolean> {
+      const next = await readCredentialFile(path.join(config, AUTH_FILE)).catch(() => undefined);
+      const tokens = next?.tokens;
+      if (!isObject(tokens)) return false;
+      const user = safeEmail(attemptSync(() => jwtClaims(tokens.id_token))?.email);
+      if (workspaceClaims(tokens)?.id !== workspace || !user || (email && user !== email)) throw new ProviderError('auth_invalid');
+      // A different process can sign this profile in while the browser is open.
+      const current = await readCredentialFile(target).catch((error: unknown) => {
+        if (error instanceof ProviderError && error.code === 'auth_missing') return undefined;
+        throw error;
+      });
+      if (JSON.stringify(current) !== JSON.stringify(previous)) throw new ProviderError('auth_invalid');
+      await writeFileAtomic(target, JSON.stringify(next));
+      return true;
+    },
+    dispose: () => fs.rm(config, { recursive: true, force: true })
+  };
+}
 
 // The account a Codex home folder holds; Codex keeps one sign-in per folder.
 export function codexProfile(configDir: string, home: string, env: Environment = process.env): DiscoveredAccount {
