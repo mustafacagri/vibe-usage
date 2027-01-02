@@ -23,6 +23,7 @@ import {
   MAX_DISMISSED_ACCOUNTS,
   PROFILE_PROVIDER_IDS,
   PROVIDER_IDS,
+  type AddableProviderId,
   type ProviderId
 } from '../shared/catalog.ts';
 import { profileFolders } from '../providers/profiles.ts';
@@ -37,7 +38,7 @@ import { accountSourceKey, sameAccountSource } from './account-source.ts';
 import { withSmartOrder } from './selection.ts';
 import type { ResetTracking } from './reset-tracking.ts';
 import type { ResetHistory, ResetRead, ResetSignal } from './reset-history.ts';
-import { isDue, readEveryMs } from './read-schedule.ts';
+import { isDue, nextRoutineRead, readEveryMs } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
   claude: () => createClaudeProvider(),
@@ -252,7 +253,7 @@ export async function createService({
             settings = current.settings;
             notice = current.notice;
             revision = current.revision;
-            rebuild();
+            await rebuild();
             keepMeasurements();
             onChange?.();
           }
@@ -268,7 +269,16 @@ export async function createService({
     return run;
   }
 
-  function rebuild(): void {
+  let pollOrigin = clock();
+  let pollSeconds = settings.intervalSeconds;
+  function routine(platform: AddableProviderId, at: number) {
+    if (disposed || settings.hiddenProviders.includes(platform)) return null;
+    const accounts = providers.find(p => p.id === platform)?.accounts;
+    if (!accounts?.length) return null;
+    return nextRoutineRead(accounts, pollSeconds, settings.hiddenLimitGroups, cooldownUntil, pollOrigin, at);
+  }
+
+  async function rebuild(): Promise<void> {
     for (const [controller, targets] of activeReads) {
       if (
         targets.some(
@@ -321,6 +331,13 @@ export async function createService({
         if (!provider.accounts.some(a => a.fetchedAt)) delete provider.fetchedAt;
       }
       if (provider.status === 'pending' && provider.accounts.some(a => a.status === 'stale')) provider.status = 'stale';
+    }
+    if (resetTracking && resetHistory) {
+      if (pollSeconds !== settings.intervalSeconds) {
+        pollSeconds = settings.intervalSeconds;
+        pollOrigin = clock();
+      }
+      await resetTracking.reschedule(routine).catch(() => onResetError?.('tracking'));
     }
   }
 
@@ -389,7 +406,7 @@ export async function createService({
       settings = written.settings;
       revision = written.revision;
     }
-    rebuild();
+    await rebuild();
     keepMeasurements();
     return snapshot();
   }
@@ -402,12 +419,12 @@ export async function createService({
     settings = written.settings;
     revision = written.revision;
     notice = undefined;
-    rebuild();
+    await rebuild();
     keepMeasurements();
     return snapshot();
   }
 
-  rebuild();
+  await rebuild();
 
   // Removes the account from `next`; the provider's next enabled account becomes primary in its place.
   function removeAccount(next: Settings, accountId: string): void {
@@ -776,7 +793,6 @@ export async function createService({
     reads: Map<string, ResetRead> | undefined
   ): Promise<void> {
     const attemptedAt = clock();
-    if ((cooldownUntil.get(account.id) ?? 0) > attemptedAt) return;
     const reading = await readWithinBudget(adapter, [account], context => adapter.fetch(account, context)).then(
       providerReading,
       (error: unknown): ProviderReading => ({ kind: 'failed', error })
@@ -848,26 +864,30 @@ export async function createService({
       : Promise.resolve();
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
-    const reads = resetHistory && canAddAccount(adapter.id) ? new Map<string, ResetRead>() : undefined;
-    async function fetchBatch(batch: MeasuredAccount[], target: ProviderState) {
+    const reads =
+      resetHistory && canAddAccount(adapter.id) && !settings.hiddenProviders.includes(adapter.id)
+        ? new Map<string, ResetRead>()
+        : undefined;
+    let deferred = 0;
+    async function fetchBatch(batch: MeasuredAccount[], target: ProviderState, responses: Map<string, ResetRead> | undefined) {
+      const attemptedAt = clock();
+      const accounts = batch.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
+      deferred += batch.length - accounts.length;
+      if (!accounts.length) return;
       const fetchAll = adapter.fetchAll?.bind(adapter);
       if (fetchAll) {
-        const attemptedAt = clock();
-        const accounts = batch.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
-        if (accounts.length) {
-          const readings = await readWithinBudget(adapter, accounts, context => fetchAll(accounts, context)).catch(
-            (error: unknown) => new Map(accounts.map(a => [a.id, { kind: 'failed' as const, error }]))
-          );
-          for (const account of accounts) {
-            const reading = readings.get(account.id) ?? { kind: 'failed', error: new ProviderError('invalid_response') };
-            applyReading(adapter, target, account, generation, reading, attemptedAt, reads);
-          }
+        const readings = await readWithinBudget(adapter, accounts, context => fetchAll(accounts, context)).catch(
+          (error: unknown) => new Map(accounts.map(a => [a.id, { kind: 'failed' as const, error }]))
+        );
+        for (const account of accounts) {
+          const reading = readings.get(account.id) ?? { kind: 'failed', error: new ProviderError('invalid_response') };
+          applyReading(adapter, target, account, generation, reading, attemptedAt, responses);
         }
-      } else await Promise.all(batch.map(account => refreshAccount(adapter, target, account, generation, reads)));
+      } else await Promise.all(accounts.map(account => refreshAccount(adapter, target, account, generation, responses)));
     }
 
-    await fetchBatch(toRead, provider);
-    if (reads?.size && resetHistory && canAddAccount(adapter.id)) {
+    await fetchBatch(toRead, provider, reads);
+    if (reads?.size && resetHistory && canAddAccount(adapter.id) && !settings.hiddenProviders.includes(adapter.id)) {
       const platform = adapter.id;
       const signals: ResetSignal[] = resetHistory.record(platform, provider.accounts, reads);
       // Extend a partial round in place so the triggering account cannot be
@@ -876,16 +896,19 @@ export async function createService({
         const scheduled = new Set(toRead.map(a => a.id));
         const remaining = provider.accounts.filter(a => !scheduled.has(a.id));
         if (remaining.length) {
-          reads.clear();
-          await fetchBatch(remaining, provider);
-          signals.push(...resetHistory.record(platform, provider.accounts, reads));
+          const extra = new Map<string, ResetRead>();
+          await fetchBatch(remaining, provider, extra);
+          signals.push(...resetHistory.record(platform, provider.accounts, extra));
+          for (const [id, response] of extra) reads.set(id, response);
         }
         const times = signals.map(s => s.at);
         resetTracking.read(platform, times.length ? Math.min(...times) : now, Math.max(now, ...times));
       }
       // A local recording failure must not suppress the normal quota update.
+      const round = resetHistory.check(platform, reads);
+      round.unchecked += deferred;
       await Promise.all([
-        resetTracking?.measure(platform, resetHistory, signals).catch(() => onResetError?.('tracking')),
+        resetTracking?.measure(platform, resetHistory, signals, round).catch(() => onResetError?.('tracking')),
         resetHistory.flush().catch(() => onResetError?.('history'))
       ]);
     }

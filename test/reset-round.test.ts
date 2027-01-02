@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { isObject, parseJson } from '../src/core/files.ts';
+import { ProviderError } from '../src/core/errors.ts';
 import { createService } from '../src/core/service.ts';
 import { createResetHistory } from '../src/core/reset-history.ts';
 import { createResetTracking } from '../src/core/reset-tracking.ts';
@@ -55,12 +56,14 @@ async function setup(t: TestContext, platform: AddableProviderId, baseline: Fetc
   const history = await createResetHistory(file, clock);
   let revision = 0;
   let events: unknown[] = [];
+  let offline = false;
   const reopen = () =>
     createResetTracking(state, clock, (url, options) => {
       if (options?.method === 'POST') {
         if (!post) throw new Error('Unexpected post');
         return post(url, options);
       }
+      if (offline) return Promise.reject(new Error('private outage'));
       return Promise.resolve(Response.json({ epoch: 1, revision, count: events.length, events }));
     });
   const tracking = await reopen();
@@ -68,7 +71,7 @@ async function setup(t: TestContext, platform: AddableProviderId, baseline: Fetc
     account({ providerId: platform, id: `${platform}:private-${String(i)}`, primary: i === 0, configDir: path.join(dir, String(i)) })
   );
   const reads: number[] = [];
-  let results = baseline;
+  let results: (FetchResult | Error)[] = baseline;
   const errors: string[] = [];
   const service = await createService({
     onResetError(reason) {
@@ -87,13 +90,14 @@ async function setup(t: TestContext, platform: AddableProviderId, baseline: Fetc
           reads.push(index);
           now += elapsed;
           const result = results[index];
+          if (result instanceof Error) return Promise.reject(result);
           return result ? Promise.resolve(result) : Promise.reject(new Error('private failure'));
         }
       }
     ]
   });
   await service.refresh();
-  async function round(at: number, input: FetchResult[]) {
+  async function round(at: number, input: (FetchResult | Error)[]) {
     now = at;
     reads.length = 0;
     results = input;
@@ -109,7 +113,12 @@ async function setup(t: TestContext, platform: AddableProviderId, baseline: Fetc
   function advance(step: number) {
     elapsed = step;
   }
-  return { round, announce, tracking, reopen, file, state, errors, service, advance };
+  async function outage(at: number) {
+    now = at;
+    offline = true;
+    return tracking.poll();
+  }
+  return { round, announce, outage, tracking, reopen, file, state, errors, service, advance };
 }
 
 test('a partial routine round immediately reads the spent sibling once, then confirms both and stops across restart', async t => {
@@ -245,12 +254,14 @@ test('a late list can match an earlier first reading, but a later announcement c
 
 test('a failed schedule write retains the first signal for a later round and does not prevent history or quota updates', async t => {
   const { round, tracking, file, state, errors, service } = await setup(t, 'codex', spent);
+  await fs.rename(state, `${state}.saved`);
   await fs.mkdir(state);
   await round(first, full);
   assert.deepEqual(errors, ['tracking']);
   assert.equal(service.snapshot().providers[0]?.fetchedAt, new Date(first).toISOString());
   assert.ok((await fs.readFile(file, 'utf8')).includes(String(first)));
   await fs.rmdir(state);
+  await fs.rename(`${state}.saved`, state);
   await round(follow, full);
   assert.equal(tracking.nextRead('codex'), null);
   assert.ok((await fs.readFile(state, 'utf8')).includes(String(first)));
@@ -338,6 +349,8 @@ const observed = {
 async function receiver(t: TestContext, ...codes: number[]) {
   const attempts: unknown[] = [];
   const packets: { body: string; headers: Record<string, string> }[] = [];
+  const allPackets: typeof packets = [];
+  const checkCodes: number[] = [];
   const server = createServer((req, res) => {
     let body = '';
     req.setEncoding('utf8');
@@ -347,9 +360,13 @@ async function receiver(t: TestContext, ...codes: number[]) {
     req.on('end', () => {
       const headers = new Headers();
       for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
-      packets.push({ body, headers: Object.fromEntries(headers) });
+      const packet = { body, headers: Object.fromEntries(headers) };
+      allPackets.push(packet);
+      const entry = parseJson(body);
+      const observation = isObject(entry) && entry.event === 'observation';
+      if (observation) packets.push(packet);
       attempts.push([req.method, req.url]);
-      const status = codes.shift() ?? 204;
+      const status = (observation ? codes : checkCodes).shift() ?? 204;
       if (!status) {
         res.destroy();
         return;
@@ -367,7 +384,22 @@ async function receiver(t: TestContext, ...codes: number[]) {
     attempts.push([url, options?.credentials, options?.redirect, options?.cache, options?.signal instanceof AbortSignal]);
     return fetch(`http://127.0.0.1:${addr.port}${new URL(url instanceof Request ? url.url : url).pathname}`, options);
   };
-  return { post, attempts, packets };
+  t.after(() => {
+    assert.doesNotMatch(JSON.stringify(allPackets), /private|account|email|percent|example.com|plus|credits|cookie|authorization|@/i);
+    assert.ok(!JSON.stringify(allPackets).includes(device.key.export().toString('hex')));
+    for (const { body, headers } of allPackets) {
+      const input = [
+        'POST',
+        '/api/v1/measurements',
+        headers['x-reset-version'],
+        headers['x-reset-time'],
+        headers['x-reset-nonce'],
+        body
+      ].join('\n');
+      assert.equal(headers['x-reset-signature'], createHmac('sha256', device.key).update(input).digest('hex'));
+    }
+  });
+  return { post, attempts, packets, allPackets, checkCodes };
 }
 
 test('a confirmed reset and completion survive a restart together, with a signed aggregate as the only payload', async t => {
@@ -383,10 +415,13 @@ test('a confirmed reset and completion survive a restart together, with a signed
   assert.equal(restarted.nextRead('codex'), null);
   assert.deepEqual(await Promise.all([restarted.deliver(device), restarted.deliver(device)]), ['current', 'current']);
   assert.equal(await (await reopen()).deliver(device), 'current');
-  assert.deepEqual(attempts, [
-    ['https://resetlanded.com/api/v1/measurements', 'omit', 'error', 'no-store', true],
-    ['POST', '/api/v1/measurements']
-  ]);
+  assert.deepEqual(
+    attempts,
+    Array.from({ length: 6 }, () => [
+      ['https://resetlanded.com/api/v1/measurements', 'omit', 'error', 'no-store', true],
+      ['POST', '/api/v1/measurements']
+    ]).flat()
+  );
   const [packet] = packets;
   assert.ok(packet);
   const { body, headers } = packet;
@@ -465,6 +500,8 @@ test('partial and completed counts share a rollout and a delayed response cannot
   const bodies: string[] = [];
   const { round, tracking, reopen } = await setup(t, 'codex', [...spent, codex('c', 95)], (_url, options) => {
     if (typeof options?.body !== 'string') throw new Error('Expected JSON text');
+    const entry = parseJson(options.body);
+    if (isObject(entry) && entry.event !== 'observation') return Promise.resolve(new Response(null, { status: 204 }));
     bodies.push(options.body);
     started.resolve(undefined);
     return bodies.length === 1 ? waiting.promise : Promise.resolve(new Response(null, { status: 204 }));
@@ -544,13 +581,13 @@ test('a queued Claude observation expires before first delivery even without ano
 });
 
 test('delivery refuses a malformed device version or short signing key without losing the observation', async t => {
-  const { post, packets } = await receiver(t);
+  const { post, packets, allPackets } = await receiver(t);
   const { round, tracking } = await setup(t, 'codex', spent, post);
   await round(first, full);
   await round(follow, full);
   assert.equal(await tracking.deliver({ ...device, version: -1 }), 'blocked');
   assert.equal(await tracking.deliver({ ...device, key: generateKeySync('hmac', { length: 128 }) }), 'blocked');
-  assert.deepEqual(packets, []);
+  assert.deepEqual(allPackets, []);
   assert.equal(await tracking.deliver(device), 'current');
   assert.equal(packets.length, 1);
 });
@@ -588,4 +625,255 @@ test('late plan-specific Claude announcements split simultaneous candidates into
   }
   assert.deepEqual(new Set(rollouts.keys()), new Set([key, other]));
   assert.notEqual(rollouts.get(key), rollouts.get(other));
+});
+
+const initialCheck = {
+  event: 'check',
+  platform: 'codex',
+  at: start,
+  lastSuccessAt: start,
+  nextCheckAt: first,
+  checked: 2,
+  unchecked: 0
+};
+
+test('one signed check joins both batches, skips a cached poll and restores routine timing after confirmation', async t => {
+  const { post, allPackets: packets } = await receiver(t);
+  const { round, reopen, advance } = await setup(t, 'codex', spent, post);
+  advance(3200);
+  await round(first, full);
+  await round(follow, full);
+  advance(0);
+  await round(follow + 3200, full);
+  assert.equal(await (await reopen()).deliver(device), 'current');
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)).filter(p => isObject(p) && p.event !== 'observation'),
+    [
+      initialCheck,
+      { event: 'frequent', platform: 'codex', at: first + 6400, nextCheckAt: follow + 3200 },
+      { ...initialCheck, at: first + 6400, lastSuccessAt: first + 6400, nextCheckAt: follow + 3200 },
+      { event: 'routine', platform: 'codex', at: follow + 3200, nextCheckAt: follow + 120_000 },
+      { ...initialCheck, at: follow + 3200, lastSuccessAt: follow + 3200, nextCheckAt: follow + 120_000 }
+    ]
+  );
+});
+
+test('a spent sibling waiting for its regular read is neither a new success nor a failed attempt', async t => {
+  const { post, allPackets: packets } = await receiver(t);
+  const { round, tracking } = await setup(t, 'codex', spent, post);
+  await round(first, [codex('a', 88)]);
+  await round(follow, []);
+  await round(follow + 120_000, [codex('a', 66)]);
+  await tracking.deliver(device);
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)),
+    [
+      initialCheck,
+      { ...initialCheck, at: first, lastSuccessAt: first, nextCheckAt: follow, checked: 1 },
+      { ...initialCheck, at: follow, lastSuccessAt: first, nextCheckAt: follow + 120_000, checked: 0, unchecked: 1 },
+      { ...initialCheck, at: follow + 120_000, lastSuccessAt: follow + 120_000, nextCheckAt: follow + 240_000, checked: 1 }
+    ]
+  );
+});
+
+test('only complete measured limits count, with no invented first success or cached success on failure', async t => {
+  const { post, allPackets: packets } = await receiver(t);
+  const { round, tracking } = await setup(
+    t,
+    'codex',
+    [
+      { ...codex('a', 88), completeness: 'partial' },
+      { windows: [], completeness: 'complete', status: 'no_limits_reported' },
+      { ...codex('c', 90), windows: [{ id: 'unknown', durationMinutes: 10080 }] }
+    ],
+    post
+  );
+  await round(first, [codex('a', 88)]);
+  await round(follow, []);
+  await tracking.deliver(device);
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)),
+    [
+      { ...initialCheck, checked: 0, unchecked: 3, lastSuccessAt: null },
+      { ...initialCheck, at: first, checked: 1, unchecked: 2, lastSuccessAt: first, nextCheckAt: follow },
+      { ...initialCheck, at: follow, checked: 0, unchecked: 3, lastSuccessAt: first, nextCheckAt: follow + 120_000 }
+    ]
+  );
+});
+
+test('an interval change, announcement and withdrawal update the schedule without crediting another read', async t => {
+  const { post, allPackets: packets } = await receiver(t);
+  const { announce, tracking, service } = await setup(t, 'codex', spent, post);
+  await announce(start + 52_000);
+  await service.updateSettings({ intervalSeconds: 600 });
+  await announce(first, announcement);
+  await announce(first + 500, announcement);
+  await announce(first + 1000);
+  await tracking.deliver(device);
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)),
+    [
+      initialCheck,
+      { event: 'routine', platform: 'codex', at: start + 52_000, nextCheckAt: start + 652_000 },
+      { event: 'frequent', platform: 'codex', at: first, nextCheckAt: first },
+      { event: 'routine', platform: 'codex', at: first + 1000, nextCheckAt: start + 652_000 }
+    ]
+  );
+});
+
+test('a custom daily wait ends at the first regular poll after an earlier reported reset', async t => {
+  const { post, allPackets: packets } = await receiver(t);
+  const { service, tracking } = await setup(t, 'codex', [codex('a', 91, start + 310_000)], post);
+  const accounts = service.snapshot().settings.accounts.map(a => ({ ...a, readEveryMinutes: 1440 }));
+  await service.updateSettings({ accounts });
+  await tracking.deliver(device);
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)),
+    [
+      { ...initialCheck, checked: 1 },
+      { event: 'routine', platform: 'codex', at: start, nextCheckAt: start + 360_000 }
+    ]
+  );
+});
+
+test('Claude check delivery survives a missing announcement and a transient failure without advancing its clocks', async t => {
+  const { post, allPackets: packets, checkCodes } = await receiver(t);
+  checkCodes.push(503);
+  const { announce, tracking, reopen } = await setup(t, 'claude', [claude(82)], post);
+  assert.equal(await tracking.deliver(device), 'interrupted');
+  await announce(first + 13_000);
+  assert.equal(await (await reopen()).deliver(device), 'current');
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)),
+    Array(2).fill({ ...initialCheck, platform: 'claude', checked: 1 })
+  );
+  assert.notEqual(packets[0]?.headers['x-reset-signature'], packets[1]?.headers['x-reset-signature']);
+});
+
+for (const [reason, change] of [
+  ['private data', { email: 'private@example.com' }],
+  ['success after the round', { lastSuccessAt: start + 1 }],
+  ['missing success', { lastSuccessAt: null }],
+  ['fractional count', { unchecked: 1.2 }],
+  ['negative count', { checked: -1 }],
+  ['empty check', { checked: 0 }],
+  ['next control before the check', { nextCheckAt: start - 1 }],
+  ['next control beyond 28 hours', { nextCheckAt: start + 100_800_001 }],
+  ['unknown event', { event: 'bogus' }]
+] as const) {
+  test(`a stored check with ${reason} cannot be delivered`, async t => {
+    const { state, reopen } = await setup(t, 'codex', spent);
+    await fs.writeFile(state, JSON.stringify({ list: null, watches: [], outbox: [{ ...initialCheck, ...change }] }));
+    await assert.rejects(reopen(), { message: 'Invalid reset tracking state' });
+  });
+}
+
+test('a failed second batch cannot advance the successful timestamp to the end of the round', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { round, advance, tracking } = await setup(t, 'codex', spent, post);
+  advance(1700);
+  await round(first, [codex('a', 0, deadline + 500_000)]);
+  await tracking.deliver(device);
+  assert.deepEqual(parseJson(allPackets.at(-1)?.body ?? ''), {
+    ...initialCheck,
+    at: first + 3400,
+    lastSuccessAt: first + 1700,
+    nextCheckAt: follow + 1700,
+    checked: 1,
+    unchecked: 1
+  });
+});
+
+test('a rate-limited sibling stays unchecked in the next all-account round without a second request', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { announce, round, tracking } = await setup(t, 'codex', spent, post);
+  await announce(first, announcement);
+  await round(first, [codex('a', 80), new ProviderError('rate_limited', { retryAfterSeconds: 180 })]);
+  assert.deepEqual(await round(follow, spent), [0]);
+  await tracking.deliver(device);
+  assert.deepEqual(parseJson(allPackets.at(-1)?.body ?? ''), {
+    ...initialCheck,
+    at: follow,
+    lastSuccessAt: follow,
+    nextCheckAt: follow + 120_000,
+    checked: 1,
+    unchecked: 1
+  });
+});
+
+test('a list outage cannot extend frequent monitoring after expiry', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { announce, outage, tracking } = await setup(t, 'codex', spent, post);
+  await announce(first, announcement);
+  assert.equal(await outage(announcement.expiresAt), 'interrupted');
+  await tracking.deliver(device);
+  assert.deepEqual(parseJson(allPackets.at(-1)?.body ?? ''), {
+    event: 'routine',
+    platform: 'codex',
+    at: announcement.expiresAt,
+    nextCheckAt: announcement.expiresAt + 120_000
+  });
+});
+
+test('a hidden tool and duplicate profiles do not create extra successful checks', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { tracking, service, round, announce } = await setup(t, 'codex', [codex('a', 86), codex('a', 86)], post);
+  await service.updateSettings({ hiddenProviders: ['codex'] });
+  await announce(first, announcement);
+  await round(first, full);
+  await tracking.deliver(device);
+  assert.deepEqual(
+    allPackets.map(p => parseJson(p.body)),
+    [{ ...initialCheck, checked: 1 }]
+  );
+});
+
+test('a stale window in a complete response does not prove a working quota read', async t => {
+  const { post, allPackets } = await receiver(t);
+  const input = codex('a', 70);
+  const { tracking } = await setup(t, 'codex', [{ ...input, windows: input.windows.map(w => ({ ...w, stale: true })) }], post);
+  await tracking.deliver(device);
+  assert.deepEqual(
+    allPackets.map(p => parseJson(p.body)),
+    [{ ...initialCheck, checked: 0, unchecked: 1, lastSuccessAt: null }]
+  );
+});
+
+test('a failed first round after restart keeps the last delivered success on disk', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { tracking, service, reopen, announce, file } = await setup(t, 'codex', spent, post);
+  await tracking.deliver(device);
+  const accounts = service.snapshot().settings.accounts;
+  service.dispose();
+  await announce(first);
+  const restarted = await reopen();
+  const clock = () => first;
+  const replacement = await createService({
+    clock,
+    settingsPath: path.join(path.dirname(file), 'settings.json'),
+    resetHistory: await createResetHistory(file, clock),
+    resetTracking: restarted,
+    providers: [{ id: 'codex', discover: () => Promise.resolve(accounts), fetch: () => Promise.reject(new Error('private failure')) }]
+  });
+  await replacement.refresh();
+  await restarted.deliver(device);
+  assert.deepEqual(parseJson(allPackets.at(-1)?.body ?? ''), {
+    ...initialCheck,
+    at: first,
+    nextCheckAt: follow,
+    checked: 0,
+    unchecked: 2
+  });
+});
+
+test('unrelated preference changes cannot postpone an overdue check', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { announce, service, tracking } = await setup(t, 'codex', spent, post);
+  await announce(first + 31_000);
+  await service.updateSettings({ pinned: !service.snapshot().settings.pinned });
+  await tracking.deliver(device);
+  assert.deepEqual(
+    allPackets.map(p => parseJson(p.body)),
+    [initialCheck]
+  );
 });

@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import type { Round } from './reset-health.ts';
 import type { Clock } from '../providers/common.ts';
 import type { FetchResult } from '../providers/types.ts';
 import { MINUTES, ADDABLE_ACCOUNT_PROVIDERS, isOneOf, type AddableProviderId } from '../shared/catalog.ts';
@@ -27,6 +28,7 @@ export interface ResetRead {
 
 export interface ResetHistory {
   record(provider: AddableProviderId, accounts: readonly Account[], reads: ReadonlyMap<string, ResetRead>): ResetSignal[];
+  check(provider: AddableProviderId, reads: ReadonlyMap<string, ResetRead>): Round;
   summary(scope: Scope, period: ResetPeriod): ReturnType<typeof summarizeReset>;
   flush(): Promise<void>;
 }
@@ -122,6 +124,8 @@ function capture(provider: AddableProviderId, read: ResetRead, previous: Profile
   const plan = safePlan(result.plan)?.toLowerCase();
   const limits = new Map<string, Limit>();
   for (const input of result.windows) {
+    // Normalization strips presentation flags from cached windows.
+    if ('stale' in input && input.stale) continue;
     const window = normalizeWindow(input);
     const minutes = duration(provider, window);
     if (!minutes || limits.has(window.id)) continue;
@@ -195,6 +199,30 @@ export async function createResetHistory(file: string, clock: Clock): Promise<Re
     return found;
   }
 
+  // Match only responses from this round. A cached profile or an empty
+  // limit set cannot move the last successful measurement clock.
+  function check(provider: AddableProviderId, reads: ReadonlyMap<string, ResetRead>): Round {
+    const roster = profiles.get(provider);
+    const identities = new Set<string>();
+    let unchecked = 0;
+    let successAt: number | null = null;
+    for (const [id, read] of reads) {
+      const profile = roster?.get(id);
+      if (
+        !read.result ||
+        !profile?.readable ||
+        profile.at !== read.at ||
+        ![...profile.limits.values()].some(limit => limit.evidence.at(-1)?.at === read.at)
+      ) {
+        unchecked++;
+        continue;
+      }
+      identities.add(profile.identity);
+      successAt = Math.max(successAt ?? read.at, read.at);
+    }
+    return { checked: identities.size, unchecked, successAt };
+  }
+
   function summary(scope: Scope, period: ResetPeriod) {
     const series: ResetSample[][] = [];
     const distinct = new Set<string>();
@@ -233,5 +261,5 @@ export async function createResetHistory(file: string, clock: Clock): Promise<Re
     writing = writing.then(save, save);
     return writing;
   }
-  return { record, summary, flush };
+  return { record, check, summary, flush };
 }

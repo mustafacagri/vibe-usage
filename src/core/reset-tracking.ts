@@ -7,9 +7,9 @@ import type { ResetHistory, ResetSignal } from './reset-history.ts';
 import { systemErrorCode } from './errors.ts';
 import { isObject, parseJson, writeFileAtomic } from './files.ts';
 import { activeAt, parseList, requestList, validInstant, type AnnouncementList } from './reset-announcements.ts';
-import { createDelivery, enqueue, OBSERVATION, parseMeasurement, parseOutbox, type Measurement } from './reset-delivery.ts';
+import { createDelivery, enqueue, EVENT, FREQUENCY_MS, parseMeasurement, parseOutbox, type Measurement } from './reset-delivery.ts';
+import { parseHealth, recordHealth, scheduleFor, type HealthState, type Round } from './reset-health.ts';
 
-const FREQUENCY_MS = 2 * DURATION_MS.MINUTE;
 const POLL = { current: 'current', stale: 'stale', interrupted: 'interrupted' } as const;
 
 interface Polling {
@@ -21,10 +21,9 @@ export type ResetTracking = Awaited<ReturnType<typeof createResetTracking>>;
 
 type Trigger = { since: number } & ({ key: string } | { platform: AddableProviderId });
 type Watch = Trigger & { complete: boolean };
-interface State {
+interface State extends HealthState {
   list: AnnouncementList | null;
   watches: Watch[];
-  outbox: Measurement[];
 }
 
 function parseState(value: unknown): State {
@@ -39,14 +38,19 @@ function parseState(value: unknown): State {
     }
     throw new Error('Invalid watch');
   });
-  return { list, watches, outbox: value.outbox === undefined ? [] : parseOutbox(value.outbox) };
+  return {
+    list,
+    watches,
+    health: value.health === undefined ? [] : parseHealth(value.health),
+    outbox: value.outbox === undefined ? [] : parseOutbox(value.outbox)
+  };
 }
 
 async function load(file: string): Promise<State> {
   try {
     return parseState(parseJson(await fs.readFile(file, 'utf8')));
   } catch (error) {
-    if (systemErrorCode(error) === 'ENOENT') return { list: null, watches: [], outbox: [] };
+    if (systemErrorCode(error) === 'ENOENT') return { list: null, watches: [], health: [], outbox: [] };
   }
   throw new Error('Invalid reset tracking state');
 }
@@ -64,11 +68,11 @@ function reconcile(state: State, list: AnnouncementList, now: number): State {
   }
   const active = new Map(list.events.filter(e => activeAt(e, now)).map(e => [e.key, e]));
   const outbox = state.outbox.filter(entry => {
-    if (entry.platform !== 'claude') return true;
+    if (entry.event !== EVENT.observation || entry.platform !== 'claude') return true;
     const key = entry.announcement;
     return key !== null && active.has(key) && isDeepStrictEqual(previous.get(key), active.get(key));
   });
-  return { list, watches, outbox };
+  return { ...state, list, watches, outbox };
 }
 
 interface Window {
@@ -179,7 +183,7 @@ function assess(current: State, history: ResetHistory, pending: readonly Pending
     let last = first.last;
     if (summary.observation) {
       const packet = parseMeasurement({
-        event: OBSERVATION,
+        event: EVENT.observation,
         platform: scope.provider,
         rollout,
         announcement: event?.key ?? null,
@@ -215,33 +219,65 @@ export async function createResetTracking(file: string, clock: Clock, request: t
   let writing: Promise<unknown> = Promise.resolve();
 
   // Compare with the last durable version inside the queue, after the network wait.
-  function update(change: (current: State) => State | null) {
+  function update(change: (current: State) => State) {
     const pending = writing.then(async () => {
       const next = change(state);
-      if (!next) return false;
-      if (isDeepStrictEqual(next, state)) return true;
+      if (isDeepStrictEqual(next, state)) return;
       await writeFileAtomic(file, JSON.stringify(next));
       state = next;
       changed?.();
-      return true;
     });
     writing = pending.catch(() => undefined);
     return pending;
   }
 
-  async function poll() {
+  type Routine = (platform: AddableProviderId, at: number) => number | null;
+  let routine: Routine = () => null;
+
+  function scheduled(current: State, platform: AddableProviderId, at: number) {
+    const normal = routine(platform, at);
+    if (normal === null) return null;
+    const { next, active } = rapidPlan(current, platform, at);
+    return scheduleFor(platform, at, normal, next, active);
+  }
+
+  function calendars(current: State, source: 'poll' | 'settings' = 'poll') {
+    const at = clock();
+    let next = current;
+    for (const { schedule } of current.health) {
+      const plan = scheduled(current, schedule.platform, at);
+      if (!plan) continue;
+      // Settings can move a future deadline. A missed deadline stays due
+      // until a new reading or a change of monitoring mode.
+      const mayPostpone = source === 'settings' && at < schedule.nextCheckAt;
+      if (!mayPostpone && plan.event === schedule.event && plan.nextCheckAt >= schedule.nextCheckAt) continue;
+      next = { ...next, ...recordHealth(next, plan) };
+    }
+    return next;
+  }
+
+  function reschedule(nextRoutine: Routine) {
+    routine = nextRoutine;
+    return update(current => calendars(current, 'settings'));
+  }
+
+  async function poll(): Promise<(typeof POLL)[keyof typeof POLL]> {
     try {
-      const list = await requestList(request);
-      const applied = await update(current => {
+      const list = await requestList(request).catch(() => null);
+      let status: (typeof POLL)[keyof typeof POLL] = POLL.interrupted;
+      await update(current => {
+        // Watches can expire even when the public feed is unreachable.
+        if (!list) return calendars(current);
         const old = current.list;
         if (old && (list.epoch < old.epoch || (list.epoch === old.epoch && list.revision < old.revision))) {
-          return null;
+          status = POLL.stale;
+          return calendars(current);
         }
-        if (old?.epoch === list.epoch && old.revision === list.revision && !isDeepStrictEqual(list, old))
-          throw new Error('Conflicting announcement list');
-        return reconcile(current, list, clock());
+        if (old?.epoch === list.epoch && old.revision === list.revision && !isDeepStrictEqual(list, old)) return calendars(current);
+        status = POLL.current;
+        return calendars(reconcile(current, list, clock()));
       });
-      return applied ? POLL.current : POLL.stale;
+      return status;
     } catch {
       // Network, JSON and filesystem errors can contain private response or path fragments.
       return POLL.interrupted;
@@ -264,16 +300,18 @@ export async function createResetTracking(file: string, clock: Clock, request: t
   // Plan and model names are used only while the evidence chain is in memory.
   // A restart retains the bounded schedule, never the identity of a sample.
   const pendingSignals = new Map<AddableProviderId, Pending[]>();
-  async function measure(platform: AddableProviderId, history: ResetHistory, fresh: readonly ResetSignal[]) {
+  async function measure(platform: AddableProviderId, history: ResetHistory, fresh: readonly ResetSignal[], round: Round) {
     const added = fresh.map(signal => ({ signal, since: signal.at, rollout: randomUUID() }));
     const pending = [...(pendingSignals.get(platform) ?? []), ...added].sort((a, b) => a.since - b.since || a.signal.at - b.signal.at);
-    if (!pending.length) return;
     pendingSignals.set(platform, pending);
     let remaining: Pending[] = [];
     await update(current => {
-      const assessment = assess(current, history, pending, clock());
+      const at = clock();
+      const assessment = assess(current, history, pending, at);
       remaining = assessment.remaining;
-      return assessment.next;
+      const { next } = assessment;
+      const plan = scheduled(next, platform, at);
+      return plan ? { ...next, ...recordHealth(next, plan, round) } : next;
     });
     // Only discard evidence after its completion has reached durable storage.
     pendingSignals.set(platform, remaining);
@@ -288,20 +326,25 @@ export async function createResetTracking(file: string, clock: Clock, request: t
     changed?.();
   }
 
-  function nextRead(platform: AddableProviderId) {
+  function rapidPlan(current: State, platform: AddableProviderId, at: number) {
     const last = lastRead.get(platform);
     let next: number | null = null;
-    for (const window of windows(state, clock())) {
+    let active = false;
+    for (const window of windows(current, at)) {
       if (window.platform !== platform) continue;
+      if (window.from <= at) active = true;
       const due = last === undefined || last.through < window.from ? window.from : last.at + FREQUENCY_MS;
       if (due < window.until && (next === null || due < next)) next = due;
     }
-    return next;
+    return { next, active };
+  }
+
+  function nextRead(platform: AddableProviderId) {
+    return rapidPlan(state, platform, clock()).next;
   }
 
   function watching(platform: AddableProviderId) {
-    const now = clock();
-    return windows(state, now).some(w => w.platform === platform && w.from <= now);
+    return rapidPlan(state, platform, clock()).active;
   }
 
   function start({ refresh, report }: Polling) {
@@ -385,11 +428,12 @@ export async function createResetTracking(file: string, clock: Clock, request: t
   const deliver = createDelivery(clock, request, {
     first: () => state.outbox[0],
     allowed: entry =>
+      entry.event !== EVENT.observation ||
       entry.platform !== 'claude' ||
       active().some(e => e.platform === entry.platform && e.key === entry.announcement && e.announcedAt <= entry.firstSeenAt),
     // A correction can revoke the head while its response is in flight.
     remove: entry => update(current => (current.outbox[0] === entry ? { ...current, outbox: current.outbox.slice(1) } : current))
   });
 
-  return { poll, active, deliver, candidate, complete, measure, read, nextRead, watching, start };
+  return { poll, active, deliver, candidate, complete, measure, reschedule, read, nextRead, watching, start };
 }

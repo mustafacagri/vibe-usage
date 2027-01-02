@@ -10,7 +10,9 @@ const POST = 'POST';
 const TIMEOUT_MS = 10 * DURATION_MS.SECOND;
 const MAX_DELAY_MS = 15 * DURATION_MS.MINUTE;
 const MAX_PENDING = 16_384;
-export const OBSERVATION = 'observation';
+export const EVENT = { observation: 'observation', check: 'check', routine: 'routine', frequent: 'frequent' } as const;
+export const MAX_WAIT_MS = 28 * DURATION_MS.HOUR;
+export const FREQUENCY_MS = 2 * DURATION_MS.MINUTE;
 const DELIVERY = { current: 'current', interrupted: 'interrupted', blocked: 'blocked' } as const;
 type Status = (typeof DELIVERY)[keyof typeof DELIVERY];
 
@@ -24,14 +26,29 @@ function requireValid(condition: unknown): asserts condition {
 }
 
 export function parseMeasurement(input: unknown) {
-  requireValid(isObject(input) && Object.keys(input).length === 11);
-  const { event, platform, rollout, announcement, at, firstSeenAt, lastSeenAt, seen, checked, unused, unchecked } = input;
-  requireValid(event === OBSERVATION && isOneOf(ADDABLE_ACCOUNT_PROVIDERS, platform));
+  requireValid(isObject(input));
+  const size = Object.keys(input).length;
+  const { event, platform, at, checked, unchecked } = input;
+  requireValid(isOneOf(ADDABLE_ACCOUNT_PROVIDERS, platform) && validInstant(at));
+  if (event !== EVENT.observation) {
+    const { nextCheckAt, lastSuccessAt } = input;
+    requireValid(validInstant(nextCheckAt) && nextCheckAt >= at && nextCheckAt <= at + MAX_WAIT_MS);
+    if (event === EVENT.check) {
+      requireValid(size === 7 && counter(checked) && counter(unchecked) && counter(checked + unchecked) && checked + unchecked > 0);
+      requireValid(lastSuccessAt === null ? checked === 0 : validInstant(lastSuccessAt) && lastSuccessAt <= at);
+      return { event, platform, at, lastSuccessAt, nextCheckAt, checked, unchecked } as const;
+    }
+    requireValid(size === 4 && (event === EVENT.routine || event === EVENT.frequent));
+    requireValid(event !== EVENT.frequent || nextCheckAt <= at + FREQUENCY_MS);
+    return { event, platform, at, nextCheckAt } as const;
+  }
+  requireValid(size === 11);
+  const { rollout, announcement, firstSeenAt, lastSeenAt, seen, unused } = input;
   requireValid(validEventKey(rollout) && (validEventKey(announcement) || (announcement === null && platform !== 'claude')));
-  requireValid(validInstant(at) && validInstant(firstSeenAt) && validInstant(lastSeenAt) && firstSeenAt <= lastSeenAt && lastSeenAt <= at);
+  requireValid(validInstant(firstSeenAt) && validInstant(lastSeenAt) && firstSeenAt <= lastSeenAt && lastSeenAt <= at);
   requireValid(counter(seen) && counter(checked) && counter(unused) && counter(unchecked));
   requireValid(seen >= (platform === 'claude' ? 1 : 2) && seen <= checked && counter(checked + unused + unchecked));
-  return { event, platform, rollout, announcement, at, firstSeenAt, lastSeenAt, seen, checked, unused, unchecked };
+  return { event, platform, rollout, announcement, at, firstSeenAt, lastSeenAt, seen, checked, unused, unchecked } as const;
 }
 
 export type Measurement = ReturnType<typeof parseMeasurement>;
