@@ -18,7 +18,11 @@ function requireValid(condition: unknown): asserts condition {
   if (!condition) throw new Error('Invalid announcement list');
 }
 
-function counter(value: unknown): value is number {
+export function validEventKey(value: unknown): value is string {
+  return typeof value === 'string' && KEY.test(value);
+}
+
+export function counter(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
@@ -30,7 +34,7 @@ export function validInstant(value: unknown): value is number {
 function parseEvent(input: unknown) {
   requireValid(isObject(input) && Object.keys(input).length === 7);
   const { key, platform, scope, status, announcedAt, targetAt, expiresAt } = input;
-  requireValid(typeof key === 'string' && KEY.test(key));
+  requireValid(validEventKey(key));
   requireValid(isOneOf(ADDABLE_ACCOUNT_PROVIDERS, platform) && isOneOf(Object.values(STATUS), status));
   requireValid(validInstant(announcedAt) && (targetAt === null || validInstant(targetAt)));
   requireValid(validInstant(expiresAt) && expiresAt === (targetAt ?? announcedAt) + DURATION_MS.DAY);

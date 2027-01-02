@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { ADDABLE_ACCOUNT_PROVIDERS, DURATION_MS, isOneOf, type AddableProviderId } from '../shared/catalog.ts';
@@ -6,6 +7,7 @@ import type { ResetHistory, ResetSignal } from './reset-history.ts';
 import { systemErrorCode } from './errors.ts';
 import { isObject, parseJson, writeFileAtomic } from './files.ts';
 import { activeAt, parseList, requestList, validInstant, type AnnouncementList } from './reset-announcements.ts';
+import { createDelivery, enqueue, OBSERVATION, parseMeasurement, parseOutbox, type Measurement } from './reset-delivery.ts';
 
 const FREQUENCY_MS = 2 * DURATION_MS.MINUTE;
 const POLL = { current: 'current', stale: 'stale', interrupted: 'interrupted' } as const;
@@ -22,6 +24,7 @@ type Watch = Trigger & { complete: boolean };
 interface State {
   list: AnnouncementList | null;
   watches: Watch[];
+  outbox: Measurement[];
 }
 
 function parseState(value: unknown): State {
@@ -36,14 +39,14 @@ function parseState(value: unknown): State {
     }
     throw new Error('Invalid watch');
   });
-  return { list, watches };
+  return { list, watches, outbox: value.outbox === undefined ? [] : parseOutbox(value.outbox) };
 }
 
 async function load(file: string): Promise<State> {
   try {
     return parseState(parseJson(await fs.readFile(file, 'utf8')));
   } catch (error) {
-    if (systemErrorCode(error) === 'ENOENT') return { list: null, watches: [] };
+    if (systemErrorCode(error) === 'ENOENT') return { list: null, watches: [], outbox: [] };
   }
   throw new Error('Invalid reset tracking state');
 }
@@ -59,7 +62,13 @@ function reconcile(state: State, list: AnnouncementList, now: number): State {
     if (old && isDeepStrictEqual(previous.get(event.key), event)) watches.push(old);
     else watches.push({ key: event.key, since: now, complete: false });
   }
-  return { list, watches };
+  const active = new Map(list.events.filter(e => activeAt(e, now)).map(e => [e.key, e]));
+  const outbox = state.outbox.filter(entry => {
+    if (entry.platform !== 'claude') return true;
+    const key = entry.announcement;
+    return key !== null && active.has(key) && isDeepStrictEqual(previous.get(key), active.get(key));
+  });
+  return { list, watches, outbox };
 }
 
 interface Window {
@@ -102,12 +111,12 @@ function addCandidate(current: State, platform: AddableProviderId, since: number
   const watches = current.watches.filter(w => 'key' in w || now < w.since + DURATION_MS.DAY);
   if (since <= now && now < since + DURATION_MS.DAY && !watches.some(w => matches(w, { platform, since })))
     watches.push({ platform, since, complete: false });
-  return { list: current.list, watches };
+  return { ...current, watches };
 }
 
 function finish(current: State, trigger: Trigger): State {
   return {
-    list: current.list,
+    ...current,
     watches: current.watches.map(w => (matches(w, trigger) ? { ...w, complete: true } : w))
   };
 }
@@ -138,23 +147,26 @@ function link(events: ReturnType<typeof openEvents>, { scope, plan, at }: ResetS
 interface Pending {
   signal: ResetSignal;
   since: number;
+  rollout: string;
+  last?: Measurement;
 }
 
 function assess(current: State, history: ResetHistory, pending: readonly Pending[], now: number) {
   const events = openEvents(current, now);
-  const groups = new Map<string, { first: Pending; event: ReturnType<typeof link>; plans: Map<string, ResetSignal> }>();
+  const groups = new Map<string, { first: Pending; event: ReturnType<typeof link>; plans: Map<string, Pending> }>();
   for (const entry of pending) {
     const { signal, since } = entry;
     if (since > now || now >= since + DURATION_MS.DAY) continue;
     const event = link(events, signal);
     const id = JSON.stringify([signal.scope.minutes, signal.scope.group, event?.key]);
-    const group = groups.get(id) ?? { first: entry, event, plans: new Map<string, ResetSignal>() };
+    const group = groups.get(id) ?? { first: entry, event, plans: new Map<string, Pending>() };
     // Preserve each plan for a late announcement, with one fixed start for the rollout.
-    if (!group.plans.has(signal.plan)) group.plans.set(signal.plan, signal);
+    if (!group.plans.has(signal.plan)) group.plans.set(signal.plan, entry);
     groups.set(id, group);
   }
   let next = current;
   const results = [];
+  const additions: Measurement[] = [];
   const remaining: Pending[] = [];
   for (const { first, event, plans } of groups.values()) {
     const { signal, since } = first;
@@ -163,8 +175,29 @@ function assess(current: State, history: ResetHistory, pending: readonly Pending
     const target = event?.scope.plan ? { ...scope, plan: event.scope.plan } : scope;
     const summary = history.summary(target, { since: signal.at, now, announced: event !== undefined });
     results.push({ platform: scope.provider, event, since, complete: summary.complete });
+    const { rollout } = first;
+    let last = first.last;
+    if (summary.observation) {
+      const packet = parseMeasurement({
+        event: OBSERVATION,
+        platform: scope.provider,
+        rollout,
+        announcement: event?.key ?? null,
+        at: now,
+        ...summary.observation
+      });
+      // No new observation when only the polling clock moved.
+      if (!last || !isDeepStrictEqual({ ...last, at: now }, packet)) {
+        additions.push(packet);
+        last = packet;
+      }
+    }
     if (!summary.complete) {
-      for (const member of plans.values()) remaining.push({ signal: member, since });
+      // A late plan-specific announcement can split a previously shared scope.
+      for (const member of plans.values()) {
+        if (member === first && last) remaining.push({ signal, since, rollout, last });
+        else remaining.push({ ...member, since });
+      }
     }
   }
   for (const { platform, event, since, complete } of results) {
@@ -172,7 +205,7 @@ function assess(current: State, history: ResetHistory, pending: readonly Pending
     if (event && results.every(r => r.event?.key !== event.key || r.complete)) next = finish(next, event);
     if (results.every(r => r.since !== since || r.complete)) next = finish(next, { platform, since });
   }
-  return { next, remaining };
+  return { next: { ...next, outbox: enqueue(next.outbox, additions) }, remaining };
 }
 
 export async function createResetTracking(file: string, clock: Clock, request: typeof fetch = fetch) {
@@ -232,7 +265,7 @@ export async function createResetTracking(file: string, clock: Clock, request: t
   // A restart retains the bounded schedule, never the identity of a sample.
   const pendingSignals = new Map<AddableProviderId, Pending[]>();
   async function measure(platform: AddableProviderId, history: ResetHistory, fresh: readonly ResetSignal[]) {
-    const added = fresh.map(signal => ({ signal, since: signal.at }));
+    const added = fresh.map(signal => ({ signal, since: signal.at, rollout: randomUUID() }));
     const pending = [...(pendingSignals.get(platform) ?? []), ...added].sort((a, b) => a.since - b.since || a.signal.at - b.signal.at);
     if (!pending.length) return;
     pendingSignals.set(platform, pending);
@@ -349,5 +382,14 @@ export async function createResetTracking(file: string, clock: Clock, request: t
     return { resume, stop };
   }
 
-  return { poll, active, candidate, complete, measure, read, nextRead, watching, start };
+  const deliver = createDelivery(clock, request, {
+    first: () => state.outbox[0],
+    allowed: entry =>
+      entry.platform !== 'claude' ||
+      active().some(e => e.platform === entry.platform && e.key === entry.announcement && e.announcedAt <= entry.firstSeenAt),
+    // A correction can revoke the head while its response is in flight.
+    remove: entry => update(current => (current.outbox[0] === entry ? { ...current, outbox: current.outbox.slice(1) } : current))
+  });
+
+  return { poll, active, deliver, candidate, complete, measure, read, nextRead, watching, start };
 }
