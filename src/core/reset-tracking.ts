@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { ADDABLE_ACCOUNT_PROVIDERS, DURATION_MS, isOneOf, type AddableProviderId } from '../shared/catalog.ts';
 import type { Clock } from '../providers/common.ts';
+import type { ResetHistory, ResetSignal } from './reset-history.ts';
 import { systemErrorCode } from './errors.ts';
 import { isObject, parseJson, writeFileAtomic } from './files.ts';
 import { activeAt, parseList, requestList, validInstant, type AnnouncementList } from './reset-announcements.ts';
@@ -97,9 +98,86 @@ function matches(watch: Watch, trigger: Trigger) {
   return 'key' in trigger ? 'key' in watch && watch.key === trigger.key : 'platform' in watch && watch.platform === trigger.platform;
 }
 
+function addCandidate(current: State, platform: AddableProviderId, since: number, now: number): State {
+  const watches = current.watches.filter(w => 'key' in w || now < w.since + DURATION_MS.DAY);
+  if (since <= now && now < since + DURATION_MS.DAY && !watches.some(w => matches(w, { platform, since })))
+    watches.push({ platform, since, complete: false });
+  return { list: current.list, watches };
+}
+
+function finish(current: State, trigger: Trigger): State {
+  return {
+    list: current.list,
+    watches: current.watches.map(w => (matches(w, trigger) ? { ...w, complete: true } : w))
+  };
+}
+
+function openEvents(current: State, now: number) {
+  const starts = new Map(current.watches.flatMap(w => ('key' in w && !w.complete ? [[w.key, w.since] as const] : [])));
+  return (
+    current.list?.events.flatMap(event => {
+      const since = starts.get(event.key);
+      return since !== undefined && activeAt(event, now) ? [{ ...event, since }] : [];
+    }) ?? []
+  );
+}
+
+function link(events: ReturnType<typeof openEvents>, { scope, plan, at }: ResetSignal) {
+  const matches = events.filter(
+    e =>
+      e.platform === scope.provider &&
+      e.announcedAt <= at &&
+      (e.scope.minutes === null || e.scope.minutes === scope.minutes) &&
+      (e.scope.group === null || e.scope.group === scope.group) &&
+      (e.scope.plan === null || e.scope.plan === plan)
+  );
+  // One refill must never corroborate two overlapping announcements.
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+interface Pending {
+  signal: ResetSignal;
+  since: number;
+}
+
+function assess(current: State, history: ResetHistory, pending: readonly Pending[], now: number) {
+  const events = openEvents(current, now);
+  const groups = new Map<string, { first: Pending; event: ReturnType<typeof link>; plans: Map<string, ResetSignal> }>();
+  for (const entry of pending) {
+    const { signal, since } = entry;
+    if (since > now || now >= since + DURATION_MS.DAY) continue;
+    const event = link(events, signal);
+    const id = JSON.stringify([signal.scope.minutes, signal.scope.group, event?.key]);
+    const group = groups.get(id) ?? { first: entry, event, plans: new Map<string, ResetSignal>() };
+    // Preserve each plan for a late announcement, with one fixed start for the rollout.
+    if (!group.plans.has(signal.plan)) group.plans.set(signal.plan, signal);
+    groups.set(id, group);
+  }
+  let next = current;
+  const results = [];
+  const remaining: Pending[] = [];
+  for (const { first, event, plans } of groups.values()) {
+    const { signal, since } = first;
+    const { scope } = signal;
+    next = addCandidate(next, scope.provider, since, now);
+    const target = event?.scope.plan ? { ...scope, plan: event.scope.plan } : scope;
+    const summary = history.summary(target, { since: signal.at, now, announced: event !== undefined });
+    results.push({ platform: scope.provider, event, since, complete: summary.complete });
+    if (!summary.complete) {
+      for (const member of plans.values()) remaining.push({ signal: member, since });
+    }
+  }
+  for (const { platform, event, since, complete } of results) {
+    if (!complete) continue;
+    if (event && results.every(r => r.event?.key !== event.key || r.complete)) next = finish(next, event);
+    if (results.every(r => r.since !== since || r.complete)) next = finish(next, { platform, since });
+  }
+  return { next, remaining };
+}
+
 export async function createResetTracking(file: string, clock: Clock, request: typeof fetch = fetch) {
   let state = await load(file);
-  const lastRead = new Map<AddableProviderId, number>();
+  const lastRead = new Map<AddableProviderId, { at: number; through: number }>();
   let changed: (() => void) | undefined;
   let writing: Promise<unknown> = Promise.resolve();
 
@@ -143,24 +221,37 @@ export async function createResetTracking(file: string, clock: Clock, request: t
   }
 
   function candidate(platform: AddableProviderId, since: number) {
-    return update(current => {
-      const now = clock();
-      const watches = current.watches.filter(w => 'key' in w || now < w.since + DURATION_MS.DAY);
-      if (since <= now && now < since + DURATION_MS.DAY && !watches.some(w => matches(w, { platform, since })))
-        watches.push({ platform, since, complete: false });
-      return { list: current.list, watches };
-    });
+    return update(current => addCandidate(current, platform, since, clock()));
   }
 
   function complete(trigger: Trigger) {
-    return update(current => ({
-      list: current.list,
-      watches: current.watches.map(w => (matches(w, trigger) ? { ...w, complete: true } : w))
-    }));
+    return update(current => finish(current, trigger));
   }
 
-  function read(platform: AddableProviderId, at: number) {
-    lastRead.set(platform, Math.max(at, lastRead.get(platform) ?? 0));
+  // Plan and model names are used only while the evidence chain is in memory.
+  // A restart retains the bounded schedule, never the identity of a sample.
+  const pendingSignals = new Map<AddableProviderId, Pending[]>();
+  async function measure(platform: AddableProviderId, history: ResetHistory, fresh: readonly ResetSignal[]) {
+    const added = fresh.map(signal => ({ signal, since: signal.at }));
+    const pending = [...(pendingSignals.get(platform) ?? []), ...added].sort((a, b) => a.since - b.since || a.signal.at - b.signal.at);
+    if (!pending.length) return;
+    pendingSignals.set(platform, pending);
+    let remaining: Pending[] = [];
+    await update(current => {
+      const assessment = assess(current, history, pending, clock());
+      remaining = assessment.remaining;
+      return assessment.next;
+    });
+    // Only discard evidence after its completion has reached durable storage.
+    pendingSignals.set(platform, remaining);
+  }
+
+  function read(platform: AddableProviderId, at: number, through = at) {
+    // A batch can encounter several triggers. It serves them all, but its
+    // first trigger sets the clock for the next round.
+    const last = lastRead.get(platform);
+    if (last && at < last.at) return;
+    lastRead.set(platform, { at, through: Math.max(through, last?.through ?? 0) });
     changed?.();
   }
 
@@ -169,7 +260,7 @@ export async function createResetTracking(file: string, clock: Clock, request: t
     let next: number | null = null;
     for (const window of windows(state, clock())) {
       if (window.platform !== platform) continue;
-      const due = last === undefined || last < window.from ? window.from : last + FREQUENCY_MS;
+      const due = last === undefined || last.through < window.from ? window.from : last.at + FREQUENCY_MS;
       if (due < window.until && (next === null || due < next)) next = due;
     }
     return next;
@@ -258,5 +349,5 @@ export async function createResetTracking(file: string, clock: Clock, request: t
     return { resume, stop };
   }
 
-  return { poll, active, candidate, complete, read, nextRead, watching, start };
+  return { poll, active, candidate, complete, measure, read, nextRead, watching, start };
 }

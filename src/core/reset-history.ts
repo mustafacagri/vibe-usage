@@ -6,7 +6,7 @@ import type { Account, QuotaWindow } from '../shared/types.ts';
 import { asArray, isObject, parseJson, writeFileAtomic } from './files.ts';
 import { HISTORY_RETENTION_MS } from './history.ts';
 import { normalizeWindow, safeEmail, safePlan } from './model.ts';
-import { summarizeReset, type ResetPeriod, type ResetSample } from './reset-evidence.ts';
+import { classifyReset, summarizeReset, type ResetPeriod, type ResetSample } from './reset-evidence.ts';
 
 type Minutes = typeof MINUTES.WEEK | typeof MINUTES.FIVE_HOURS;
 type Scope = { plan?: string } & (
@@ -14,13 +14,19 @@ type Scope = { plan?: string } & (
   | { provider: 'antigravity'; minutes: typeof MINUTES.WEEK; group: string }
 );
 
+export interface ResetSignal {
+  scope: Scope;
+  at: number;
+  plan: string;
+}
+
 export interface ResetRead {
   at: number;
   result: FetchResult | null;
 }
 
 export interface ResetHistory {
-  record(provider: AddableProviderId, accounts: readonly Account[], reads: ReadonlyMap<string, ResetRead>): void;
+  record(provider: AddableProviderId, accounts: readonly Account[], reads: ReadonlyMap<string, ResetRead>): ResetSignal[];
   summary(scope: Scope, period: ResetPeriod): ReturnType<typeof summarizeReset>;
   flush(): Promise<void>;
 }
@@ -140,7 +146,31 @@ function capture(provider: AddableProviderId, read: ResetRead, previous: Profile
     limit.timeline.samples.push(timing(sample));
     limits.set(window.id, limit);
   }
+  // A missing, previously measured limit is not proof that its account
+  // stopped participating. Break the chain until the source reports it again.
+  if (prior && prior.plan === plan) {
+    for (const [id, limit] of prior.limits) {
+      if (!limits.has(id) && limit.timeline.samples.length && !result.removedWindowIds?.includes(id))
+        limits.set(id, { ...limit, evidence: [] });
+    }
+  }
   return { readable: true, identity, at, plan, limits };
+}
+
+function signals(provider: AddableProviderId, profile: Profile): ResetSignal[] {
+  const { plan, at } = profile;
+  if (!profile.readable || !plan) return [];
+  const result: ResetSignal[] = [];
+  for (const { group, timeline, evidence } of profile.limits.values()) {
+    const first = evidence.at(-1);
+    const before = evidence.at(-2);
+    if (!first || !before || classifyReset(provider, before, first).kind !== 'candidate') continue;
+    const minutes = timeline.minutes;
+    if (provider === 'antigravity') {
+      if (minutes === MINUTES.WEEK && group) result.push({ at, plan, scope: { provider, minutes, group } });
+    } else result.push({ at, plan, scope: { provider, minutes, ...(group ? { group } : {}) } });
+  }
+  return result;
 }
 
 // A restart keeps the anonymous timing series for inspection. It starts new
@@ -151,6 +181,7 @@ export async function createResetHistory(file: string, clock: Clock): Promise<Re
   let writing = Promise.resolve();
 
   function record(provider: AddableProviderId, accounts: readonly Account[], reads: ReadonlyMap<string, ResetRead>) {
+    const found: ResetSignal[] = [];
     const prior = profiles.get(provider);
     const current = new Map<string, Profile | null>();
     for (const account of accounts) {
@@ -158,8 +189,10 @@ export async function createResetHistory(file: string, clock: Clock): Promise<Re
       const read = reads.get(account.id);
       const profile = read ? capture(provider, read, old ?? undefined, archive) : (old ?? null);
       current.set(account.id, profile);
+      if (read && profile && profile !== old && profile.at === read.at) found.push(...signals(provider, profile));
     }
     profiles.set(provider, current);
+    return found;
   }
 
   function summary(scope: Scope, period: ResetPeriod) {

@@ -36,7 +36,7 @@ import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSe
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
 import { withSmartOrder } from './selection.ts';
 import type { ResetTracking } from './reset-tracking.ts';
-import type { ResetHistory, ResetRead } from './reset-history.ts';
+import type { ResetHistory, ResetRead, ResetSignal } from './reset-history.ts';
 import { isDue, readEveryMs } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
@@ -134,6 +134,7 @@ export interface ServiceOptions {
   measurementsPath?: string;
   resetHistory?: ResetHistory;
   resetTracking?: ResetTracking;
+  onResetError?: (reason: 'history' | 'tracking') => void;
   // For each tool that can, gets a fresh sign-in from the tool itself for an account whose saved
   // one expired; true when it did. A tool without one keeps an expired sign-in until it runs there.
   renewSignIn?: Partial<Record<ProviderId, (account: Account) => Promise<boolean>>>;
@@ -200,6 +201,7 @@ export async function createService({
   measurementsPath,
   resetHistory,
   resetTracking,
+  onResetError,
   renewSignIn,
   startWindow: startWindowFor,
   onChange,
@@ -847,21 +849,46 @@ export async function createService({
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
     const reads = resetHistory && canAddAccount(adapter.id) ? new Map<string, ResetRead>() : undefined;
-    const fetchAll = adapter.fetchAll?.bind(adapter);
-    if (fetchAll) {
-      const attemptedAt = clock();
-      const accounts = toRead.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
-      if (accounts.length) {
-        const readings = await readWithinBudget(adapter, accounts, context => fetchAll(accounts, context)).catch(
-          (error: unknown) => new Map(accounts.map(a => [a.id, { kind: 'failed' as const, error }]))
-        );
-        for (const account of accounts) {
-          const reading = readings.get(account.id) ?? { kind: 'failed', error: new ProviderError('invalid_response') };
-          applyReading(adapter, provider, account, generation, reading, attemptedAt, reads);
+    async function fetchBatch(batch: MeasuredAccount[], target: ProviderState) {
+      const fetchAll = adapter.fetchAll?.bind(adapter);
+      if (fetchAll) {
+        const attemptedAt = clock();
+        const accounts = batch.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
+        if (accounts.length) {
+          const readings = await readWithinBudget(adapter, accounts, context => fetchAll(accounts, context)).catch(
+            (error: unknown) => new Map(accounts.map(a => [a.id, { kind: 'failed' as const, error }]))
+          );
+          for (const account of accounts) {
+            const reading = readings.get(account.id) ?? { kind: 'failed', error: new ProviderError('invalid_response') };
+            applyReading(adapter, target, account, generation, reading, attemptedAt, reads);
+          }
         }
+      } else await Promise.all(batch.map(account => refreshAccount(adapter, target, account, generation, reads)));
+    }
+
+    await fetchBatch(toRead, provider);
+    if (reads?.size && resetHistory && canAddAccount(adapter.id)) {
+      const platform = adapter.id;
+      const signals: ResetSignal[] = resetHistory.record(platform, provider.accounts, reads);
+      // Extend a partial round in place so the triggering account cannot be
+      // read twice, even when the timer joins this refresh.
+      if (resetTracking && (signals.length || resetTracking.watching(platform))) {
+        const scheduled = new Set(toRead.map(a => a.id));
+        const remaining = provider.accounts.filter(a => !scheduled.has(a.id));
+        if (remaining.length) {
+          reads.clear();
+          await fetchBatch(remaining, provider);
+          signals.push(...resetHistory.record(platform, provider.accounts, reads));
+        }
+        const times = signals.map(s => s.at);
+        resetTracking.read(platform, times.length ? Math.min(...times) : now, Math.max(now, ...times));
       }
-    } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation, reads)));
-    if (reads?.size && canAddAccount(adapter.id)) resetHistory?.record(adapter.id, provider.accounts, reads);
+      // A local recording failure must not suppress the normal quota update.
+      await Promise.all([
+        resetTracking?.measure(platform, resetHistory, signals).catch(() => onResetError?.('tracking')),
+        resetHistory.flush().catch(() => onResetError?.('history'))
+      ]);
+    }
 
     await early;
     await markActiveSignIns(adapter, provider);
