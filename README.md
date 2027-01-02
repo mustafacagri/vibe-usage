@@ -412,7 +412,8 @@ encoded as 64 lowercase hex characters. Never put the key itself in a command, e
 Start the desktop process with the path set. Missing or invalid configuration leaves measurement off.
 To disable measurement, quit and restart without the variable. For rotation, provision the new version at the
 server, replace the private file, restart the desktop and retire the old version at the server. Revoke a
-compromised version immediately.
+compromised version immediately. Changing the version drops pending local confirmation evidence.
+The delivery queue and active monitoring schedule survive rotation.
 
 In Diagnostics, `resetSetup` indicates invalid credentials, file access or unreadable state. `resetHistory` and
 `resetTracking` indicate a local storage failure. Check permissions and disk space. `resetFeed` indicates that

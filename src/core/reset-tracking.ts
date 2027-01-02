@@ -8,6 +8,7 @@ import { systemErrorCode } from './errors.ts';
 import { isObject, parseJson, writeFileAtomic } from './files.ts';
 import { activeAt, parseList, requestList, validInstant, type AnnouncementList } from './reset-announcements.ts';
 import { createDelivery, enqueue, EVENT, FREQUENCY_MS, parseMeasurement, parseOutbox, type Measurement } from './reset-delivery.ts';
+import { parseCheckpoints, type Pending, type Recovery, type Checkpoint } from './reset-recovery.ts';
 import { parseHealth, recordHealth, scheduleFor, type HealthState, type Round } from './reset-health.ts';
 
 const POLL = { current: 'current', stale: 'stale', interrupted: 'interrupted' } as const;
@@ -26,6 +27,7 @@ type Watch = Trigger & { complete: boolean };
 interface State extends HealthState {
   list: AnnouncementList | null;
   watches: Watch[];
+  checkpoints: Checkpoint[];
 }
 
 function parseState(value: unknown): State {
@@ -43,6 +45,7 @@ function parseState(value: unknown): State {
   return {
     list,
     watches,
+    checkpoints: parseCheckpoints(value.checkpoints),
     health: value.health === undefined ? [] : parseHealth(value.health),
     outbox: value.outbox === undefined ? [] : parseOutbox(value.outbox)
   };
@@ -52,7 +55,7 @@ async function load(file: string): Promise<State> {
   try {
     return parseState(parseJson(await fs.readFile(file, 'utf8')));
   } catch (error) {
-    if (systemErrorCode(error) === 'ENOENT') return { list: null, watches: [], health: [], outbox: [] };
+    if (systemErrorCode(error) === 'ENOENT') return { list: null, watches: [], checkpoints: [], health: [], outbox: [] };
   }
   throw new Error('Invalid reset tracking state');
 }
@@ -65,14 +68,19 @@ function reconcile(state: State, list: AnnouncementList, now: number): State {
     if (!activeAt(event, now)) continue;
     const old = starts.get(event.key);
     // Restoring the server or publishing a different event must not restart this clock.
-    if (old && isDeepStrictEqual(previous.get(event.key), event)) watches.push(old);
-    else watches.push({ key: event.key, since: now, complete: false });
+    watches.push(old ?? { key: event.key, since: now, complete: false });
   }
   const active = new Map(list.events.filter(e => activeAt(e, now)).map(e => [e.key, e]));
   const outbox = state.outbox.filter(entry => {
     if (entry.event !== EVENT.observation || entry.platform !== 'claude') return true;
     const key = entry.announcement;
-    return key !== null && active.has(key) && isDeepStrictEqual(previous.get(key), active.get(key));
+    if (key === null) return false;
+    const event = active.get(key);
+    return (
+      event?.platform === entry.platform &&
+      event.announcedAt <= entry.firstSeenAt &&
+      isDeepStrictEqual(previous.get(key)?.scope, event.scope)
+    );
   });
   return { ...state, list, watches, outbox };
 }
@@ -147,50 +155,69 @@ function link(events: ReturnType<typeof openEvents>, { scope, plan, at }: ResetS
       (e.scope.plan === null || e.scope.plan === plan)
   );
   // One refill must never corroborate two overlapping announcements.
-  return matches.length === 1 ? matches[0] : undefined;
+  if (matches.length > 1) return null;
+  return matches[0];
 }
 
-interface Pending {
-  signal: ResetSignal;
-  since: number;
-  rollout: string;
-  last?: Measurement;
+function memberKey({ plan, at }: { plan?: string | undefined; at: number }) {
+  return JSON.stringify([plan, at]);
 }
 
 function assess(current: State, history: ResetHistory, pending: readonly Pending[], now: number) {
   const events = openEvents(current, now);
-  const groups = new Map<string, { first: Pending; event: ReturnType<typeof link>; plans: Map<string, Pending> }>();
+  const groups = new Map<string, { first: Pending; event: ReturnType<typeof link>; members: Map<string, Pending> }>();
   for (const entry of pending) {
     const { signal, since } = entry;
     if (since > now || now >= since + DURATION_MS.DAY) continue;
     const event = link(events, signal);
-    const id = JSON.stringify([signal.scope.minutes, signal.scope.group, event?.key]);
-    const group = groups.get(id) ?? { first: entry, event, plans: new Map<string, Pending>() };
-    // Preserve each plan for a late announcement, with one fixed start for the rollout.
-    if (!group.plans.has(signal.plan)) group.plans.set(signal.plan, entry);
+    const id = JSON.stringify([signal.scope.minutes, signal.scope.group, event === null ? 'ambiguous' : event?.key]);
+    const group = groups.get(id) ?? { first: entry, event, members: new Map<string, Pending>() };
+    // A later announcement can split signals of the same plan. Keep every
+    // distinct first-read time so a refill belongs to exactly one group.
+    const member = memberKey(signal);
+    if (!group.members.has(member)) group.members.set(member, entry);
     groups.set(id, group);
   }
   let next = current;
   const results = [];
   const additions: Measurement[] = [];
   const remaining: Pending[] = [];
-  for (const { first, event, plans } of groups.values()) {
+  for (const { first, event, members } of groups.values()) {
     const { signal, since } = first;
     const { scope } = signal;
     next = addCandidate(next, scope.provider, since, now);
+    if (event === null) {
+      // Overlap is not absence. Wait for disambiguation before publishing.
+      results.push({ event, complete: false });
+      for (const member of members.values()) remaining.push({ ...member, since });
+      continue;
+    }
     const target = event?.scope.plan ? { ...scope, plan: event.scope.plan } : scope;
-    const summary = history.summary(target, { since: signal.at, now, announced: event !== undefined });
-    results.push({ platform: scope.provider, event, since, complete: summary.complete });
+    const summary = history.summary(target, {
+      since: signal.at,
+      now,
+      announced: event !== undefined,
+      includes: sample => members.has(memberKey(sample))
+    });
     const { rollout } = first;
     let last = first.last;
-    if (summary.observation) {
+    // After a restart some previously confirmed chains may still be waiting
+    // for a verified login. Keep the durable observation until they return.
+    const observation = summary.observation;
+    const regressed =
+      last?.event === EVENT.observation &&
+      observation !== null &&
+      (observation.seen < last.seen || observation.firstSeenAt > last.firstSeenAt || observation.lastSeenAt < last.lastSeenAt);
+    const complete = summary.complete && !regressed;
+    results.push({ event, complete });
+    if (observation && !regressed) {
       const packet = parseMeasurement({
         event: EVENT.observation,
         platform: scope.provider,
         rollout,
         announcement: event?.key ?? null,
         at: now,
-        ...summary.observation
+        ...observation
       });
       // No new observation when only the polling clock moved.
       if (!last || !isDeepStrictEqual({ ...last, at: now }, packet)) {
@@ -198,23 +225,38 @@ function assess(current: State, history: ResetHistory, pending: readonly Pending
         last = packet;
       }
     }
-    if (!summary.complete) {
+    if (!complete) {
       // A late plan-specific announcement can split a previously shared scope.
-      for (const member of plans.values()) {
+      for (const member of members.values()) {
         if (member === first && last) remaining.push({ signal, since, rollout, last });
         else remaining.push({ ...member, since });
       }
     }
   }
-  for (const { platform, event, since, complete } of results) {
+  for (const { event, complete } of results) {
     if (!complete) continue;
     if (event && results.every(r => r.event?.key !== event.key || r.complete)) next = finish(next, event);
-    if (results.every(r => r.since !== since || r.complete)) next = finish(next, { platform, since });
+  }
+  // A revised list may merge two watches. Close both prior starts once
+  // their signals have finished or moved to the surviving earlier watch.
+  const open = new Set(remaining.map(entry => entry.since));
+  const closed = new Set(pending.map(entry => entry.since).filter(since => !open.has(since)));
+  const platform = pending[0]?.signal.scope.provider;
+  if (platform) {
+    next = {
+      ...next,
+      watches: next.watches.map(w => ('platform' in w && w.platform === platform && closed.has(w.since) ? { ...w, complete: true } : w))
+    };
   }
   return { next: { ...next, outbox: enqueue(next.outbox, additions) }, remaining };
 }
 
-export async function createResetTracking(file: string, clock: Clock, request: typeof fetch = fetch) {
+export async function createResetTracking(
+  file: string,
+  clock: Clock,
+  request: typeof fetch = fetch,
+  resume?: { recovery: Recovery; history: ResetHistory }
+) {
   let state = await load(file);
   const lastRead = new Map<AddableProviderId, { at: number; through: number }>();
   let changed: (() => void) | undefined;
@@ -248,7 +290,7 @@ export async function createResetTracking(file: string, clock: Clock, request: t
 
   function calendars(current: State, source: 'poll' | 'settings' = 'poll') {
     const at = clock();
-    let next = current;
+    let next = { ...current, checkpoints: current.checkpoints.filter(c => at < c.until && c.version === recovery?.version) };
     for (const { schedule } of current.health) {
       const plan = scheduled(current, schedule.platform, at);
       if (!plan) continue;
@@ -302,9 +344,16 @@ export async function createResetTracking(file: string, clock: Clock, request: t
     return update(current => finish(current, trigger));
   }
 
-  // Plan and model names are used only while the evidence chain is in memory.
-  // A restart retains the bounded schedule, never the identity of a sample.
   const pendingSignals = new Map<AddableProviderId, Pending[]>();
+  const recovery = resume?.recovery;
+  if (resume && recovery) {
+    for (const checkpoint of state.checkpoints) {
+      if (checkpoint.version !== recovery.version || clock() >= checkpoint.until) continue;
+      const { pending, chains } = recovery.restore(checkpoint);
+      pendingSignals.set(checkpoint.platform, pending);
+      resume.history.restore(checkpoint.platform, recovery, chains);
+    }
+  }
   async function measure(platform: AddableProviderId, history: ResetHistory, fresh: readonly ResetSignal[], round: Round) {
     const added = fresh.map(signal => ({ signal, since: signal.at, rollout: randomUUID() }));
     const pending = [...(pendingSignals.get(platform) ?? []), ...added].sort((a, b) => a.since - b.since || a.signal.at - b.signal.at);
@@ -314,7 +363,12 @@ export async function createResetTracking(file: string, clock: Clock, request: t
       const at = clock();
       const assessment = assess(current, history, pending, at);
       remaining = assessment.remaining;
-      const { next } = assessment;
+      const checkpoints = current.checkpoints.filter(c => c.platform !== platform && at < c.until);
+      if (recovery && remaining.length) {
+        const since = Math.min(...remaining.map(p => p.since));
+        checkpoints.push(recovery.checkpoint(platform, remaining, history.protect(platform, recovery, since)));
+      }
+      const next = { ...assessment.next, checkpoints };
       const plan = scheduled(next, platform, at);
       return plan ? { ...next, ...recordHealth(next, plan, round) } : next;
     });

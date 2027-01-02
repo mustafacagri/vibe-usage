@@ -928,3 +928,69 @@ test('a queued hidden platform does not block another platform or lose its own c
     [visible, initialCheck]
   );
 });
+
+test('two later refills cannot also complete an earlier rollout while the second announcement is ambiguous', async t => {
+  const { post, packets } = await receiver(t);
+  const { round, announce, tracking } = await setup(t, 'codex', [...spent, codex('c', 85)], post);
+  await announce(first, announcement);
+  const one = [codex('a', 0, deadline + 500_000), codex('b', 100), codex('c', 85)];
+  await round(first, one);
+  await round(follow, one);
+  const later = follow + 120_000;
+  const second = { ...announcement, key: other, announcedAt: later, expiresAt: later + 86_400_000 };
+  await announce(later, announcement, second);
+  const all = [...full, codex('c', 0, deadline + 500_000)];
+  await round(later, all);
+  await round(later + 120_000, all);
+  await tracking.deliver(device);
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)),
+    []
+  );
+  await announce(later + 180_000, second);
+  await round(later + 240_000, all);
+  await tracking.deliver(device);
+  assert.equal(packets.length, 1);
+  const packet = parseJson(packets[0]?.body ?? '');
+  assert.ok(isObject(packet));
+  assert.deepEqual(packet, {
+    ...observed,
+    rollout: packet.rollout,
+    announcement: other,
+    firstSeenAt: later,
+    lastSeenAt: later,
+    at: later + 240_000,
+    checked: 2,
+    unused: 1
+  });
+});
+
+test('adding a target does not discard an undelivered Claude confirmation', async t => {
+  const { post, packets } = await receiver(t);
+  const { round, announce, tracking } = await setup(t, 'claude', [claude(70)], post);
+  await announce(first, max);
+  await round(first, [claude(0)]);
+  await round(follow, [claude(0)]);
+  await announce(follow + 1, { ...max, targetAt: follow, expiresAt: follow + 86_400_000 });
+  await tracking.deliver(device);
+  assert.equal(packets.length, 1);
+  assert.equal(tracking.nextRead('claude'), null);
+});
+
+test('resolving an overlap in favor of the first announcement closes the shared candidate watch', async t => {
+  const { post, packets } = await receiver(t);
+  const { round, announce, tracking } = await setup(t, 'codex', spent, post);
+  await announce(first, announcement);
+  const one = [codex('a', 0, deadline + 500_000), codex('b', 100)];
+  await round(first, one);
+  await round(follow, one);
+  const later = follow + 120_000;
+  await announce(later, announcement, { ...announcement, key: other, announcedAt: later, expiresAt: later + 86_400_000 });
+  await round(later, full);
+  await round(later + 120_000, full);
+  await announce(later + 180_000, announcement);
+  await round(later + 240_000, full);
+  await tracking.deliver(device);
+  assert.equal(packets.length, 1);
+  assert.equal(tracking.nextRead('codex'), null);
+});

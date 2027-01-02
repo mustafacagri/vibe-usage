@@ -111,3 +111,15 @@ test('a used account that renewed on schedule cannot disappear from the denomina
   assert.equal(result.observation?.checked, 3);
   assert.equal(result.complete, false);
 });
+
+test('a rejected early clock cannot make a scheduled renewal a date-only reset, even across a period boundary', () => {
+  const baseline = { ...before, expectedAt: first.at + 60_000 };
+  const scheduled = { ...follow, expectedAt: follow.at + 604_800_000 };
+  const current = { ...scheduled, at: follow.at + 120_000 };
+  const series = [baseline, first, scheduled, current];
+  for (const since of [first.at, scheduled.at]) {
+    const result = summarizeReset('codex', [series, series], { ...period, now: current.at, since });
+    assert.equal(result.observation, null);
+    assert.equal(result.candidateAt, null);
+  }
+});

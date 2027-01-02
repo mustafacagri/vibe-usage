@@ -1,6 +1,6 @@
 import type { AddableProviderId } from '../shared/catalog.ts';
 
-// Only the full/used distinction is needed, and only in memory.
+// A reset requires only the full/used distinction. Never copy quota percentages.
 export interface ResetSample {
   at: number;
   expectedAt: number | null;
@@ -67,22 +67,29 @@ export interface ResetPeriod {
   since: number;
   now: number;
   announced: boolean;
+  includes?: (first: ResetSample) => boolean;
 }
 
-function accountEvidence(provider: AddableProviderId, samples: readonly ResetSample[], { since, now }: ResetPeriod) {
+export function accountEvidence(provider: AddableProviderId, samples: readonly ResetSample[], { since, now, includes }: ResetPeriod) {
   let before: ResetSample | undefined;
   let status: Verdict['kind'] = RESULT.insufficient;
   for (const [index, first] of samples.entries()) {
     if (first.at > now) break;
-    if (before && first.at >= since) {
+    if (before) {
       const next = samples[index + 1];
       const follow = next && next.at <= now ? next : undefined;
       const verdict = classifyReset(provider, before, first, follow);
-      // A later pair of zeros cannot turn a used or unknown baseline into an unused one.
-      if (verdict.kind !== RESULT.unused || before.at < since) status = verdict.kind;
-      // Do not reuse a bad deadline as the baseline of its own correction.
-      if (status === RESULT.rejected && follow?.expectedAt === before.expectedAt) continue;
-      if (status === RESULT.confirmed || status === RESULT.candidate) return { status, at: first.at };
+      // Even a rejected reading before this rollout cannot set the baseline
+      // for its own correction. Compare the next read with the last valid one.
+      if (verdict.kind === RESULT.rejected) continue;
+      if (first.at >= since) {
+        // A later pair of zeros cannot turn a used or unknown baseline into an unused one.
+        if (verdict.kind !== RESULT.unused || before.at < since) status = verdict.kind;
+        if (status === RESULT.confirmed || status === RESULT.candidate) {
+          if (!includes || includes(first)) return { status, at: first.at };
+          status = RESULT.unchanged;
+        }
+      }
     }
     before = first;
   }

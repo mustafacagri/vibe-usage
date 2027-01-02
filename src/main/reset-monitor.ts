@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { FaultLog } from '../core/faults.ts';
 import type { Device } from '../core/reset-delivery.ts';
 import { createResetHistory } from '../core/reset-history.ts';
+import { createRecovery } from '../core/reset-recovery.ts';
 import { createResetTracking } from '../core/reset-tracking.ts';
 import type { Service, ServiceOptions } from '../core/service.ts';
 import type { AddableProviderId } from '../shared/catalog.ts';
@@ -60,10 +61,11 @@ export async function createResetMonitor({ dataDir, deviceFile, faults, request 
 
   try {
     const device = await readDevice(deviceFile);
-    const [resetHistory, resetTracking] = await Promise.all([
-      createResetHistory(path.join(dataDir, 'reset-history.json'), Date.now),
-      createResetTracking(path.join(dataDir, 'reset-tracking.json'), Date.now, transport)
-    ]);
+    const resetHistory = await createResetHistory(path.join(dataDir, 'reset-history.json'), Date.now);
+    const resetTracking = await createResetTracking(path.join(dataDir, 'reset-tracking.json'), Date.now, transport, {
+      recovery: createRecovery(device),
+      history: resetHistory
+    });
     function onResetError(reason: 'history' | 'tracking') {
       fault(reason === 'history' ? 'resetHistory' : 'resetTracking');
     }

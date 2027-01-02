@@ -274,3 +274,65 @@ test('an invalid archive never includes file contents in a diagnostic', async t 
     { message: 'Invalid reset history' }
   );
 });
+
+test('a timeout after confirmation does not erase the earliest refill or credit the failed check', async t => {
+  const { round, history } = await setup(t, 'codex', 4);
+  const used = ['a', 'b', 'c', 'd'].map(k => quota(k, 93, deadline));
+  const refilled = ['a', 'b', 'c', 'd'].map(k => quota(k, k === 'a' ? 93 : 0, k === 'a' ? deadline : next));
+  await round(start, used);
+  await round(start + 60_000, [...used.slice(0, 3), quota('d', 0, next)]);
+  await round(start + 120_000, refilled);
+  await round(start + 180_000, refilled);
+  await round(period.now, refilled.slice(0, 3));
+  assert.deepEqual(history.summary(codex, period).observation, {
+    firstSeenAt: start + 60_000,
+    lastSeenAt: start + 120_000,
+    seen: 3,
+    checked: 4,
+    unused: 0,
+    unchecked: 0
+  });
+});
+
+test('a known out-of-scope plan cannot hold a Max confirmation open on timeout', async t => {
+  const { round, history } = await setup(t, 'claude', 2);
+  function usage(plan: string, utilization: number) {
+    return {
+      ...parseClaudeUsage({ five_hour: null, seven_day: { utilization, resets_at: new Date(deadline).toISOString() } }),
+      plan,
+      signedInAs: `${plan}@example.com`
+    };
+  }
+  await round(start, [usage('max', 75), usage('pro', 45)]);
+  await round(start + 120_000, [usage('max', 0)]);
+  await round(period.now, [usage('max', 0)]);
+  const result = history.summary({ provider: 'claude', minutes: 10080, plan: 'max' }, { ...period, announced: true });
+  assert.equal(result.unchecked, 0);
+  assert.equal(result.complete, true);
+});
+
+test('an incomplete response and missing limits cannot retract previous confirmations', async t => {
+  const { round, history } = await setup(t, 'codex', 4);
+  const keys = ['a', 'b', 'c', 'd'];
+  await round(
+    start,
+    keys.map(k => quota(k, 93, deadline))
+  );
+  const refilled = keys.map(k => quota(k, 0, next));
+  await round(start + 60_000, refilled);
+  await round(start + 120_000, refilled);
+  await round(period.now, [
+    { ...quota('a', 0, next), completeness: 'partial' },
+    { ...quota('b', 0, next), windows: [{ id: 'codex:primary', durationMinutes: 300, usedPercent: 20 }] },
+    { ...quota('c', 0, next), windows: [{ id: 'codex:secondary', durationMinutes: 10080, usedPercent: null }] },
+    quota('d', 0, next)
+  ]);
+  assert.deepEqual(history.summary(codex, period).observation, {
+    firstSeenAt: start + 60_000,
+    lastSeenAt: start + 60_000,
+    seen: 4,
+    checked: 4,
+    unchecked: 0,
+    unused: 0
+  });
+});

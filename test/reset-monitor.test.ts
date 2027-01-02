@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { randomBytes, createHmac } from 'node:crypto';
+import { randomBytes, createHmac, createSecretKey } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { createFaultLog } from '../src/core/faults.ts';
-import { parseJson } from '../src/core/files.ts';
+import { isObject, parseJson } from '../src/core/files.ts';
 import { createService } from '../src/core/service.ts';
 import { createResetMonitor } from '../src/main/reset-monitor.ts';
 import { account, tempDir } from './helpers/fixtures.ts';
@@ -266,4 +266,148 @@ test('quit aborts a pending feed and never dispatches work after a late answer',
   assert.equal(calls.length, 1);
   assert.deepEqual(reads, []);
   assert.deepEqual(faults.list(), []);
+});
+
+for (const change of ['none', 'login', 'plan', 'credit', 'key']) {
+  test(`only a verified follow-up can resume an early refill after a desktop restart (change=${change})`, async t => {
+    const config = await device(t);
+    const accounts = ['one', 'two'].map((name, i) =>
+      account({ id: `codex:private-${name}`, providerId: 'codex', primary: i === 0, configDir: path.join(config.dataDir, name) })
+    );
+    const packets: unknown[] = [];
+    const request: typeof fetch = (_url, options) => {
+      if (typeof options?.body === 'string') {
+        const body: unknown = JSON.parse(options.body);
+        if (body && typeof body === 'object' && 'event' in body && body.event === 'observation') packets.push(body);
+      }
+      return Promise.resolve(new Response(null, { status: 204 }));
+    };
+    async function open(restart: boolean) {
+      const monitor = await createResetMonitor({ ...config, request });
+      assert.ok(monitor);
+      const service = await createService({
+        ...monitor.options,
+        settingsPath: path.join(config.dataDir, 'settings.json'),
+        providers: [
+          {
+            id: 'codex',
+            discover: () => Promise.resolve(accounts),
+            fetch(profile) {
+              const changed = restart && profile.id === accounts[1]?.id;
+              const baseline = Date.now() === at;
+              return Promise.resolve({
+                accountKey: changed && change === 'login' ? 'other-private' : profile.id,
+                signedInAs: 'private@example.com',
+                plan: changed && change === 'plan' ? 'pro' : 'plus',
+                resetCredits: changed && change === 'credit' ? 1 : 2,
+                completeness: 'complete',
+                windows: [
+                  {
+                    id: 'secondary',
+                    durationMinutes: 10080,
+                    usedPercent: baseline ? 83.25 : 0,
+                    resetsAt: new Date(at + (baseline ? 3_600_000 : 4_800_000)).toISOString()
+                  }
+                ]
+              });
+            }
+          }
+        ]
+      });
+      return { service, tracking: monitor.options.resetTracking };
+    }
+    const initial = await open(false);
+    await initial.service.refresh();
+    t.mock.timers.tick(120_000);
+    await initial.service.refresh();
+    initial.service.dispose();
+    for (const name of ['reset-history.json', 'reset-tracking.json']) {
+      const saved = await fs.readFile(path.join(config.dataDir, name), 'utf8');
+      assert.doesNotMatch(saved, /private|percent|83\.25|plus|example.com/i);
+      assert.ok(!saved.includes(config.secret.toString('hex')));
+    }
+    if (change === 'key') await fs.writeFile(config.deviceFile, `18:${randomBytes(32).toString('hex')}\n`);
+    t.mock.timers.tick(120_000);
+    const restarted = await open(true);
+    await restarted.service.refresh();
+    await restarted.tracking.deliver({ version: 17, key: createSecretKey(config.secret) });
+    assert.deepEqual(config.faults.list(), []);
+    assert.equal(packets.length, change === 'none' ? 1 : 0);
+    if (change === 'none') {
+      assert.equal(restarted.tracking.watching('codex'), false);
+      assert.partialDeepStrictEqual(packets[0], { firstSeenAt: at + 120_000, lastSeenAt: at + 120_000, seen: 2, checked: 2 });
+    }
+    restarted.service.dispose();
+  });
+}
+
+test('a partial rollout survives a restart, a timeout and the final confirmation without losing its rollout or first time', async t => {
+  const config = await device(t);
+  const accounts = ['a', 'b', 'c', 'd'].map((name, i) =>
+    account({ id: `codex:private-${name}`, providerId: 'codex', primary: i === 0, configDir: path.join(config.dataDir, name) })
+  );
+  const packets: unknown[] = [];
+  const request: typeof fetch = (_url, options) => {
+    if (typeof options?.body === 'string') {
+      const body = parseJson(options.body);
+      if (isObject(body) && body.event === 'observation') packets.push(body);
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+  async function open() {
+    const monitor = await createResetMonitor({ ...config, request });
+    assert.ok(monitor);
+    const service = await createService({
+      ...monitor.options,
+      settingsPath: path.join(config.dataDir, 'settings.json'),
+      providers: [
+        {
+          id: 'codex',
+          discover: () => Promise.resolve(accounts),
+          fetch(profile) {
+            const step = (Date.now() - at) / 120_000;
+            const i = accounts.findIndex(a => a.id === profile.id);
+            if (step === 4 && i === 0) return Promise.reject(new Error('timeout'));
+            const refill = [1, 2, 2, 4][i];
+            assert.ok(refill);
+            const used = step < refill;
+            return Promise.resolve({
+              accountKey: profile.id,
+              plan: 'plus',
+              resetCredits: 2,
+              completeness: 'complete',
+              windows: [
+                {
+                  id: 'secondary',
+                  durationMinutes: 10080,
+                  usedPercent: used ? 23 : 0,
+                  resetsAt: new Date(at + (used ? 3_600_000 : 4_800_000)).toISOString()
+                }
+              ]
+            });
+          }
+        }
+      ]
+    });
+    return { service, tracking: monitor.options.resetTracking };
+  }
+  const initial = await open();
+  for (let i = 0; i < 4; i++) {
+    await initial.service.refresh();
+    t.mock.timers.tick(120_000);
+  }
+  initial.service.dispose();
+  const restarted = await open();
+  await restarted.service.refresh();
+  t.mock.timers.tick(120_000);
+  await restarted.service.refresh();
+  await restarted.tracking.deliver({ version: 17, key: createSecretKey(config.secret) });
+  assert.deepEqual(config.faults.list(), []);
+  assert.equal(packets.length, 2);
+  const first = packets[0];
+  assert.ok(isObject(first));
+  assert.partialDeepStrictEqual(first, { seen: 3, firstSeenAt: at + 120_000, lastSeenAt: at + 240_000 });
+  assert.partialDeepStrictEqual(packets[1], { seen: 4, firstSeenAt: at + 120_000, lastSeenAt: at + 480_000, rollout: first.rollout });
+  assert.equal(restarted.tracking.watching('codex'), false);
+  restarted.service.dispose();
 });

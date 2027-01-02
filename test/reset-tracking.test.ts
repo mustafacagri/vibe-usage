@@ -273,3 +273,17 @@ test('independent anomalies survive withdrawal, deduplicate across restart and e
   await again.candidate('codex', start + 60_000);
   assert.equal(again.nextRead('codex'), null);
 });
+
+for (const completed of [false, true]) {
+  test(`adding a target at hour 23 preserves the original watch across restart (completed=${String(completed)})`, async t => {
+    const { tracking, open, advance, respond } = await setup(t);
+    await tracking.poll();
+    if (completed) await tracking.complete({ key: event.key, since: start });
+    advance(day - 3_600_000);
+    respond(feed(1, 43, [distant]));
+    await tracking.poll();
+    advance(day);
+    const restarted = await open();
+    assert.equal(restarted.nextRead('codex'), completed ? null : start + 2 * day - 120_000);
+  });
+}
