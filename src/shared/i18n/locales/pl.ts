@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const pl: Messages = {
+  resetAnnounced: 'Zapowiedziano reset limitów w {name}',
+  resetTarget: 'Planowany termin {date}',
+  resetUnknown: 'Nie podano godziny',
+  resetCheck: 'Przed zmianą konta sprawdź, na których kontach odnowiono limity.',
+  resetView: 'Zobacz w ResetLanded ↗',
+  resetShow: 'Pokaż alert',
   duplicateCodexAccount: '{names} korzystają z jednego konta Codex i wspólnego limitu.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',

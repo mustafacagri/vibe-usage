@@ -126,6 +126,7 @@ async function harness(
     tokenUsage: {
       read: accounts => Promise.resolve(accounts.map(a => ({ accountId: a.id, today: NO_TOKENS, week: NO_TOKENS, models: [] })))
     },
+    openResetPage: () => Promise.reject(new Error('Unexpected navigation')),
     openUpdate: () => {
       log.openedUpdates++;
     },
@@ -881,4 +882,35 @@ test('continuing work onto an isolated Antigravity account asks confirmation bef
   assert.equal(result.switchedAntigravity, true);
   assert.equal(backupRefreshed, 1);
   assert.equal(log.refreshed.at(-1), 'antigravity');
+});
+
+test('only a currently displayed reset key opens a fixed platform page with no local account or quota data', async t => {
+  const { context } = await harness(t);
+  const key = '6cacb845-0686-445b-b9be-698fbf723cca';
+  const opened: string[] = [];
+  context.openResetPage = url => {
+    opened.push(url);
+    return Promise.resolve();
+  };
+  context.view = () => ({
+    ...context.service.snapshot(),
+    resetAlerts: [
+      {
+        key,
+        platform: 'codex',
+        announcedAt: 1798765843000,
+        targetAt: null,
+        expiresAt: 1798852243000,
+        scope: { plan: null, minutes: null, group: null },
+        quota: { minutes: 300, remainingPercent: 72, group: null, account: 'private' }
+      }
+    ]
+  });
+  const handlers = createHandlers(context);
+  await assert.rejects(handlers.openReset('https://example.com'), /invalid_argument/);
+  await assert.rejects(handlers.openReset({ key }), /invalid_argument/);
+  await handlers.openReset(key);
+  context.view = () => context.service.snapshot();
+  await assert.rejects(handlers.openReset(key), /invalid_argument/);
+  assert.deepEqual(opened, ['https://resetlanded.com/codex']);
 });

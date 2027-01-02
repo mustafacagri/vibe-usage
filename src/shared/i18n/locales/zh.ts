@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const zh: Messages = {
+  resetAnnounced: '{name} 已宣布重置额度',
+  resetTarget: '计划时间 {date}',
+  resetUnknown: '尚未公布具体时间',
+  resetCheck: '切换前请先确认哪些账号的额度已重置。',
+  resetView: '在 ResetLanded 上查看 ↗',
+  resetShow: '显示提醒',
   duplicateCodexAccount: '{names} 使用同一个 Codex 账号，共享同一份额度。',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',

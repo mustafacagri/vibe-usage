@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const ja: Messages = {
+  resetAnnounced: '{name} のリセットが発表されました',
+  resetTarget: '予定日時 {date}',
+  resetUnknown: '時刻は未発表です',
+  resetCheck: '切り替える前に、どのアカウントがリセットされたか確認してください。',
+  resetView: 'ResetLanded で見る ↗',
+  resetShow: '通知を表示',
   duplicateCodexAccount: '{names} は同じ Codex アカウントを使い、利用枠を共有しています。',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',

@@ -110,6 +110,7 @@ export interface VibeMethods {
   refresh(providerId?: ProviderId): Snapshot;
   resetCodexQuota(accountId: string, accountKey: string): 'reset' | 'unavailable' | 'canceled';
   openClaudeUsage(): void;
+  openReset(key: string): void;
   saveSettings(patch: SettingsPatch): Snapshot;
   pin(): Snapshot;
   loginItem(): LoginItem;

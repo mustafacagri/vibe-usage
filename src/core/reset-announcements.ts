@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { MAX_RESPONSE_BYTES } from '../providers/common.ts';
 import { ADDABLE_ACCOUNT_PROVIDERS, DURATION_MS, MINUTES, isOneOf, type AddableProviderId } from '../shared/catalog.ts';
 import { isObject, parseJson } from './files.ts';
@@ -53,10 +54,14 @@ export function parseScope(platform: AddableProviderId, scope: unknown) {
   return { minutes, group, plan };
 }
 
-type Announcement = ReturnType<typeof parseEvent>;
+export type Announcement = ReturnType<typeof parseEvent>;
+
+export function inWindow(event: Announcement, now: number) {
+  return event.announcedAt <= now && now < event.expiresAt;
+}
 
 export function activeAt(event: Announcement, now: number) {
-  return event.status === STATUS.announced && event.announcedAt <= now && now < event.expiresAt;
+  return event.status === STATUS.announced && inWindow(event, now);
 }
 
 export function parseList(input: unknown) {
@@ -70,13 +75,22 @@ export function parseList(input: unknown) {
 
 export type AnnouncementList = ReturnType<typeof parseList>;
 
-export async function requestList(request: typeof fetch) {
+export const POLL = { current: 'current', stale: 'stale', interrupted: 'interrupted' } as const;
+
+export function listStatus(old: AnnouncementList | null, list: AnnouncementList) {
+  if (old && (list.epoch < old.epoch || (list.epoch === old.epoch && list.revision < old.revision))) return POLL.stale;
+  if (old?.epoch === list.epoch && old.revision === list.revision && !isDeepStrictEqual(list, old)) return POLL.interrupted;
+  return POLL.current;
+}
+
+export async function requestList(request: typeof fetch, signal?: AbortSignal) {
+  const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const response = await request(ENDPOINT, {
     method: 'GET',
     credentials: 'omit',
     redirect: 'error',
     cache: 'no-store',
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline
   });
   if (response.status !== 200 || !response.body) {
     await response.body?.cancel();

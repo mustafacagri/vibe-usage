@@ -27,6 +27,7 @@ const api: Ipc.VibeBridge = {
   refresh: providerId => call('refresh', providerId),
   resetCodexQuota: (id, key) => call('resetCodexQuota', id, key),
   openClaudeUsage: () => call('openClaudeUsage'),
+  openReset: key => call('openReset', key),
   saveSettings: patch => call('saveSettings', patch),
   pin: () => call('pin'),
   loginItem: () => call('loginItem'),

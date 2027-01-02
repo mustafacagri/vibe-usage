@@ -102,7 +102,7 @@ async function load(file: string) {
   }
 }
 
-function duration(provider: AddableProviderId, window: QuotaWindow): Minutes | null {
+export function resetDuration(provider: AddableProviderId, window: QuotaWindow): Minutes | null {
   if (window.amounts || window.partial || window.stale || window.section === 'details') return null;
   const minutes = window.durationMinutes;
   if (provider === 'antigravity') {
@@ -130,7 +130,7 @@ function capture(provider: AddableProviderId, read: ResetRead, previous: Profile
     // Normalization strips presentation flags from cached windows.
     if ('stale' in input && input.stale) continue;
     const window = normalizeWindow(input);
-    const minutes = duration(provider, window);
+    const minutes = resetDuration(provider, window);
     if (!minutes || limits.has(window.id)) continue;
     const old = prior?.limits.get(window.id);
     let limit: Limit;

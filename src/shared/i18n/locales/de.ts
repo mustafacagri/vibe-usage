@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const de: Messages = {
+  resetAnnounced: 'Reset für {name} angekündigt',
+  resetTarget: 'Geplant für {date}',
+  resetUnknown: 'Noch keine Uhrzeit bekannt',
+  resetCheck: 'Prüfe vor dem Wechsel, welche Konten zurückgesetzt wurden.',
+  resetView: 'Auf ResetLanded ansehen ↗',
+  resetShow: 'Hinweis zeigen',
   duplicateCodexAccount: '{names} nutzen dasselbe Codex-Konto und teilen sich ein Kontingent.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',

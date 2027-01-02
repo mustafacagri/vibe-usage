@@ -6,16 +6,26 @@ import type { Clock } from '../providers/common.ts';
 import type { ResetHistory, ResetSignal } from './reset-history.ts';
 import { systemErrorCode } from './errors.ts';
 import { isObject, parseJson, writeFileAtomic } from './files.ts';
-import { activeAt, parseEvent, parseList, requestList, STATUS, validInstant, type AnnouncementList } from './reset-announcements.ts';
+import {
+  activeAt,
+  inWindow,
+  listStatus,
+  POLL,
+  parseEvent,
+  parseList,
+  requestList,
+  STATUS,
+  validInstant,
+  type AnnouncementList
+} from './reset-announcements.ts';
 import { createDelivery, enqueue, EVENT, FREQUENCY_MS, parseObservation, parseOutbox, type Measurement } from './reset-delivery.ts';
 import { parseCheckpoints, type Pending, type Recovery, type Checkpoint } from './reset-recovery.ts';
 import { parseHealth, recordHealth, scheduleFor, type HealthState, type Round } from './reset-health.ts';
 
-const POLL = { current: 'current', stale: 'stale', interrupted: 'interrupted' } as const;
-
 interface Polling {
   refresh: (provider: AddableProviderId) => Promise<unknown>;
   syncSettings?: () => Promise<unknown>;
+  onList?: ((list: AnnouncementList) => void) | undefined;
   onPending?: (canSend: () => boolean) => void;
   report: (status: (typeof POLL)[keyof typeof POLL]) => void;
 }
@@ -64,6 +74,16 @@ async function load(file: string): Promise<State> {
   throw new Error('Invalid reset tracking state');
 }
 
+// Completion ends frequent reads, but other confirmed scopes can still be in transit.
+function allowsClaude(entry: ReturnType<typeof parseObservation>, event: AnnouncementList['events'][number] | undefined, now: number) {
+  return (
+    event?.platform === entry.platform &&
+    event.announcedAt <= entry.firstSeenAt &&
+    inWindow(event, now) &&
+    (event.status === STATUS.announced || event.status === STATUS.completed)
+  );
+}
+
 function reconcile(state: State, list: AnnouncementList, now: number): State {
   const starts = new Map(state.watches.flatMap(w => ('key' in w ? [[w.key, w] as const] : [])));
   const watches = state.watches.filter(w => 'platform' in w && now < w.since + DURATION_MS.DAY);
@@ -74,7 +94,6 @@ function reconcile(state: State, list: AnnouncementList, now: number): State {
     // Restoring the server or publishing a different event must not restart this clock.
     watches.push(old ?? { key: event.key, since: now, complete: false });
   }
-  const active = new Map(list.events.filter(e => activeAt(e, now)).map(e => [e.key, e]));
   // A list omission before expiry is a withdrawal. Natural expiry is not a
   // correction of historical scope. Keep it only while a refill can overlap.
   const updated = new Map(list.events.map(e => [e.key, e]));
@@ -84,9 +103,10 @@ function reconcile(state: State, list: AnnouncementList, now: number): State {
   const outbox = state.outbox.filter(entry => {
     if (entry.event !== EVENT.observation || entry.announcement === null) return true;
     const key = entry.announcement;
-    const event = active.get(key);
-    if (event && !isDeepStrictEqual(previous.get(key)?.scope, event.scope)) return false;
-    return entry.platform !== 'claude' || (event?.platform === entry.platform && event.announcedAt <= entry.firstSeenAt);
+    const event = updated.get(key);
+    const sameScope = isDeepStrictEqual(previous.get(key)?.scope, event?.scope);
+    if (entry.platform === 'claude') return sameScope && allowsClaude(entry, event, now);
+    return !event || !activeAt(event, now) || sameScope;
   });
   return { ...state, list, watches, outbox, expired };
 }
@@ -337,13 +357,8 @@ export async function createResetTracking(
       await update(current => {
         // Watches can expire even when the public feed is unreachable.
         if (!list) return calendars(current);
-        const old = current.list;
-        if (old && (list.epoch < old.epoch || (list.epoch === old.epoch && list.revision < old.revision))) {
-          status = POLL.stale;
-          return calendars(current);
-        }
-        if (old?.epoch === list.epoch && old.revision === list.revision && !isDeepStrictEqual(list, old)) return calendars(current);
-        status = POLL.current;
+        status = listStatus(current.list, list);
+        if (status !== POLL.current) return calendars(current);
         return calendars(reconcile(current, list, clock()));
       });
       return status;
@@ -428,7 +443,7 @@ export async function createResetTracking(
     return rapidPlan(state, platform, clock()).active;
   }
 
-  function start({ refresh, report, onPending, syncSettings }: Polling) {
+  function start({ refresh, report, onPending, syncSettings, onList }: Polling) {
     let timer: NodeJS.Timeout | undefined;
     let generation = 0;
     let polling = false;
@@ -491,6 +506,7 @@ export async function createResetTracking(
         }
         if (!current(turn)) return;
         polling = false;
+        if (status === POLL.current && state.list) onList?.(structuredClone(state.list));
         pendingDelivery = () => onPending?.(() => !stopped && !polling && pendingDelivery !== undefined);
         pendingDelivery();
       }
@@ -536,7 +552,11 @@ export async function createResetTracking(
     allowed: entry =>
       entry.event !== EVENT.observation ||
       entry.platform !== 'claude' ||
-      active().some(e => e.platform === entry.platform && e.key === entry.announcement && e.announcedAt <= entry.firstSeenAt),
+      allowsClaude(
+        entry,
+        state.list?.events.find(e => e.key === entry.announcement),
+        clock()
+      ),
     // Hidden platforms can precede this packet. A correction can remove it in flight.
     remove: entry => update(current => ({ ...current, outbox: current.outbox.filter(packet => packet !== entry) }))
   });

@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const tr: Messages = {
+  resetAnnounced: '{name} yenilemesi duyuruldu',
+  resetTarget: 'Planlanan saat {date}',
+  resetUnknown: 'Saat açıklanmadı',
+  resetCheck: 'Hesap değiştirmeden önce hangi hesapların yenilendiğine bak.',
+  resetView: 'ResetLanded’da aç ↗',
+  resetShow: 'Bildirimi göster',
   duplicateCodexAccount: '{names} aynı Codex hesabını ve kotasını kullanıyor.',
   codexResetCredits: 'Reset hakkı: {n}',
   codexUseReset: 'Bir reset kullan',

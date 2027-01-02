@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FaultLog } from '../core/faults.ts';
+import type { AnnouncementList } from '../core/reset-announcements.ts';
 import type { Device } from '../core/reset-delivery.ts';
 import { createResetHistory } from '../core/reset-history.ts';
 import { createRecovery } from '../core/reset-recovery.ts';
@@ -19,7 +20,11 @@ interface Options {
 
 interface ResetMonitor {
   options: Required<Pick<ServiceOptions, 'resetHistory' | 'resetTracking' | 'onResetError'>>;
-  start(service: Service, refresh: (platform: AddableProviderId) => Promise<unknown>): { resume(): void; stop(): void };
+  start(
+    service: Service,
+    refresh: (platform: AddableProviderId) => Promise<unknown>,
+    onList?: (list: AnnouncementList) => void
+  ): { resume(): void; stop(): void };
 }
 
 async function readDevice(file: string): Promise<Device> {
@@ -70,11 +75,16 @@ export async function createResetMonitor({ dataDir, deviceFile, faults, request 
       fault(reason === 'history' ? 'resetHistory' : 'resetTracking');
     }
 
-    function start(service: Service, refresh: (platform: AddableProviderId) => Promise<unknown>) {
+    function start(
+      service: Service,
+      refresh: (platform: AddableProviderId) => Promise<unknown>,
+      onList?: (list: AnnouncementList) => void
+    ) {
       function visible(platform: AddableProviderId) {
         return !shutdown.signal.aborted && !service.snapshot().settings.hiddenProviders.includes(platform);
       }
       const polling = resetTracking.start({
+        onList,
         syncSettings: () => service.syncSettings(),
         async refresh(platform) {
           if (visible(platform)) await refresh(platform);

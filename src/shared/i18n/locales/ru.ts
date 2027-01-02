@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const ru: Messages = {
+  resetAnnounced: 'Анонсирован сброс лимитов в {name}',
+  resetTarget: 'Запланировано на {date}',
+  resetUnknown: 'Время не указано',
+  resetCheck: 'Перед переключением проверьте, в каких аккаунтах сброшены лимиты.',
+  resetView: 'Открыть ResetLanded ↗',
+  resetShow: 'Показать уведомление',
   duplicateCodexAccount: '{names} используют один аккаунт Codex и общую квоту.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',

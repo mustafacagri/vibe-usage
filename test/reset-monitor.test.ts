@@ -105,14 +105,19 @@ async function desktop(t: TestContext, request: typeof fetch) {
       }
     ]
   });
+  const lists: unknown[] = [];
   function start() {
-    const running = startMonitor(service, platform => service.refresh(platform, { due: true }));
+    const running = startMonitor(
+      service,
+      platform => service.refresh(platform, { due: true }),
+      list => lists.push(list)
+    );
     t.after(() => {
       running.stop();
     });
     return running;
   }
-  return { ...config, service, reads, start, reported: reported.promise, feedFault: feedFault.promise };
+  return { ...config, service, reads, lists, start, reported: reported.promise, feedFault: feedFault.promise };
 }
 
 test('the first list gates delivery, each real round sends immediately and the next check follows the desktop timer', async t => {
@@ -207,7 +212,7 @@ test('a platform hidden outside the app before a feed check keeps queued packets
 
 test('a visible announcement reads once and a hidden platform skips both the resumed read and the retry', async t => {
   const methods: string[] = [];
-  const { start, service, reads, faults, reported, feedFault } = await desktop(t, (_url, options) => {
+  const { start, service, reads, lists, faults, reported, feedFault } = await desktop(t, (_url, options) => {
     methods.push(options?.method ?? '');
     if (options?.method === 'POST') return Promise.resolve(new Response(null, { status: 403 }));
     if (methods.length > 1) return Promise.reject(new Error('private feed fault'));
@@ -222,6 +227,7 @@ test('a visible announcement reads once and a hidden platform skips both the res
   running.resume();
   await feedFault;
   assert.deepEqual(methods, ['GET', 'POST', 'GET']);
+  assert.deepEqual(lists, [{ epoch: 1, revision: 1, count: 1, events: [announcement] }]);
   assert.deepEqual(reads, [at]);
 });
 
