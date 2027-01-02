@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const pt: Messages = {
+  resetAnnounced: 'Redefinição anunciada para {name}',
+  resetTarget: 'Prevista para {date}',
+  resetUnknown: 'Horário não informado',
+  resetCheck: 'Antes de trocar de conta, confira quais cotas foram redefinidas.',
+  resetView: 'Ver no ResetLanded ↗',
+  resetShow: 'Mostrar alerta',
   duplicateCodexAccount: '{names} usam a mesma conta do Codex e compartilham uma cota.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',

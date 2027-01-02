@@ -50,9 +50,31 @@ export const resetSince = (account: Pick<MeasuredAccount, 'windows'>, readAt: nu
 // has held for as long as it should. The poll runs once per interval and not to the
 // millisecond: a reading that is due within half an interval is taken now, not one poll late.
 export function isDue(account: MeasuredAccount, intervalSeconds: number, now: number, hiddenGroups: readonly string[] = []): boolean {
+  return dueAt(account, intervalSeconds, now, hiddenGroups) <= now;
+}
+
+function dueAt(account: MeasuredAccount, intervalSeconds: number, now: number, hiddenGroups: readonly string[]) {
   const readAt = Date.parse(account.fetchedAt ?? '');
-  if (!Number.isFinite(readAt) || !HEALTHY_STATUSES.has(account.status)) return true;
-  if (resetSince({ ...account, windows: visibleAccountWindows(account, hiddenGroups) }, readAt, now)) return true;
+  if (!Number.isFinite(readAt) || !HEALTHY_STATUSES.has(account.status)) return now;
+  const resets = visibleAccountWindows(account, hiddenGroups)
+    .map(w => resetAt(w))
+    .filter(at => at > readAt);
   const slack = Math.min((intervalSeconds * DURATION_MS.SECOND) / 2, 30 * DURATION_MS.SECOND);
-  return now - readAt >= readEveryMs(account, intervalSeconds, now, hiddenGroups) - slack;
+  return Math.min(readAt + readEveryMs(account, intervalSeconds, now, hiddenGroups) - slack, ...resets);
+}
+
+// The first regular timer tick that can actually read a quota. A manual
+// refresh between ticks does not move the timer.
+export function nextRoutineRead(
+  accounts: readonly MeasuredAccount[],
+  intervalSeconds: number,
+  hiddenGroups: readonly string[],
+  cooldownUntil: ReadonlyMap<string, number>,
+  origin: number,
+  now: number
+) {
+  const interval = intervalSeconds * DURATION_MS.SECOND;
+  const due = Math.min(...accounts.map(a => Math.max(cooldownUntil.get(a.id) ?? 0, dueAt(a, intervalSeconds, now, hiddenGroups))));
+  const tick = Math.max(Math.floor((now - origin) / interval) + 1, Math.ceil((due - origin) / interval));
+  return origin + tick * interval;
 }

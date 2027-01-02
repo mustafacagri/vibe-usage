@@ -1451,6 +1451,59 @@ dialog header h2 {
   padding: 4px 2px 0;
 }
 
+/* Reset announcements */
+.reset-card {
+  padding: 6px 16px 4px;
+  margin-bottom: 10px;
+  border-radius: 11px;
+  border: 1px solid #4074ad;
+  background: #192942;
+  color: #d7e9ff;
+  overflow-wrap: anywhere;
+}
+
+.reset-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.reset-quota {
+  display: block;
+  margin: 6px 0;
+  color: var(--text);
+}
+
+#reset-alerts button {
+  min-width: 44px;
+  min-height: 44px;
+  color: #9ecaff;
+  font-size: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#reset-alerts button:focus-visible {
+  outline-color: var(--text);
+}
+
+#reset-alerts button:active {
+  background: var(--border-hover);
+}
+
+.reset-card > button {
+  margin-left: -8px;
+}
+
+#reset-alerts .reset-heading button {
+  flex-shrink: 0;
+  font-size: 20px;
+  margin-right: -10px;
+}
+
 /* A newer release */
 .update-banner {
   display: flex;

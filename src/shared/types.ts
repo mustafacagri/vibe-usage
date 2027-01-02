@@ -2,6 +2,7 @@
 // itself travels as i18n keys; names reported by a source (models, groups) travel verbatim.
 import type {
   ACCOUNT_LABEL_KEYS,
+  AddableProviderId,
   ACCOUNT_ORIGINS,
   AUTO_CONTINUE,
   AUTOMATION_MODES,
@@ -378,12 +379,24 @@ export type UpdateInstall =
   | { state: 'downloaded'; version: string }
   | { state: 'failed' };
 
+// The quota is local to the window and never part of the public feed or notification history.
+export interface ResetAlert {
+  key: string;
+  platform: AddableProviderId;
+  announcedAt: number;
+  targetAt: number | null;
+  expiresAt: number;
+  scope: { minutes: number | null; group: string | null; plan: string | null };
+  quota: { minutes: number; remainingPercent: number; group: string | null; account: string | null } | null;
+}
+
 export interface Snapshot {
   providers: ProviderState[];
   refreshing: boolean;
   settings: Settings;
   settingsNotice?: SettingsNotice;
   // Added by the desktop app; the service and the CLI leave them out.
+  resetAlerts?: ResetAlert[];
   suggestions?: Suggestion[];
   serviceIssues?: ServiceIssue[];
   antigravityBackup?: boolean;

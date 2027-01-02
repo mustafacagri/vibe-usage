@@ -42,13 +42,15 @@ import { ringIcon } from '../core/tray-icon.ts';
 import { createInstaller, updateSupport, type UpdaterBackend } from '../core/updater.ts';
 import { checkServiceStatus, mergeServiceIssues, STATUS_PROVIDER_IDS } from '../core/status.ts';
 import { checkForUpdate, isReleaseDownload, isReleasePage, manualInstallerSuffix } from '../core/updates.ts';
-import { APP_NAME, APP_REPOSITORY, DURATION_MS, MEDIA_TYPE, visibleProviders } from '../shared/catalog.ts';
+import { APP_NAME, APP_REPOSITORY, DURATION_MS, MEDIA_TYPE, providerById, visibleProviders } from '../shared/catalog.ts';
 import { DEFAULT_LANGUAGE, translator, type Translate } from '../shared/i18n/index.ts';
-import { SUGGESTION_BUTTONS, type FormatContext } from '../shared/format.ts';
+import { formatDate, SUGGESTION_BUTTONS, type FormatContext } from '../shared/format.ts';
 import { IPC_PREFIX, SNAPSHOT_EVENT, type LoginItem } from '../shared/ipc.ts';
 import type { ServiceIssue, Settings, Snapshot, UpdateInfo, WindowBounds } from '../shared/types.ts';
 import { createHandlers, type MainContext } from './handlers.ts';
 import { assertSender, envelope } from './ipc-policy.ts';
+import { createResetAlerts } from './reset-alerts.ts';
+import { createResetMonitor } from './reset-monitor.ts';
 
 const WINDOW = {
   defaultWidth: 430,
@@ -93,6 +95,8 @@ const PRELOAD = path.join(import.meta.dirname, 'preload.cjs');
 const ASSETS = path.join(import.meta.dirname, '../../assets');
 const EXPECTED_URL = pathToFileURL(HTML).href;
 
+const deviceFile = process.env.VIBE_RESETLANDED_DEVICE_FILE;
+delete process.env.VIBE_RESETLANDED_DEVICE_FILE;
 app.setName(APP_NAME);
 // Every renderer is sandboxed, regardless of per-window options.
 app.enableSandbox();
@@ -357,7 +361,9 @@ async function start(): Promise<void> {
   const homeDir = os.homedir();
   // Set once the window can show a change; until then there is nothing to tell.
   let changed = (): void => undefined;
+  const monitor = await createResetMonitor({ dataDir, deviceFile, faults });
   const service = await createService({
+    ...monitor?.options,
     onChange: () => {
       changed();
     },
@@ -415,11 +421,29 @@ async function start(): Promise<void> {
     notify(tray, win, describeAlert(quotaAlert, format()));
   };
 
+  const alerts = await createResetAlerts({
+    dataDir,
+    faults,
+    clock: Date.now,
+    snapshot: () => service.snapshot(),
+    changed: () => {
+      send(view());
+    },
+    notify({ platform, targetAt }) {
+      const { locale } = format();
+      notify(tray, win, {
+        title: t('resetAnnounced', { name: providerById(platform).name }),
+        body: targetAt === null ? t('resetUnknown') : t('resetTarget', { date: formatDate(new Date(targetAt), locale) })
+      });
+    }
+  });
+
   // The snapshot as the window shows it: with forecasts, suggestions and a newer release.
   const view = (): Snapshot => ({
     ...withSmartOrder(history.annotate(service.snapshot())),
     appVersion: app.getVersion(),
     suggestions: continuity.suggestions(),
+    resetAlerts: alerts.current(),
     ...(antigravityBackup ? { antigravityBackup: true } : {}),
     ...(serviceIssues.length ? { serviceIssues } : {}),
     ...(update ? { update, updateInstall: installer.state() } : {})
@@ -525,6 +549,7 @@ async function start(): Promise<void> {
   const schedule = (): void => {
     clearInterval(poll);
     poll = setInterval(refreshDue, service.snapshot().settings.intervalSeconds * 1000);
+    if (monitor) void service.pollStarted();
   };
   const buildTrayMenu = (): void => {
     tray.setContextMenu(trayMenu(t, win, refreshInBackground));
@@ -624,6 +649,7 @@ async function start(): Promise<void> {
   };
 
   const handlers = createHandlers({
+    openResetPage: url => shell.openExternal(url),
     openClaudeUsage: () => shell.openExternal('https://claude.ai/settings/usage'),
     service,
     faults,
@@ -764,10 +790,19 @@ async function start(): Promise<void> {
     show(win);
   });
   // Timers do not run while the system sleeps: read fresh quota once it is awake again.
+  let monitoring: ReturnType<NonNullable<typeof monitor>['start']> | undefined;
+  let publicFeed: ReturnType<typeof alerts.startPublic> | undefined;
   powerMonitor.on('resume', () => {
+    void publicFeed?.resume();
+    send(view());
+    monitoring?.resume();
     schedule();
     clearTimeout(resumeTimer);
     resumeTimer = setTimeout(refreshDue, RESUME_REFRESH_DELAY_MS);
+  });
+  app.on('before-quit', () => {
+    alerts.stop();
+    monitoring?.stop();
   });
   app.on('will-quit', () => {
     service.dispose();
@@ -780,7 +815,19 @@ async function start(): Promise<void> {
   checkUpdates();
   checkStatus();
   schedule();
-  await refresh();
+  // Reserve the full startup read before the first announcement can request
+  // a due-only refresh. Concurrent requests then join the full read.
+  const initial = refresh();
+  if (!quitting) {
+    if (monitor)
+      monitoring = monitor.start(
+        service,
+        platform => refresh(platform, { due: true }),
+        list => void alerts.accept(list)
+      );
+    else publicFeed = alerts.startPublic();
+  }
+  await initial;
 }
 
 if (!app.requestSingleInstanceLock()) {

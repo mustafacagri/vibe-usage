@@ -4,6 +4,7 @@ import {
   AUTOMATION_MODES,
   canAddAccount,
   displayOrder,
+  durationLabel,
   DURATION_MS,
   INHERIT,
   isProfileProvider,
@@ -97,6 +98,7 @@ import type {
   Fault,
   PassedOver,
   QuotaWindow,
+  ResetAlert,
   SettingsNotice,
   AccountTokens,
   ServiceIssue,
@@ -204,6 +206,7 @@ function createVibeClient(bridge: VibeBridge): VibeApi {
     refresh: bridgeMethod(bridge.refresh),
     resetCodexQuota: bridgeMethod(bridge.resetCodexQuota),
     openClaudeUsage: bridgeMethod(bridge.openClaudeUsage),
+    openReset: bridgeMethod(bridge.openReset),
     saveSettings: bridgeMethod(bridge.saveSettings),
     pin: bridgeMethod(bridge.pin),
     loginItem: bridgeMethod(bridge.loginItem),
@@ -305,6 +308,7 @@ const ui = {
   returnToPrimary: $('#return-to-primary', HTMLElement),
   reopenAfterRestart: $('#reopen-after-restart', HTMLElement),
   compactButton: $('#compact-button', HTMLButtonElement),
+  resetAlerts: $('#reset-alerts', HTMLElement),
   suggestions: $('#suggestions', HTMLElement),
   updateBanner: $('#update-banner', HTMLElement),
   updateText: $('#update-text', HTMLElement),
@@ -1715,6 +1719,83 @@ function fitCompactWindow(compact: boolean): void {
   });
 }
 
+const dismissedResets = new Set<string>();
+let alertContent = '';
+let expiryTimer: number | undefined;
+
+function resetCard(alert: ResetAlert): HTMLElement {
+  const { key, platform, targetAt, quota, scope } = alert;
+  const name = providerById(platform).name;
+  const title = t('resetAnnounced', { name });
+  const card = element('div', 'reset-card');
+  const dismissed = dismissedResets.has(key);
+  function toggle(label: string) {
+    const button = element('button', 'text-button', label);
+    button.setAttribute('aria-label', `${dismissed ? t('resetShow') : t('dismissSuggestion')} · ${title}`);
+    button.addEventListener('click', () => {
+      if (dismissed) dismissedResets.delete(key);
+      else dismissedResets.add(key);
+      renderResetAlerts(current());
+      ui.resetAlerts.querySelector<HTMLButtonElement>(`button[data-key="${key}"], [data-key="${key}"] button`)?.focus();
+      fitCompactWindow(current().settings.compact);
+    });
+    return button;
+  }
+  card.dataset.key = key;
+  if (dismissed) {
+    const restore = toggle(`${t('resetShow')} · ${name}`);
+    restore.dataset.key = key;
+    return restore;
+  }
+  const header = element('div', 'reset-heading');
+  header.append(element('strong', '', title), toggle('×'));
+  card.append(header);
+  const when = targetAt === null ? t('resetUnknown') : t('resetTarget', { date: formatDate(new Date(targetAt), language) });
+  const plan = scope.plan ? `${scope.plan[0]?.toUpperCase() ?? ''}${scope.plan.slice(1)}` : null;
+  const scopeText = [plan, scope.group, !quota && scope.minutes ? periodName(scope.minutes) : null].filter(Boolean);
+  card.append(element('p', '', [when, ...scopeText].join(' · ')));
+  if (quota) {
+    const left = t('percentRemaining', { n: formatPercent(quota.remainingPercent, language) });
+    const parts = [quota.account, scope.group ? null : quota.group, periodName(quota.minutes), left];
+    card.append(element('strong', 'reset-quota', parts.filter(Boolean).join(' · ')));
+  } else card.append(element('p', '', t('noDataYet')));
+  card.append(element('p', '', t('resetCheck')));
+  const open = element('button', 'text-button', t('resetView'));
+  onStart(open, () => vibe.openReset(key));
+  card.append(open);
+  return card;
+}
+
+function periodName(minutes: number) {
+  const period = durationLabel(minutes);
+  return t(period.labelKey, period.labelParams);
+}
+
+function renderResetAlerts(snapshot: Snapshot) {
+  const now = Date.now();
+  const active = (snapshot.resetAlerts ?? []).filter(alert => alert.announcedAt <= now && now < alert.expiresAt);
+  const content = JSON.stringify([language, active, [...dismissedResets]]);
+  if (content === alertContent) return;
+  alertContent = content;
+  const focused = document.activeElement;
+  const key = ui.resetAlerts.contains(focused) ? focused?.closest<HTMLElement>('[data-key]')?.dataset.key : undefined;
+  const opening = focused?.matches('.reset-card > button');
+  ui.resetAlerts.replaceChildren(...active.map(resetCard));
+  if (key) {
+    const selector = opening ? `[data-key="${key}"] > button` : `button[data-key="${key}"], [data-key="${key}"] button`;
+    (ui.resetAlerts.querySelector<HTMLButtonElement>(selector) ?? ui.refresh).focus();
+  }
+  clearTimeout(expiryTimer);
+  const first = Math.min(...active.map(alert => alert.expiresAt));
+  if (Number.isFinite(first))
+    expiryTimer = window.setTimeout(
+      () => {
+        renderResetAlerts(current());
+      },
+      Math.min(first - now, 2147483647)
+    );
+}
+
 // --------------------------------------------------------------- suggestions
 
 const folderName = (dir: string): string => dir.split(/[\\/]/).filter(Boolean).at(-1) ?? dir;
@@ -1950,6 +2031,7 @@ function render(snapshot: Snapshot, focused: Element | null = document.activeEle
   const { compact } = snapshot.settings;
   document.body.classList.toggle('compact', compact);
   renderCards(providers, compact, focused);
+  renderResetAlerts(snapshot);
   renderSuggestions(snapshot);
   const notice = snapshot.settingsNotice;
   ui.settingsNotice.hidden = !notice;

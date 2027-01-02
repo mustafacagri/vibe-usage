@@ -18,10 +18,12 @@ import {
 import { aggregateProviderStatus, HEALTHY_STATUSES, isCodexHome, visibleAccountWindows } from '../shared/account-state.ts';
 import {
   ACCOUNT_ID_PATTERN,
+  canAddAccount,
   DURATION_MS,
   MAX_DISMISSED_ACCOUNTS,
   PROFILE_PROVIDER_IDS,
   PROVIDER_IDS,
+  type AddableProviderId,
   type ProviderId
 } from '../shared/catalog.ts';
 import { profileFolders } from '../providers/profiles.ts';
@@ -34,7 +36,9 @@ import { isUnstarted, normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
 import { withSmartOrder } from './selection.ts';
-import { isDue, readEveryMs } from './read-schedule.ts';
+import type { ResetTracking } from './reset-tracking.ts';
+import type { ResetHistory, ResetRead, ResetSignal } from './reset-history.ts';
+import { isDue, nextRoutineRead, readEveryMs } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
   claude: () => createClaudeProvider(),
@@ -129,6 +133,9 @@ export interface ServiceOptions {
   settingsPath: string;
   // Where each account's last good reading is kept across restarts; none without it.
   measurementsPath?: string;
+  resetHistory?: ResetHistory;
+  resetTracking?: ResetTracking;
+  onResetError?: (reason: 'history' | 'tracking') => void;
   // For each tool that can, gets a fresh sign-in from the tool itself for an account whose saved
   // one expired; true when it did. A tool without one keeps an expired sign-in until it runs there.
   renewSignIn?: Partial<Record<ProviderId, (account: Account) => Promise<boolean>>>;
@@ -158,6 +165,8 @@ export interface Service {
   syncSettings(): Promise<Snapshot>;
   // Cancels quota transports during application shutdown.
   dispose(): void;
+  // The desktop resets its regular interval at startup, on resume and on interval changes.
+  pollStarted(): Promise<void>;
   // A read already under way is joined; with `fresh`, one begun after the call is waited for
   // (a sign-in just written must not be answered by a read that started before it).
   refresh(providerId?: ProviderId, options?: RefreshOptions): Promise<Snapshot>;
@@ -193,6 +202,9 @@ type DiscoveryResult = { adapter: ProviderAdapter; found: DiscoveredAccount[]; c
 export async function createService({
   settingsPath,
   measurementsPath,
+  resetHistory,
+  resetTracking,
+  onResetError,
   renewSignIn,
   startWindow: startWindowFor,
   onChange,
@@ -243,7 +255,7 @@ export async function createService({
             settings = current.settings;
             notice = current.notice;
             revision = current.revision;
-            rebuild();
+            await rebuild();
             keepMeasurements();
             onChange?.();
           }
@@ -259,7 +271,23 @@ export async function createService({
     return run;
   }
 
-  function rebuild(): void {
+  let pollOrigin = clock();
+  let pollSeconds = settings.intervalSeconds;
+  function routine(platform: AddableProviderId, at: number) {
+    if (disposed || settings.hiddenProviders.includes(platform)) return null;
+    const accounts = providers.find(p => p.id === platform)?.accounts;
+    if (!accounts?.length) return null;
+    return nextRoutineRead(accounts, pollSeconds, settings.hiddenLimitGroups, cooldownUntil, pollOrigin, at);
+  }
+
+  async function pollStarted() {
+    if (!resetTracking || !resetHistory || disposed) return;
+    pollOrigin = clock();
+    pollSeconds = settings.intervalSeconds;
+    await resetTracking.reschedule(routine).catch(() => onResetError?.('tracking'));
+  }
+
+  async function rebuild(): Promise<void> {
     for (const [controller, targets] of activeReads) {
       if (
         targets.some(
@@ -312,6 +340,10 @@ export async function createService({
         if (!provider.accounts.some(a => a.fetchedAt)) delete provider.fetchedAt;
       }
       if (provider.status === 'pending' && provider.accounts.some(a => a.status === 'stale')) provider.status = 'stale';
+    }
+    if (resetTracking && resetHistory) {
+      if (pollSeconds !== settings.intervalSeconds) return pollStarted();
+      await resetTracking.reschedule(routine).catch(() => onResetError?.('tracking'));
     }
   }
 
@@ -380,7 +412,7 @@ export async function createService({
       settings = written.settings;
       revision = written.revision;
     }
-    rebuild();
+    await rebuild();
     keepMeasurements();
     return snapshot();
   }
@@ -393,12 +425,12 @@ export async function createService({
     settings = written.settings;
     revision = written.revision;
     notice = undefined;
-    rebuild();
+    await rebuild();
     keepMeasurements();
     return snapshot();
   }
 
-  rebuild();
+  await rebuild();
 
   // Removes the account from `next`; the provider's next enabled account becomes primary in its place.
   function removeAccount(next: Settings, accountId: string): void {
@@ -742,14 +774,18 @@ export async function createService({
     account: MeasuredAccount,
     generation: number,
     reading: ProviderReading,
-    attemptedAt: number
+    attemptedAt: number,
+    reads: Map<string, ResetRead> | undefined
   ): void {
     const target = currentTarget(provider, account, generation);
     if (!target) return;
     try {
       if (reading.kind === 'failed') throw reading.error;
-      applyResult(target, reading.result, stamp());
+      const at = clock();
+      applyResult(target, reading.result, new Date(at).toISOString());
+      reads?.set(target.id, { at, result: reading.result });
     } catch (error) {
+      reads?.set(target.id, { at: clock(), result: null });
       applyFailure(target, error, attemptedAt);
       renewInBackground(adapter, target, error);
     }
@@ -759,15 +795,15 @@ export async function createService({
     adapter: ProviderAdapter,
     provider: ProviderState,
     account: MeasuredAccount,
-    generation: number
+    generation: number,
+    reads: Map<string, ResetRead> | undefined
   ): Promise<void> {
     const attemptedAt = clock();
-    if ((cooldownUntil.get(account.id) ?? 0) > attemptedAt) return;
     const reading = await readWithinBudget(adapter, [account], context => adapter.fetch(account, context)).then(
       providerReading,
       (error: unknown): ProviderReading => ({ kind: 'failed', error })
     );
-    applyReading(adapter, provider, account, generation, reading, attemptedAt);
+    applyReading(adapter, provider, account, generation, reading, attemptedAt, reads);
   }
 
   const isHealthy = (account: MeasuredAccount): boolean => HEALTHY_STATUSES.has(account.status);
@@ -811,9 +847,15 @@ export async function createService({
       }
     }
     const now = clock();
-    const toRead = due
-      ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenLimitGroups))
-      : provider.accounts;
+    let toRead = provider.accounts;
+    if (due) {
+      if (resetTracking && canAddAccount(adapter.id) && resetTracking.watching(adapter.id)) {
+        if ((resetTracking.nextRead(adapter.id) ?? Infinity) > now) toRead = [];
+      } else {
+        toRead = provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenLimitGroups));
+      }
+    }
+    if (toRead.length === provider.accounts.length && canAddAccount(adapter.id)) resetTracking?.read(adapter.id, now);
     // Nothing to read: the tool keeps its readings, and the window counts down from them.
     if (!toRead.length && provider.accounts.length) {
       await markActiveSignIns(adapter, provider);
@@ -828,20 +870,54 @@ export async function createService({
       : Promise.resolve();
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
-    const fetchAll = adapter.fetchAll?.bind(adapter);
-    if (fetchAll) {
+    const reads =
+      resetHistory && canAddAccount(adapter.id) && !settings.hiddenProviders.includes(adapter.id)
+        ? new Map<string, ResetRead>()
+        : undefined;
+    let deferred = 0;
+    async function fetchBatch(batch: MeasuredAccount[], target: ProviderState, responses: Map<string, ResetRead> | undefined) {
       const attemptedAt = clock();
-      const accounts = toRead.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
-      if (accounts.length) {
+      const accounts = batch.filter(a => (cooldownUntil.get(a.id) ?? 0) <= attemptedAt);
+      deferred += batch.length - accounts.length;
+      if (!accounts.length) return;
+      const fetchAll = adapter.fetchAll?.bind(adapter);
+      if (fetchAll) {
         const readings = await readWithinBudget(adapter, accounts, context => fetchAll(accounts, context)).catch(
           (error: unknown) => new Map(accounts.map(a => [a.id, { kind: 'failed' as const, error }]))
         );
         for (const account of accounts) {
           const reading = readings.get(account.id) ?? { kind: 'failed', error: new ProviderError('invalid_response') };
-          applyReading(adapter, provider, account, generation, reading, attemptedAt);
+          applyReading(adapter, target, account, generation, reading, attemptedAt, responses);
         }
+      } else await Promise.all(accounts.map(account => refreshAccount(adapter, target, account, generation, responses)));
+    }
+
+    await fetchBatch(toRead, provider, reads);
+    if (reads?.size && resetHistory && canAddAccount(adapter.id) && !settings.hiddenProviders.includes(adapter.id)) {
+      const platform = adapter.id;
+      const signals: ResetSignal[] = resetHistory.record(platform, provider.accounts, reads);
+      // Extend a partial round in place so the triggering account cannot be
+      // read twice, even when the timer joins this refresh.
+      if (resetTracking && (signals.length || resetTracking.watching(platform))) {
+        const scheduled = new Set(toRead.map(a => a.id));
+        const remaining = provider.accounts.filter(a => !scheduled.has(a.id));
+        if (remaining.length) {
+          const extra = new Map<string, ResetRead>();
+          await fetchBatch(remaining, provider, extra);
+          signals.push(...resetHistory.record(platform, provider.accounts, extra));
+          for (const [id, response] of extra) reads.set(id, response);
+        }
+        const times = signals.map(s => s.at);
+        resetTracking.read(platform, times.length ? Math.min(...times) : now, Math.max(now, ...times));
       }
-    } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation)));
+      // A local recording failure must not suppress the normal quota update.
+      const round = resetHistory.check(platform, reads);
+      round.unchecked += deferred;
+      await Promise.all([
+        resetTracking?.measure(platform, resetHistory, signals, round).catch(() => onResetError?.('tracking')),
+        resetHistory.flush().catch(() => onResetError?.('history'))
+      ]);
+    }
 
     await early;
     await markActiveSignIns(adapter, provider);
@@ -1018,6 +1094,7 @@ export async function createService({
 
   return {
     snapshot,
+    pollStarted,
     syncSettings: () => serialized(() => Promise.resolve(snapshot())),
     dispose: () => {
       disposed = true;

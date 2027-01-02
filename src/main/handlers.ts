@@ -100,6 +100,7 @@ export interface MainContext {
   history: Pick<History, 'series'>;
   tokenUsage: Pick<TokenUsage, 'read'>;
   openUpdate(): void;
+  openResetPage(url: string): Promise<void>;
   installer: Pick<Installer, 'download' | 'install'>;
   fitHeight(height: number): void;
   refresh(providerId?: ProviderId, options?: RefreshOptions): Promise<Snapshot>;
@@ -389,6 +390,12 @@ export function createHandlers(context: MainContext): Handlers {
   return {
     snapshot: () => Promise.resolve(context.view()),
     refresh: async providerId => context.refresh(optionalProvider(providerId)),
+    openReset: async value => {
+      const key = requiredString(value);
+      const alert = context.view().resetAlerts?.find(event => event.key === key);
+      if (!alert) throw new AppError('invalid_argument');
+      await context.openResetPage(`https://resetlanded.com/${alert.platform}`);
+    },
     openClaudeUsage: async () => context.openClaudeUsage?.(),
     async resetCodexQuota(id, key) {
       const account = enabledAccount('codex', id);

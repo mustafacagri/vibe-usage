@@ -57,6 +57,38 @@ folder that is removed afterwards:
 The request goes to Anthropic, OpenAI or Google like any request of that tool and uses a very small part of that account's quota.
 Settings → Automation turns this off.
 
+## ResetLanded operator device
+
+Only a desktop started with a valid, separately provisioned [device file](../README.md#resetlanded-measurement-device)
+collects reset measurements. It reads the public announcement list from `https://resetlanded.com/api/v1/announcements`
+at startup, on resume and every minute. An active announcement or unusual refill can trigger two-minute quota checks,
+including spent accounts. Hidden tools are excluded from automatic reset checks and delivery. Their pending
+messages can be delivered when shown again.
+
+The device posts signed messages to `https://resetlanded.com/api/v1/measurements`. Payloads contain the platform,
+event type, event references, timestamps and aggregate counts. Authentication headers carry a key version,
+timestamp, random request nonce and signature. No account identifiers, email addresses, quota percentages or
+device key are sent. The receiving server can see the network address.
+
+Two additional files live in the app data folder. `reset-history.json` keeps up to a week of anonymous timing
+series and available reset credit counts, pruned on measurement. `reset-tracking.json` holds the public feed,
+tracking windows, check schedules, health and a persistent queue of pending messages. A successful feed
+refresh retains expired announcements for up to one more day to distinguish overlapping events. These
+records cannot trigger checks or notifications.
+
+While confirmation is pending, the tracking file also holds an encrypted checkpoint for that platform. It
+contains the open rollout, its last aggregate and announcement scope, limit windows, plan, timing, credit
+counts and a full/used flag. No quota percentage, account name, email address or account ID is saved in
+either measurement file. Each profile's set of limits is encrypted with a fresh random IV and a separate
+local key derived from the device key. Opening it requires the same profile and verified provider login
+from a fresh read. Login details are supplied in memory as authenticated context. They are never included
+in the saved data. A missing limit can resume its history when that window returns. Reading a different
+limit cannot confirm a refill.
+
+Completion removes the checkpoint in the same write as the observation. Expired checkpoints and those from
+an earlier key version are ignored on startup and pruned on the next schedule update. The regular app records
+below are separate. Disabling the device leaves the two files on disk.
+
 ## What is written locally
 
 Settings live in `%APPDATA%\Vibe Usage` on Windows and `~/Library/Application Support/Vibe Usage` on macOS.

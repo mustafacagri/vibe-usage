@@ -20,6 +20,7 @@ const BUILD = path.join(ROOT, 'build');
 
 export interface Fixture {
   snapshot: () => Snapshot;
+  openReset?: (key: unknown) => void;
   models: ModelCatalog;
   smartLaunch: SmartLaunchPreview;
   sessions: () => SessionSummary[];
@@ -55,6 +56,7 @@ export function serveFixture(fixture: Fixture): void {
     snapshot: current,
     resetCodexQuota: () => 'unavailable',
     openClaudeUsage: () => undefined,
+    openReset: () => undefined,
     refresh: current,
     saveSettings: current,
     pin: current,
@@ -102,7 +104,8 @@ export function serveFixture(fixture: Fixture): void {
     fitHeight: () => undefined
   };
   for (const [channel, answer] of Object.entries(answers))
-    if (channel !== 'saveSettings') ipcMain.handle(`${IPC_PREFIX}${channel}`, () => envelope(() => answer()));
+    if (channel !== 'saveSettings' && channel !== 'openReset') ipcMain.handle(`${IPC_PREFIX}${channel}`, () => envelope(() => answer()));
+  ipcMain.handle(`${IPC_PREFIX}openReset`, (_event, key: unknown) => envelope(() => fixture.openReset?.(key)));
   ipcMain.handle(`${IPC_PREFIX}saveSettings`, (_event, patch: unknown) =>
     envelope(() => {
       if (typeof patch === 'object' && patch !== null) changed = { ...changed, ...patch };

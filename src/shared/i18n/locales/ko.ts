@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.ts';
 
 export const ko: Messages = {
+  resetAnnounced: '{name} 한도 초기화 공지',
+  resetTarget: '예정 시간 {date}',
+  resetUnknown: '시간 미정',
+  resetCheck: '전환하기 전에 한도가 초기화된 계정을 확인하세요.',
+  resetView: 'ResetLanded에서 보기 ↗',
+  resetShow: '알림 표시',
   duplicateCodexAccount: '{names} 프로필은 같은 Codex 계정과 할당량을 공유합니다.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',

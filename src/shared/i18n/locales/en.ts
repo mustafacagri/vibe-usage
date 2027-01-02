@@ -2,6 +2,12 @@ import type { AppErrorCode, StatusCode } from '../../types.ts';
 
 // The reference language: every other locale defines exactly these keys.
 export const en = {
+  resetAnnounced: '{name} reset announced',
+  resetTarget: 'Scheduled for {date}',
+  resetUnknown: 'No time announced',
+  resetCheck: 'Check which accounts have reset before you switch.',
+  resetView: 'View on ResetLanded ↗',
+  resetShow: 'Show alert',
   duplicateCodexAccount: '{names} use the same Codex account and share one quota.',
   codexResetCredits: 'Reset credits: {n}',
   codexUseReset: 'Use a reset',
