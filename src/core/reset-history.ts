@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import type { Recovery } from './reset-recovery.ts';
+import type { LimitChain, Recovery } from './reset-recovery.ts';
 import type { Round } from './reset-health.ts';
 import type { Clock } from '../providers/common.ts';
 import type { FetchResult } from '../providers/types.ts';
@@ -10,7 +10,7 @@ import { HISTORY_RETENTION_MS } from './history.ts';
 import { normalizeWindow, safeEmail, safePlan } from './model.ts';
 import { accountEvidence, summarizeReset, type ResetPeriod, type ResetSample } from './reset-evidence.ts';
 
-type Minutes = typeof MINUTES.WEEK | typeof MINUTES.FIVE_HOURS;
+type Minutes = LimitChain['minutes'];
 type Scope = { plan?: string } & (
   | { provider: 'codex' | 'claude'; minutes: Minutes; group?: string }
   | { provider: 'antigravity'; minutes: typeof MINUTES.WEEK; group: string }
@@ -134,12 +134,13 @@ function capture(provider: AddableProviderId, read: ResetRead, previous: Profile
     if (!minutes || limits.has(window.id)) continue;
     const old = prior?.limits.get(window.id);
     let limit: Limit;
-    if (old?.timeline.samples.length && old.group === window.scope && old.timeline.minutes === minutes) limit = old;
+    if (old && (old.evidence.length || old.timeline.samples.length) && old.group === window.scope && old.timeline.minutes === minutes)
+      limit = old;
     else {
       const timeline = { provider, minutes, samples: [] };
-      archive.push(timeline);
       limit = { group: window.scope, timeline, evidence: [] };
     }
+    if (!limit.timeline.samples.length) archive.push(limit.timeline);
     const sample = {
       at,
       expectedAt: window.resetsAt ? Date.parse(window.resetsAt) : null,
@@ -156,7 +157,8 @@ function capture(provider: AddableProviderId, read: ResetRead, previous: Profile
   // stopped participating. Its older samples cannot prove a fresh read.
   if (prior && prior.plan === plan) {
     for (const [id, limit] of prior.limits) {
-      if (!limits.has(id) && limit.timeline.samples.length && !result.removedWindowIds?.includes(id)) limits.set(id, limit);
+      if (!limits.has(id) && (limit.evidence.length || limit.timeline.samples.length) && !result.removedWindowIds?.includes(id))
+        limits.set(id, limit);
     }
   }
   return { readable: true, identity, at, plan, limits };
@@ -179,8 +181,8 @@ function signals(provider: AddableProviderId, profile: Profile): ResetSignal[] {
 
 // Only a fresh provider response can supply the associated data. The
 // anonymous timing archive on its own can never establish continuity.
-function context(id: string, profile: Profile, window: string, limit: Limit) {
-  return [limit.timeline.provider, id, profile.identity, window, String(limit.timeline.minutes), limit.group ?? ''];
+function context(provider: AddableProviderId, id: string, profile: Profile) {
+  return [provider, id, profile.identity];
 }
 
 export async function createResetHistory(file: string, clock: Clock): Promise<ResetHistory> {
@@ -197,13 +199,15 @@ export async function createResetHistory(file: string, clock: Clock): Promise<Re
     const chains = [...(saved.get(provider)?.chains ?? [])];
     for (const [id, profile] of profiles.get(provider) ?? []) {
       if (!profile) continue;
+      const limits: LimitChain[] = [];
       for (const [window, limit] of profile.limits) {
         const index = limit.evidence.findIndex(s => s.at >= since);
         // Keep the pre-event baseline and its predecessor in case the
         // apparent baseline itself was a rejected reading.
         const samples = limit.evidence.slice(index < 0 ? -2 : Math.max(0, index - 2));
-        if (samples.length) chains.push(recovery.protect(context(id, profile, window, limit), samples));
+        if (samples.length) limits.push({ window, minutes: limit.timeline.minutes, group: limit.group, samples });
       }
+      if (limits.length) chains.push(recovery.protect(context(provider, id, profile), limits));
     }
     return chains;
   }
@@ -217,13 +221,17 @@ export async function createResetHistory(file: string, clock: Clock): Promise<Re
       const read = reads.get(account.id);
       const profile = read ? capture(provider, read, old ?? undefined, archive) : (old ?? null);
       const checkpoint = saved.get(provider);
-      if (checkpoint && !old && profile?.readable) {
-        for (const [window, limit] of profile.limits) {
-          const sample = limit.evidence[0];
-          if (!sample) continue;
-          const priorSamples = checkpoint.recovery.recover(context(account.id, profile, window, limit), checkpoint.chains);
-          if (priorSamples.length && priorSamples.every(s => s.at < sample.at && s.at >= sample.at - HISTORY_RETENTION_MS)) {
-            limit.evidence = [...priorSamples, sample];
+      if (checkpoint && !old && profile?.readable && read?.result) {
+        // Verify the login once for its entire roster. A missing window
+        // still participates, but only a fresh matching read can confirm it.
+        const limits = checkpoint.recovery.recover(context(provider, account.id, profile), checkpoint.chains);
+        for (const { window, minutes, group, samples } of limits) {
+          if (!samples.length || samples.some(s => s.at >= profile.at || s.at < profile.at - HISTORY_RETENTION_MS)) continue;
+          const limit = profile.limits.get(window);
+          if (limit) {
+            if (limit.group === group && limit.timeline.minutes === minutes) limit.evidence.unshift(...samples);
+          } else if (samples.at(-1)?.plan === profile.plan && !read.result.removedWindowIds?.includes(window)) {
+            profile.limits.set(window, { group, timeline: { provider, minutes, samples: [] }, evidence: samples });
           }
         }
       }

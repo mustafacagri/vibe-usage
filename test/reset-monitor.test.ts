@@ -341,73 +341,84 @@ for (const change of ['none', 'login', 'plan', 'credit', 'key']) {
   });
 }
 
-test('a partial rollout survives a restart, a timeout and the final confirmation without losing its rollout or first time', async t => {
-  const config = await device(t);
-  const accounts = ['a', 'b', 'c', 'd'].map((name, i) =>
-    account({ id: `codex:private-${name}`, providerId: 'codex', primary: i === 0, configDir: path.join(config.dataDir, name) })
-  );
-  const packets: unknown[] = [];
-  const request: typeof fetch = (_url, options) => {
-    if (typeof options?.body === 'string') {
-      const body = parseJson(options.body);
-      if (isObject(body) && body.event === 'observation') packets.push(body);
-    }
-    return Promise.resolve(new Response(null, { status: 204 }));
-  };
-  async function open() {
-    const monitor = await createResetMonitor({ ...config, request });
-    assert.ok(monitor);
-    const service = await createService({
-      ...monitor.options,
-      settingsPath: path.join(config.dataDir, 'settings.json'),
-      providers: [
-        {
-          id: 'codex',
-          discover: () => Promise.resolve(accounts),
-          fetch(profile) {
-            const step = (Date.now() - at) / 120_000;
-            const i = accounts.findIndex(a => a.id === profile.id);
-            if (step === 4 && i === 0) return Promise.reject(new Error('timeout'));
-            const refill = [1, 2, 2, 4][i];
-            assert.ok(refill);
-            const used = step < refill;
-            return Promise.resolve({
-              accountKey: profile.id,
-              plan: 'plus',
-              resetCredits: 2,
-              completeness: 'complete',
-              windows: [
-                {
-                  id: 'secondary',
-                  durationMinutes: 10080,
-                  usedPercent: used ? 23 : 0,
-                  resetsAt: new Date(at + (used ? 3_600_000 : 4_800_000)).toISOString()
-                }
-              ]
-            });
+for (const announced of [false, true]) {
+  test(`a partial rollout survives a restart and timeout without losing its scope or first time (announced=${String(announced)})`, async t => {
+    const config = await device(t);
+    const accounts = ['a', 'b', 'c', 'd'].map((name, i) =>
+      account({ id: `codex:private-${name}`, providerId: 'codex', primary: i === 0, configDir: path.join(config.dataDir, name) })
+    );
+    const packets: unknown[] = [];
+    const request: typeof fetch = (_url, options) => {
+      if (options?.method === 'GET') return Promise.resolve(feed({ ...announcement, scope: { ...announcement.scope, plan: 'plus' } }));
+      if (typeof options?.body === 'string') {
+        const body = parseJson(options.body);
+        if (isObject(body) && body.event === 'observation') packets.push(body);
+      }
+      return Promise.resolve(new Response(null, { status: 204 }));
+    };
+    async function open() {
+      const monitor = await createResetMonitor({ ...config, request });
+      assert.ok(monitor);
+      const service = await createService({
+        ...monitor.options,
+        settingsPath: path.join(config.dataDir, 'settings.json'),
+        providers: [
+          {
+            id: 'codex',
+            discover: () => Promise.resolve(accounts),
+            fetch(profile) {
+              const step = (Date.now() - at) / 120_000;
+              const i = accounts.findIndex(a => a.id === profile.id);
+              if (step === 4 && i === 0) return Promise.reject(new Error('timeout'));
+              const refill = [1, 2, 2, 4][i];
+              assert.ok(refill);
+              const used = step < refill;
+              return Promise.resolve({
+                accountKey: profile.id,
+                plan: 'plus',
+                resetCredits: 2,
+                completeness: 'complete',
+                windows: [
+                  {
+                    id: 'secondary',
+                    durationMinutes: 10080,
+                    usedPercent: used ? 23 : 0,
+                    resetsAt: new Date(at + (used ? 3_600_000 : 4_800_000)).toISOString()
+                  }
+                ]
+              });
+            }
           }
-        }
-      ]
-    });
-    return { service, tracking: monitor.options.resetTracking };
-  }
-  const initial = await open();
-  for (let i = 0; i < 4; i++) {
-    await initial.service.refresh();
+        ]
+      });
+      return { service, tracking: monitor.options.resetTracking };
+    }
+    const initial = await open();
+    if (announced) assert.equal(await initial.tracking.poll(), 'current');
+    for (let i = 0; i < 4; i++) {
+      await initial.service.refresh();
+      t.mock.timers.tick(120_000);
+    }
+    initial.service.dispose();
+    const restarted = await open();
+    await restarted.service.refresh();
     t.mock.timers.tick(120_000);
-  }
-  initial.service.dispose();
-  const restarted = await open();
-  await restarted.service.refresh();
-  t.mock.timers.tick(120_000);
-  await restarted.service.refresh();
-  await restarted.tracking.deliver({ version: 17, key: createSecretKey(config.secret) });
-  assert.deepEqual(config.faults.list(), []);
-  assert.equal(packets.length, 2);
-  const first = packets[0];
-  assert.ok(isObject(first));
-  assert.partialDeepStrictEqual(first, { seen: 3, firstSeenAt: at + 120_000, lastSeenAt: at + 240_000 });
-  assert.partialDeepStrictEqual(packets[1], { seen: 4, firstSeenAt: at + 120_000, lastSeenAt: at + 480_000, rollout: first.rollout });
-  assert.equal(restarted.tracking.watching('codex'), false);
-  restarted.service.dispose();
-});
+    await restarted.service.refresh();
+    await restarted.tracking.deliver({ version: 17, key: createSecretKey(config.secret) });
+    assert.deepEqual(config.faults.list(), []);
+    assert.equal(packets.length, 2);
+    const first = packets[0];
+    assert.ok(isObject(first));
+    const eventKey = announced ? announcement.key : null;
+    assert.partialDeepStrictEqual(first, { announcement: eventKey, seen: 3, firstSeenAt: at + 120_000, lastSeenAt: at + 240_000 });
+    assert.partialDeepStrictEqual(packets[1], {
+      announcement: eventKey,
+      seen: 4,
+      firstSeenAt: at + 120_000,
+      lastSeenAt: at + 480_000,
+      rollout: first.rollout
+    });
+    assert.equal(restarted.tracking.watching('codex'), false);
+    restarted.service.dispose();
+  });
+}

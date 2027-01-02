@@ -1,8 +1,8 @@
 import { MAX_RESPONSE_BYTES } from '../providers/common.ts';
-import { ADDABLE_ACCOUNT_PROVIDERS, DURATION_MS, MINUTES, isOneOf } from '../shared/catalog.ts';
+import { ADDABLE_ACCOUNT_PROVIDERS, DURATION_MS, MINUTES, isOneOf, type AddableProviderId } from '../shared/catalog.ts';
 import { isObject, parseJson } from './files.ts';
 
-const STATUS = {
+export const STATUS = {
   announced: 'announced',
   unverified: 'unverified',
   corrected: 'corrected',
@@ -31,13 +31,17 @@ export function validInstant(value: unknown): value is number {
   return counter(value) && Number.isFinite(new Date(value).getTime());
 }
 
-function parseEvent(input: unknown) {
+export function parseEvent(input: unknown) {
   requireValid(isObject(input) && Object.keys(input).length === 7);
   const { key, platform, scope, status, announcedAt, targetAt, expiresAt } = input;
   requireValid(validEventKey(key));
   requireValid(isOneOf(ADDABLE_ACCOUNT_PROVIDERS, platform) && isOneOf(Object.values(STATUS), status));
   requireValid(validInstant(announcedAt) && (targetAt === null || validInstant(targetAt)));
   requireValid(validInstant(expiresAt) && expiresAt === (targetAt ?? announcedAt) + DURATION_MS.DAY);
+  return { key, platform, scope: parseScope(platform, scope), status, announcedAt, targetAt, expiresAt };
+}
+
+export function parseScope(platform: AddableProviderId, scope: unknown) {
   requireValid(isObject(scope) && Object.keys(scope).length === 3);
   const { group, plan, minutes } = scope;
   requireValid(plan === null || (typeof plan === 'string' && /^[a-z][a-z0-9_-]{0,39}$/.test(plan)));
@@ -46,7 +50,7 @@ function parseEvent(input: unknown) {
   if (platform === 'antigravity') {
     requireValid(minutes !== MINUTES.FIVE_HOURS && (group === null || /^gemini\b/i.test(group)));
   }
-  return { key, platform, scope: { minutes, group, plan }, status, announcedAt, targetAt, expiresAt };
+  return { minutes, group, plan };
 }
 
 type Announcement = ReturnType<typeof parseEvent>;

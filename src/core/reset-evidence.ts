@@ -70,6 +70,15 @@ export interface ResetPeriod {
   includes?: (first: ResetSample) => boolean;
 }
 
+// A used window can briefly report a different deadline. Only a second
+// reading before the original renewal can establish the new clock.
+function nextBaseline(before: ResetSample, first: ResetSample, follow: ResetSample | undefined) {
+  const deadline = before.expectedAt;
+  if (first.full || deadline === null || first.at >= deadline || first.expectedAt === null || first.expectedAt === deadline) return first;
+  if (follow?.expectedAt === first.expectedAt && follow.at > first.at && follow.at < deadline) return first;
+  return { ...first, expectedAt: deadline };
+}
+
 export function accountEvidence(provider: AddableProviderId, samples: readonly ResetSample[], { since, now, includes }: ResetPeriod) {
   let before: ResetSample | undefined;
   let status: Verdict['kind'] = RESULT.insufficient;
@@ -90,8 +99,8 @@ export function accountEvidence(provider: AddableProviderId, samples: readonly R
           status = RESULT.unchanged;
         }
       }
-    }
-    before = first;
+      before = nextBaseline(before, first, follow);
+    } else before = first;
   }
   return { status, at: null };
 }

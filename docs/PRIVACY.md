@@ -72,14 +72,18 @@ device key are sent. The receiving server can see the network address.
 
 Two additional files live in the app data folder. `reset-history.json` keeps up to a week of anonymous timing
 series and available reset credit counts, pruned on measurement. `reset-tracking.json` holds the public feed,
-tracking windows, check schedules, health and a persistent queue of pending messages.
+tracking windows, check schedules, health and a persistent queue of pending messages. A successful feed
+refresh retains expired announcements for up to one more day to distinguish overlapping events. These
+records cannot trigger checks or notifications.
 
 While confirmation is pending, the tracking file also holds an encrypted checkpoint for that platform. It
-contains the open rollout, its last aggregate, limit scope, plan, timing, credit counts and a full/used flag.
-No quota percentage, account name, email address or account ID is saved in either measurement file. Each
-chain is encrypted with a fresh random IV and a separate local key derived from the device key. Opening it
-requires the same profile and verified provider login from a fresh read. Login details are supplied in memory
-as authenticated context. They are never included in the saved data.
+contains the open rollout, its last aggregate and announcement scope, limit windows, plan, timing, credit
+counts and a full/used flag. No quota percentage, account name, email address or account ID is saved in
+either measurement file. Each profile's set of limits is encrypted with a fresh random IV and a separate
+local key derived from the device key. Opening it requires the same profile and verified provider login
+from a fresh read. Login details are supplied in memory as authenticated context. They are never included
+in the saved data. A missing limit can resume its history when that window returns. Reading a different
+limit cannot confirm a refill.
 
 Completion removes the checkpoint in the same write as the observation. Expired checkpoints and those from
 an earlier key version are ignored on startup and pruned on the next schedule update. The regular app records

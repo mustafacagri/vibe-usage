@@ -134,3 +134,28 @@ test('a single late deadline on a still-used Codex window cannot turn its schedu
   assert.equal(result.observation, null);
   assert.equal(result.candidateAt, null);
 });
+
+test('a corrected used deadline preserves both a genuine early refill and a credit debit', () => {
+  const glitch = { ...before, at: start + 30_000, expectedAt: first.at };
+  const series = [before, glitch, first, follow];
+  assert.equal(summarizeReset('codex', [series, series], period).observation?.seen, 2);
+  const credited = [before, { ...glitch, credits: 3 }, first, follow];
+  assert.equal(summarizeReset('codex', [credited, credited], period).candidateAt, null);
+});
+
+test('a new deadline confirmed while used can establish the next baseline', () => {
+  const prior = { ...before, expectedAt: first.at };
+  const series = [prior, { ...before, at: start + 20_000 }, { ...before, at: start + 40_000 }, first, follow];
+  assert.equal(summarizeReset('codex', [series, series], period).observation?.seen, 2);
+});
+
+test('a scheduled Gemini refill cannot confirm an advance preview of the next weekly deadline', () => {
+  const baseline = { ...before, expectedAt: first.at + 60_000, credits: undefined };
+  const preview = { ...baseline, at: first.at, expectedAt: first.at + 60_000 + 604_800_000 };
+  const renewal = { ...preview, full: true, at: follow.at };
+  const confirmed = { ...renewal, at: follow.at + 120_000 };
+  const series = [baseline, preview, renewal, confirmed];
+  const result = summarizeReset('antigravity', [series, series], { ...period, since: renewal.at, now: confirmed.at });
+  assert.equal(result.observation, null);
+  assert.equal(result.candidateAt, null);
+});

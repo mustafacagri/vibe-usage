@@ -367,3 +367,35 @@ test('a short-only response after restart keeps the missing week unchecked until
     }
   );
 });
+
+test('a missing week survives a second restart but cannot move to a different login', async t => {
+  const recovery = createRecovery({ version: 1, key: generateKeySync('hmac', { length: 256 }) });
+  const initial = await setup(t, 'codex', 4);
+  const keys = ['a', 'b', 'c', 'd'];
+  const full = keys.map(k => quota(k, 0, next));
+  await initial.round(
+    start,
+    keys.map(k => quota(k, 90, deadline))
+  );
+  await initial.round(start + 120_000, full);
+  const chains = initial.history.protect('codex', recovery, start + 120_000);
+  initial.service.dispose();
+
+  const middle = await setup(t, 'codex', 4);
+  middle.history.restore('codex', recovery, chains);
+  await middle.round(
+    period.now,
+    keys.map(k => ({ ...quota(k, 40, next), windows: [{ id: 'codex:primary', durationMinutes: 300, usedPercent: 40 }] }))
+  );
+  const resumed = middle.history.protect('codex', recovery, start + 120_000);
+  middle.service.dispose();
+
+  const { history, round } = await setup(t, 'codex', 4);
+  history.restore('codex', recovery, resumed);
+  const now = period.now + 120_000;
+  await round(now, [...full.slice(0, 3), quota('other', 0, next)]);
+  assert.partialDeepStrictEqual(history.summary(codex, { ...period, now }), {
+    complete: false,
+    observation: { seen: 3, checked: 3, unchecked: 1, lastSeenAt: start + 120_000 }
+  });
+});

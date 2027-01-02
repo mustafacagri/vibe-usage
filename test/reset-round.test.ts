@@ -995,45 +995,84 @@ test('resolving an overlap in favor of the first announcement closes the shared 
   assert.equal(tracking.nextRead('codex'), null);
 });
 
-test('narrowing an announced rollout to Plus replaces its broader partial count with the confirmed Plus count', async t => {
+for (const proFirst of [false, true]) {
+  test(`narrowing a rollout replaces the broader count under the same key (Pro first=${String(proFirst)})`, async t => {
+    const { post, packets } = await receiver(t);
+    const waiting = { ...codex('d', 60), plan: 'pro' };
+    function roster(plus: FetchResult[], pro: FetchResult) {
+      return proFirst ? [pro, ...plus, waiting] : [...plus, pro, waiting];
+    }
+    const baseline = roster(spent, { ...codex('c', 70), plan: 'pro' });
+    const readings = roster(full, { ...codex('c', 0, deadline + 500_000), plan: 'pro' });
+    const { round, announce, tracking } = await setup(t, 'codex', baseline, post);
+    assert.equal(await announce(first, announcement), 'current');
+    await round(first, readings);
+    await round(follow, readings);
+    assert.equal(await tracking.deliver(device), 'current');
+    const initial = parseJson(packets[0]?.body ?? '');
+    assert.ok(isObject(initial));
+    assert.partialDeepStrictEqual(initial, { announcement: key, seen: 3, checked: 4 });
+    assert.equal(await announce(follow + 1, { ...announcement, scope: { ...weekly, plan: 'plus' } }), 'current');
+    await round(follow + 120_000, readings);
+    assert.equal(await tracking.deliver(device), 'current');
+    assert.deepEqual(
+      packets.slice(1).map(p => parseJson(p.body)),
+      [{ ...observed, rollout: initial.rollout, announcement: key, at: follow + 120_000 }]
+    );
+  });
+}
+
+for (const offline of [false, true]) {
+  test(`expiry alone cannot assign an ambiguous refill to the announcement targeting the next day (offline=${String(offline)})`, async t => {
+    const { post, packets } = await receiver(t);
+    const { round, announce, tracking, outage } = await setup(t, 'codex', spent, post);
+    const targetAt = Date.parse('2027-01-02T12:00:00Z');
+    const second = { ...announcement, key: other, announcedAt: follow, targetAt, expiresAt: targetAt + 86_400_000 };
+    assert.equal(await announce(first, announcement), 'current');
+    assert.equal(await announce(follow, announcement, second), 'current');
+    const refill = follow + 300_000;
+    const readings = ['a', 'b'].map(id => codex(id, 0, refill + 604_800_000));
+    await round(refill, readings);
+    await round(refill + 120_000, readings);
+    assert.equal(await tracking.deliver(device), 'current');
+    assert.equal(packets.length, 0);
+    const later = announcement.expiresAt + 60_000;
+    if (offline) assert.equal(await outage(later), 'interrupted');
+    else assert.equal(await announce(later, second), 'current');
+    assert.deepEqual(await round(later, readings), [0, 1]);
+    assert.equal(await tracking.deliver(device), 'current');
+    assert.deepEqual(
+      packets.map(p => parseJson(p.body)),
+      []
+    );
+  });
+}
+
+test('a plan correction removes the obsolete undelivered aggregate before another delivery attempt', async t => {
   const { post, packets } = await receiver(t);
   const waiting = { ...codex('d', 60), plan: 'pro' };
-  const baseline = [...spent, { ...codex('c', 70), plan: 'pro' }, waiting];
-  const readings = [...full, { ...codex('c', 0, deadline + 500_000), plan: 'pro' }, waiting];
-  const { round, announce, tracking } = await setup(t, 'codex', baseline, post);
-  assert.equal(await announce(first, announcement), 'current');
-  await round(first, readings);
-  await round(follow, readings);
-  assert.equal(await tracking.deliver(device), 'current');
-  assert.partialDeepStrictEqual(parseJson(packets[0]?.body ?? ''), { announcement: key, seen: 3, checked: 4 });
-  assert.equal(await announce(follow + 1, { ...announcement, scope: { ...weekly, plan: 'plus' } }), 'current');
-  await round(follow + 120_000, readings);
-  assert.equal(await tracking.deliver(device), 'current');
-  assert.partialDeepStrictEqual(
-    packets.slice(1).map(p => parseJson(p.body)),
-    [{ announcement: key, seen: 2, checked: 2 }]
-  );
+  const { round, announce, tracking } = await setup(t, 'codex', [...spent, waiting], post);
+  await announce(first, announcement);
+  await round(first, [...full, waiting]);
+  await round(follow, [...full, waiting]);
+  await announce(follow + 1, { ...announcement, scope: { ...weekly, plan: 'plus' } });
+  await tracking.deliver(device);
+  assert.equal(packets.length, 0);
+  await round(follow + 120_000, [...full, waiting]);
+  await tracking.deliver(device);
+  assert.partialDeepStrictEqual(parseJson(packets[0]?.body ?? ''), { announcement: key, seen: 2, checked: 2 });
 });
 
-test('expiry alone cannot assign an ambiguous refill to the announcement targeting the next day', async t => {
+test('an undelivered weekly count survives a scope correction from all windows to weekly only', async t => {
   const { post, packets } = await receiver(t);
-  const { round, announce, tracking } = await setup(t, 'codex', spent, post);
-  const targetAt = Date.parse('2027-01-02T12:00:00Z');
-  const second = { ...announcement, key: other, announcedAt: follow, targetAt, expiresAt: targetAt + 86_400_000 };
-  assert.equal(await announce(first, announcement), 'current');
-  assert.equal(await announce(follow, announcement, second), 'current');
-  const refill = follow + 300_000;
-  const readings = ['a', 'b'].map(id => codex(id, 0, refill + 604_800_000));
-  await round(refill, readings);
-  await round(refill + 120_000, readings);
-  assert.equal(await tracking.deliver(device), 'current');
-  assert.equal(packets.length, 0);
-  const later = announcement.expiresAt + 60_000;
-  assert.equal(await announce(later, second), 'current');
-  assert.deepEqual(await round(later, readings), [0, 1]);
-  assert.equal(await tracking.deliver(device), 'current');
-  assert.deepEqual(
-    packets.map(p => parseJson(p.body)),
-    []
-  );
+  const waiting = codex('c', 60);
+  const { round, announce, tracking } = await setup(t, 'codex', [...spent, waiting], post);
+  await announce(first, { ...announcement, scope: { ...weekly, minutes: null } });
+  await round(first, [...full, waiting]);
+  await round(follow, [...full, waiting]);
+  await announce(follow + 1, announcement);
+  await round(follow + 120_000, [...full, waiting]);
+  await tracking.deliver(device);
+  assert.equal(packets.length, 1);
+  assert.partialDeepStrictEqual(parseJson(packets[0]?.body ?? ''), { announcement: key, seen: 2, checked: 3 });
 });

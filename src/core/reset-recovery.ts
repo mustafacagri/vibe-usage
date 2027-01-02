@@ -2,16 +2,15 @@ import { createCipheriv, createDecipheriv, createSecretKey, hkdfSync, randomByte
 import { ADDABLE_ACCOUNT_PROVIDERS, DURATION_MS, MINUTES, isOneOf, type AddableProviderId } from '../shared/catalog.ts';
 import { isObject, parseJson } from './files.ts';
 import { safePlan } from './model.ts';
-import { counter, validEventKey, validInstant } from './reset-announcements.ts';
-import { EVENT, parseMeasurement, type Device, type Measurement } from './reset-delivery.ts';
+import { counter, parseScope, validInstant } from './reset-announcements.ts';
+import { parseObservation, type Device } from './reset-delivery.ts';
 import type { ResetSample } from './reset-evidence.ts';
 import type { ResetSignal } from './reset-history.ts';
 
 export interface Pending {
   signal: ResetSignal;
   since: number;
-  rollout: string;
-  last?: Measurement;
+  last?: { packet: ReturnType<typeof parseObservation>; scope: ReturnType<typeof parseScope> | null };
 }
 
 export interface Checkpoint {
@@ -19,6 +18,13 @@ export interface Checkpoint {
   version: number;
   until: number;
   sealed: string;
+}
+
+export interface LimitChain {
+  window: string;
+  minutes: typeof MINUTES.WEEK | typeof MINUTES.FIVE_HOURS;
+  group: string | undefined;
+  samples: ResetSample[];
 }
 
 function requireValid(value: unknown): asserts value {
@@ -41,17 +47,20 @@ export function parseCheckpoints(input: unknown): Checkpoint[] {
 
 function parsePending(provider: AddableProviderId, entry: unknown): Pending {
   requireValid(isObject(entry) && isObject(entry.signal) && isObject(entry.signal.scope));
-  const { since, rollout } = entry;
+  const { since } = entry;
   const { at, plan } = entry.signal;
   const { group, minutes } = entry.signal.scope;
-  requireValid(
-    entry.signal.scope.provider === provider && validInstant(since) && validInstant(at) && at >= since && validEventKey(rollout)
-  );
+  requireValid(entry.signal.scope.provider === provider && validInstant(since) && validInstant(at) && at >= since);
   requireValid(typeof plan === 'string' && safePlan(plan) && (group === undefined || typeof group === 'string'));
   requireValid(minutes === MINUTES.WEEK || minutes === MINUTES.FIVE_HOURS);
-  const last = entry.last === undefined ? undefined : parseMeasurement(entry.last);
-  if (last) requireValid(last.event === EVENT.observation && last.rollout === rollout && last.platform === provider);
-  const metadata = { since, rollout, ...(last ? { last } : {}) };
+  let last: Pending['last'];
+  if (entry.last !== undefined) {
+    requireValid(isObject(entry.last));
+    const packet = parseObservation(entry.last.packet);
+    requireValid(packet.platform === provider && (packet.announcement === null) === (entry.last.scope === null));
+    last = { packet, scope: entry.last.scope === null ? null : parseScope(provider, entry.last.scope) };
+  }
+  const metadata = { since, ...(last ? { last } : {}) };
   if (provider === 'antigravity') {
     requireValid(minutes === MINUTES.WEEK && group);
     return { ...metadata, signal: { at, plan, scope: { provider, minutes, group } } };
@@ -123,18 +132,31 @@ export function createRecovery({ key, version }: Device) {
     return { pending, chains };
   }
 
-  function protect(context: readonly string[], samples: readonly ResetSample[]) {
+  function protect(context: readonly string[], limits: readonly LimitChain[]) {
     return seal(
       context,
-      samples.map(({ at, expectedAt, credits, full, plan, planSize }) => ({ at, expectedAt, credits, full, plan, planSize }))
+      limits.map(({ window, minutes, group, samples }) => ({
+        window,
+        minutes,
+        group,
+        samples: samples.map(({ at, expectedAt, credits, full, plan, planSize }) => ({ at, expectedAt, credits, full, plan, planSize }))
+      }))
     );
   }
-  function recover(context: readonly string[], chains: Set<string>) {
+  function recover(context: readonly string[], chains: Set<string>): LimitChain[] {
     for (const chain of chains) {
       const value = open(context, chain);
       if (value === null) continue;
+      requireValid(Array.isArray(value));
+      const limits = value.map((entry: unknown): LimitChain => {
+        requireValid(isObject(entry));
+        const { window, minutes, group, samples } = entry;
+        requireValid(typeof window === 'string' && (group === undefined || typeof group === 'string'));
+        requireValid(minutes === MINUTES.WEEK || minutes === MINUTES.FIVE_HOURS);
+        return { window, minutes, group, samples: parseSamples(samples) };
+      });
       chains.delete(chain);
-      return parseSamples(value);
+      return limits;
     }
     return [];
   }

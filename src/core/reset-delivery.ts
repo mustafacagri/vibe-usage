@@ -53,6 +53,12 @@ export function parseMeasurement(input: unknown) {
 
 export type Measurement = ReturnType<typeof parseMeasurement>;
 
+export function parseObservation(input: unknown) {
+  const packet = parseMeasurement(input);
+  requireValid(packet.event === EVENT.observation);
+  return packet;
+}
+
 export function parseOutbox(input: unknown): Measurement[] {
   requireValid(Array.isArray(input) && input.length <= MAX_PENDING);
   return input.map((entry: unknown) => parseMeasurement(entry));

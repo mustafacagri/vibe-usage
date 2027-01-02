@@ -6,8 +6,8 @@ import type { Clock } from '../providers/common.ts';
 import type { ResetHistory, ResetSignal } from './reset-history.ts';
 import { systemErrorCode } from './errors.ts';
 import { isObject, parseJson, writeFileAtomic } from './files.ts';
-import { activeAt, parseList, requestList, validInstant, type AnnouncementList } from './reset-announcements.ts';
-import { createDelivery, enqueue, EVENT, FREQUENCY_MS, parseMeasurement, parseOutbox, type Measurement } from './reset-delivery.ts';
+import { activeAt, parseEvent, parseList, requestList, STATUS, validInstant, type AnnouncementList } from './reset-announcements.ts';
+import { createDelivery, enqueue, EVENT, FREQUENCY_MS, parseObservation, parseOutbox, type Measurement } from './reset-delivery.ts';
 import { parseCheckpoints, type Pending, type Recovery, type Checkpoint } from './reset-recovery.ts';
 import { parseHealth, recordHealth, scheduleFor, type HealthState, type Round } from './reset-health.ts';
 
@@ -26,6 +26,7 @@ type Trigger = { since: number } & ({ key: string } | { platform: AddableProvide
 type Watch = Trigger & { complete: boolean };
 interface State extends HealthState {
   list: AnnouncementList | null;
+  expired: AnnouncementList['events'];
   watches: Watch[];
   checkpoints: Checkpoint[];
 }
@@ -33,6 +34,8 @@ interface State extends HealthState {
 function parseState(value: unknown): State {
   if (!isObject(value) || !Array.isArray(value.watches)) throw new Error('Invalid state');
   const list = value.list === null ? null : parseList(value.list);
+  const expired: unknown = value.expired ?? [];
+  if (!Array.isArray(expired)) throw new Error('Invalid expired announcements');
   const keys = new Set(list?.events.map(e => e.key));
   const watches = value.watches.map((w: unknown): Watch => {
     if (isObject(w) && validInstant(w.since) && typeof w.complete === 'boolean') {
@@ -44,6 +47,7 @@ function parseState(value: unknown): State {
   });
   return {
     list,
+    expired: expired.map(parseEvent),
     watches,
     checkpoints: parseCheckpoints(value.checkpoints),
     health: value.health === undefined ? [] : parseHealth(value.health),
@@ -55,7 +59,7 @@ async function load(file: string): Promise<State> {
   try {
     return parseState(parseJson(await fs.readFile(file, 'utf8')));
   } catch (error) {
-    if (systemErrorCode(error) === 'ENOENT') return { list: null, watches: [], checkpoints: [], health: [], outbox: [] };
+    if (systemErrorCode(error) === 'ENOENT') return { list: null, expired: [], watches: [], checkpoints: [], health: [], outbox: [] };
   }
   throw new Error('Invalid reset tracking state');
 }
@@ -71,18 +75,20 @@ function reconcile(state: State, list: AnnouncementList, now: number): State {
     watches.push(old ?? { key: event.key, since: now, complete: false });
   }
   const active = new Map(list.events.filter(e => activeAt(e, now)).map(e => [e.key, e]));
+  // A list omission before expiry is a withdrawal. Natural expiry is not a
+  // correction of historical scope. Keep it only while a refill can overlap.
+  const updated = new Map(list.events.map(e => [e.key, e]));
+  const expired = [...state.expired, ...[...previous.values()].filter(e => starts.get(e.key)?.complete === false)]
+    .map(e => updated.get(e.key) ?? e)
+    .filter(e => e.status === STATUS.announced && now >= e.expiresAt && now < e.expiresAt + DURATION_MS.DAY);
   const outbox = state.outbox.filter(entry => {
-    if (entry.event !== EVENT.observation || entry.platform !== 'claude') return true;
+    if (entry.event !== EVENT.observation || entry.announcement === null) return true;
     const key = entry.announcement;
-    if (key === null) return false;
     const event = active.get(key);
-    return (
-      event?.platform === entry.platform &&
-      event.announcedAt <= entry.firstSeenAt &&
-      isDeepStrictEqual(previous.get(key)?.scope, event.scope)
-    );
+    if (event && !isDeepStrictEqual(previous.get(key)?.scope, event.scope)) return false;
+    return entry.platform !== 'claude' || (event?.platform === entry.platform && event.announcedAt <= entry.firstSeenAt);
   });
-  return { ...state, list, watches, outbox };
+  return { ...state, list, watches, outbox, expired };
 }
 
 interface Window {
@@ -137,26 +143,35 @@ function finish(current: State, trigger: Trigger): State {
 
 function openEvents(current: State, now: number) {
   const starts = new Map(current.watches.flatMap(w => ('key' in w && !w.complete ? [[w.key, w.since] as const] : [])));
-  return (
-    current.list?.events.flatMap(event => {
-      const since = starts.get(event.key);
-      return since !== undefined && activeAt(event, now) ? [{ ...event, since }] : [];
-    }) ?? []
-  );
+  const expired = [...current.expired];
+  const open = (current.list?.events ?? []).flatMap(event => {
+    const since = starts.get(event.key);
+    if (since === undefined) return [];
+    // Poll failures leave the previous list in place past its deadline.
+    if (now >= event.expiresAt) expired.push(event);
+    return activeAt(event, now) ? [{ ...event, since }] : [];
+  });
+  return { open, expired };
 }
 
-function link(events: ReturnType<typeof openEvents>, { scope, plan, at }: ResetSignal) {
-  const matches = events.filter(
-    e =>
+function link({ open, expired }: ReturnType<typeof openEvents>, { scope, plan, at }: ResetSignal) {
+  function eligible(e: AnnouncementList['events'][number]) {
+    return (
       e.platform === scope.provider &&
-      e.announcedAt <= at &&
+      activeAt(e, at) &&
       (e.scope.minutes === null || e.scope.minutes === scope.minutes) &&
       (e.scope.group === null || e.scope.group === scope.group) &&
       (e.scope.plan === null || e.scope.plan === plan)
-  );
+    );
+  }
+  const matches = open.filter(eligible);
   // One refill must never corroborate two overlapping announcements.
-  if (matches.length > 1) return null;
+  if (matches.length + expired.filter(eligible).length > 1) return null;
   return matches[0];
+}
+
+function groupKey(scope: ResetSignal['scope'], announcement: string | null) {
+  return JSON.stringify([scope.minutes, scope.group, announcement]);
 }
 
 function memberKey({ plan, at }: { plan?: string | undefined; at: number }) {
@@ -165,12 +180,14 @@ function memberKey({ plan, at }: { plan?: string | undefined; at: number }) {
 
 function assess(current: State, history: ResetHistory, pending: readonly Pending[], now: number) {
   const events = openEvents(current, now);
+  const previous = new Map<string, NonNullable<Pending['last']>>();
   const groups = new Map<string, { first: Pending; event: ReturnType<typeof link>; members: Map<string, Pending> }>();
   for (const entry of pending) {
     const { signal, since } = entry;
     if (since > now || now >= since + DURATION_MS.DAY) continue;
     const event = link(events, signal);
-    const id = JSON.stringify([signal.scope.minutes, signal.scope.group, event === null ? 'ambiguous' : event?.key]);
+    if (entry.last) previous.set(groupKey(signal.scope, entry.last.packet.announcement), entry.last);
+    const id = groupKey(signal.scope, event === null ? 'ambiguous' : (event?.key ?? null));
     const group = groups.get(id) ?? { first: entry, event, members: new Map<string, Pending>() };
     // A later announcement can split signals of the same plan. Keep every
     // distinct first-read time so a refill belongs to exactly one group.
@@ -182,7 +199,7 @@ function assess(current: State, history: ResetHistory, pending: readonly Pending
   const results = [];
   const additions: Measurement[] = [];
   const remaining: Pending[] = [];
-  for (const { first, event, members } of groups.values()) {
+  for (const [id, { first, event, members }] of groups) {
     const { signal, since } = first;
     const { scope } = signal;
     next = addCandidate(next, scope.provider, since, now);
@@ -199,37 +216,42 @@ function assess(current: State, history: ResetHistory, pending: readonly Pending
       announced: event !== undefined,
       includes: sample => members.has(memberKey(sample))
     });
-    const { rollout } = first;
-    let last = first.last;
+    // The announcement owns its aggregate, even if its first signal now
+    // belongs to another plan. A late link can also adopt an unsplit rollout.
+    const original = first.last && groupKey(scope, first.last.packet.announcement);
+    let last = previous.get(id) ?? (original && !groups.has(original) ? first.last : undefined);
+    const prior = last?.packet;
+    const announcedScope = event?.scope ?? null;
     // After a restart some previously confirmed chains may still be waiting
     // for a verified login. Keep the durable observation until they return.
     const observation = summary.observation;
     const regressed =
-      last?.event === EVENT.observation &&
+      prior &&
+      last?.scope?.plan === announcedScope?.plan &&
       observation !== null &&
-      (observation.seen < last.seen || observation.firstSeenAt > last.firstSeenAt || observation.lastSeenAt < last.lastSeenAt);
+      (observation.seen < prior.seen || observation.firstSeenAt > prior.firstSeenAt || observation.lastSeenAt < prior.lastSeenAt);
     const complete = summary.complete && !regressed;
     results.push({ event, complete });
     if (observation && !regressed) {
-      const packet = parseMeasurement({
+      const packet = parseObservation({
         event: EVENT.observation,
         platform: scope.provider,
-        rollout,
+        rollout: prior?.rollout ?? randomUUID(),
         announcement: event?.key ?? null,
         at: now,
         ...observation
       });
       // No new observation when only the polling clock moved.
-      if (!last || !isDeepStrictEqual({ ...last, at: now }, packet)) {
+      if (!prior || !isDeepStrictEqual(last?.scope, announcedScope) || !isDeepStrictEqual({ ...prior, at: now }, packet)) {
         additions.push(packet);
-        last = packet;
+        last = { packet, scope: announcedScope };
       }
     }
     if (!complete) {
       // A late plan-specific announcement can split a previously shared scope.
       for (const member of members.values()) {
-        if (member === first && last) remaining.push({ signal, since, rollout, last });
-        else remaining.push({ ...member, since });
+        if (member === first && last) remaining.push({ signal, since, last });
+        else remaining.push({ signal: member.signal, since });
       }
     }
   }
@@ -355,7 +377,7 @@ export async function createResetTracking(
     }
   }
   async function measure(platform: AddableProviderId, history: ResetHistory, fresh: readonly ResetSignal[], round: Round) {
-    const added = fresh.map(signal => ({ signal, since: signal.at, rollout: randomUUID() }));
+    const added = fresh.map(signal => ({ signal, since: signal.at }));
     const pending = [...(pendingSignals.get(platform) ?? []), ...added].sort((a, b) => a.since - b.since || a.signal.at - b.signal.at);
     pendingSignals.set(platform, pending);
     let remaining: Pending[] = [];
