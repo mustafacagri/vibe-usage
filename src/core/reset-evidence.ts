@@ -1,0 +1,118 @@
+import type { AddableProviderId } from '../shared/catalog.ts';
+
+// Only the full/used distinction is needed, and only in memory.
+export interface ResetSample {
+  at: number;
+  expectedAt: number | null;
+  full: boolean;
+  plan?: string | undefined;
+  planSize?: number | undefined;
+  credits?: number | undefined;
+}
+
+const RESULT = {
+  insufficient: 'insufficient',
+  scheduled: 'scheduled',
+  manual: 'manual',
+  planChange: 'plan-change',
+  unchanged: 'unchanged',
+  unused: 'unused',
+  rejected: 'rejected',
+  candidate: 'candidate',
+  confirmed: 'confirmed'
+} as const;
+
+interface Verdict {
+  kind: (typeof RESULT)[keyof typeof RESULT];
+  refillAt: number | null;
+}
+
+function comparePlanAndCredits(provider: AddableProviderId, before: ResetSample, after: ResetSample) {
+  if (!before.plan || !after.plan) return RESULT.insufficient;
+  if (after.plan !== before.plan || after.planSize !== before.planSize) return RESULT.planChange;
+  if (provider === 'codex') {
+    if (before.credits === undefined || after.credits === undefined) return RESULT.insufficient;
+    if (after.credits < before.credits) return RESULT.manual;
+  }
+  return null;
+}
+
+// A measured drop and the evidence for its cause are independent. A later
+// scheduled reset cannot corroborate an earlier, possibly erroneous zero.
+export function classifyReset(provider: AddableProviderId, before: ResetSample, first: ResetSample, follow?: ResetSample): Verdict {
+  const refillAt = first.at > before.at && first.full && !before.full ? first.at : null;
+  if (first.at <= before.at) return { kind: RESULT.rejected, refillAt };
+  if (!first.full) return { kind: RESULT.unchanged, refillAt };
+  if (before.expectedAt === null) return { kind: RESULT.insufficient, refillAt };
+  if (first.at >= before.expectedAt) return { kind: RESULT.scheduled, refillAt };
+  if (first.expectedAt === null || first.expectedAt <= first.at) return { kind: RESULT.insufficient, refillAt };
+  const conflict = comparePlanAndCredits(provider, before, first);
+  if (conflict) return { kind: conflict, refillAt };
+  const changed = first.expectedAt !== before.expectedAt;
+  if (before.full && (provider !== 'codex' || !changed)) return { kind: RESULT.unused, refillAt };
+  if (provider === 'codex' && !changed) return { kind: RESULT.unchanged, refillAt };
+  if (!follow) return { kind: RESULT.candidate, refillAt };
+  if (
+    follow.at <= first.at ||
+    follow.at >= before.expectedAt ||
+    follow.at >= first.expectedAt ||
+    !follow.full ||
+    follow.expectedAt !== first.expectedAt
+  )
+    return { kind: RESULT.rejected, refillAt };
+  return { kind: comparePlanAndCredits(provider, first, follow) ?? RESULT.confirmed, refillAt };
+}
+
+export interface ResetPeriod {
+  since: number;
+  now: number;
+  announced: boolean;
+}
+
+function accountEvidence(provider: AddableProviderId, samples: readonly ResetSample[], { since, now }: ResetPeriod) {
+  let before: ResetSample | undefined;
+  let status: Verdict['kind'] = RESULT.insufficient;
+  for (const [index, first] of samples.entries()) {
+    if (first.at > now) break;
+    if (before && first.at >= since) {
+      const next = samples[index + 1];
+      const follow = next && next.at <= now ? next : undefined;
+      const verdict = classifyReset(provider, before, first, follow);
+      // A later pair of zeros cannot turn a used or unknown baseline into an unused one.
+      if (verdict.kind !== RESULT.unused || before.at < since) status = verdict.kind;
+      // Do not reuse a bad deadline as the baseline of its own correction.
+      if (status === RESULT.rejected && follow?.expectedAt === before.expectedAt) continue;
+      if (status === RESULT.confirmed || status === RESULT.candidate) return { status, at: first.at };
+    }
+    before = first;
+  }
+  return { status, at: null };
+}
+
+// One series per distinct monitored account in the same limit and model group.
+// An empty series denotes an account that could not be read.
+export function summarizeReset(provider: AddableProviderId, series: readonly (readonly ResetSample[])[], period: ResetPeriod) {
+  let unused = 0;
+  let unchecked = 0;
+  let candidateAt: number | null = null;
+  const confirmed: number[] = [];
+  for (const samples of series) {
+    const { status, at } = accountEvidence(provider, samples, period);
+    if (at !== null) {
+      candidateAt = Math.min(candidateAt ?? at, at);
+      if (status === RESULT.confirmed) confirmed.push(at);
+    } else if (status === RESULT.unused) unused++;
+    else if (status === RESULT.insufficient) unchecked++;
+  }
+  const checked = series.length - unused - unchecked;
+  const seen = confirmed.length;
+  const publish = provider === 'claude' ? period.announced && seen >= 1 : seen >= 2;
+  return {
+    candidateAt,
+    unchecked,
+    complete: publish && unchecked === 0 && seen === checked,
+    observation: publish
+      ? { firstSeenAt: Math.min(...confirmed), lastSeenAt: Math.max(...confirmed), seen, checked, unused, unchecked }
+      : null
+  };
+}

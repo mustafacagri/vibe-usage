@@ -18,6 +18,7 @@ import {
 import { aggregateProviderStatus, HEALTHY_STATUSES, isCodexHome, visibleAccountWindows } from '../shared/account-state.ts';
 import {
   ACCOUNT_ID_PATTERN,
+  canAddAccount,
   DURATION_MS,
   MAX_DISMISSED_ACCOUNTS,
   PROFILE_PROVIDER_IDS,
@@ -34,6 +35,7 @@ import { isUnstarted, normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
 import { withSmartOrder } from './selection.ts';
+import type { ResetHistory, ResetRead } from './reset-history.ts';
 import { isDue, readEveryMs } from './read-schedule.ts';
 
 const ADAPTER_FACTORIES: Readonly<Record<ProviderId, () => ProviderAdapter>> = {
@@ -129,6 +131,7 @@ export interface ServiceOptions {
   settingsPath: string;
   // Where each account's last good reading is kept across restarts; none without it.
   measurementsPath?: string;
+  resetHistory?: ResetHistory;
   // For each tool that can, gets a fresh sign-in from the tool itself for an account whose saved
   // one expired; true when it did. A tool without one keeps an expired sign-in until it runs there.
   renewSignIn?: Partial<Record<ProviderId, (account: Account) => Promise<boolean>>>;
@@ -193,6 +196,7 @@ type DiscoveryResult = { adapter: ProviderAdapter; found: DiscoveredAccount[]; c
 export async function createService({
   settingsPath,
   measurementsPath,
+  resetHistory,
   renewSignIn,
   startWindow: startWindowFor,
   onChange,
@@ -742,14 +746,18 @@ export async function createService({
     account: MeasuredAccount,
     generation: number,
     reading: ProviderReading,
-    attemptedAt: number
+    attemptedAt: number,
+    reads: Map<string, ResetRead> | undefined
   ): void {
     const target = currentTarget(provider, account, generation);
     if (!target) return;
     try {
       if (reading.kind === 'failed') throw reading.error;
-      applyResult(target, reading.result, stamp());
+      const at = clock();
+      applyResult(target, reading.result, new Date(at).toISOString());
+      reads?.set(target.id, { at, result: reading.result });
     } catch (error) {
+      reads?.set(target.id, { at: clock(), result: null });
       applyFailure(target, error, attemptedAt);
       renewInBackground(adapter, target, error);
     }
@@ -759,7 +767,8 @@ export async function createService({
     adapter: ProviderAdapter,
     provider: ProviderState,
     account: MeasuredAccount,
-    generation: number
+    generation: number,
+    reads: Map<string, ResetRead> | undefined
   ): Promise<void> {
     const attemptedAt = clock();
     if ((cooldownUntil.get(account.id) ?? 0) > attemptedAt) return;
@@ -767,7 +776,7 @@ export async function createService({
       providerReading,
       (error: unknown): ProviderReading => ({ kind: 'failed', error })
     );
-    applyReading(adapter, provider, account, generation, reading, attemptedAt);
+    applyReading(adapter, provider, account, generation, reading, attemptedAt, reads);
   }
 
   const isHealthy = (account: MeasuredAccount): boolean => HEALTHY_STATUSES.has(account.status);
@@ -828,6 +837,7 @@ export async function createService({
       : Promise.resolve();
     const generation = (providerGenerations.get(adapter.id) ?? 0) + 1;
     providerGenerations.set(adapter.id, generation);
+    const reads = resetHistory && canAddAccount(adapter.id) ? new Map<string, ResetRead>() : undefined;
     const fetchAll = adapter.fetchAll?.bind(adapter);
     if (fetchAll) {
       const attemptedAt = clock();
@@ -838,10 +848,11 @@ export async function createService({
         );
         for (const account of accounts) {
           const reading = readings.get(account.id) ?? { kind: 'failed', error: new ProviderError('invalid_response') };
-          applyReading(adapter, provider, account, generation, reading, attemptedAt);
+          applyReading(adapter, provider, account, generation, reading, attemptedAt, reads);
         }
       }
-    } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation)));
+    } else await Promise.all(toRead.map(account => refreshAccount(adapter, provider, account, generation, reads)));
+    if (reads?.size && canAddAccount(adapter.id)) resetHistory?.record(adapter.id, provider.accounts, reads);
 
     await early;
     await markActiveSignIns(adapter, provider);
