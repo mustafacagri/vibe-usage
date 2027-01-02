@@ -123,3 +123,14 @@ test('a rejected early clock cannot make a scheduled renewal a date-only reset, 
     assert.equal(result.candidateAt, null);
   }
 });
+
+test('a single late deadline on a still-used Codex window cannot turn its scheduled renewal into an early reset', () => {
+  const baseline = { ...before, expectedAt: first.at + 60_000 };
+  const glitch = { ...first, full: false, expectedAt: first.at + 604_800_000 };
+  const renewal = { ...follow, expectedAt: first.at + 60_000 + 604_800_000 };
+  const confirmed = { ...renewal, at: follow.at + 120_000 };
+  const series = [baseline, glitch, renewal, confirmed];
+  const result = summarizeReset('codex', [series, series], { ...period, since: renewal.at, now: confirmed.at });
+  assert.equal(result.observation, null);
+  assert.equal(result.candidateAt, null);
+});

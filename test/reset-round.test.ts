@@ -994,3 +994,46 @@ test('resolving an overlap in favor of the first announcement closes the shared 
   assert.equal(packets.length, 1);
   assert.equal(tracking.nextRead('codex'), null);
 });
+
+test('narrowing an announced rollout to Plus replaces its broader partial count with the confirmed Plus count', async t => {
+  const { post, packets } = await receiver(t);
+  const waiting = { ...codex('d', 60), plan: 'pro' };
+  const baseline = [...spent, { ...codex('c', 70), plan: 'pro' }, waiting];
+  const readings = [...full, { ...codex('c', 0, deadline + 500_000), plan: 'pro' }, waiting];
+  const { round, announce, tracking } = await setup(t, 'codex', baseline, post);
+  assert.equal(await announce(first, announcement), 'current');
+  await round(first, readings);
+  await round(follow, readings);
+  assert.equal(await tracking.deliver(device), 'current');
+  assert.partialDeepStrictEqual(parseJson(packets[0]?.body ?? ''), { announcement: key, seen: 3, checked: 4 });
+  assert.equal(await announce(follow + 1, { ...announcement, scope: { ...weekly, plan: 'plus' } }), 'current');
+  await round(follow + 120_000, readings);
+  assert.equal(await tracking.deliver(device), 'current');
+  assert.partialDeepStrictEqual(
+    packets.slice(1).map(p => parseJson(p.body)),
+    [{ announcement: key, seen: 2, checked: 2 }]
+  );
+});
+
+test('expiry alone cannot assign an ambiguous refill to the announcement targeting the next day', async t => {
+  const { post, packets } = await receiver(t);
+  const { round, announce, tracking } = await setup(t, 'codex', spent, post);
+  const targetAt = Date.parse('2027-01-02T12:00:00Z');
+  const second = { ...announcement, key: other, announcedAt: follow, targetAt, expiresAt: targetAt + 86_400_000 };
+  assert.equal(await announce(first, announcement), 'current');
+  assert.equal(await announce(follow, announcement, second), 'current');
+  const refill = follow + 300_000;
+  const readings = ['a', 'b'].map(id => codex(id, 0, refill + 604_800_000));
+  await round(refill, readings);
+  await round(refill + 120_000, readings);
+  assert.equal(await tracking.deliver(device), 'current');
+  assert.equal(packets.length, 0);
+  const later = announcement.expiresAt + 60_000;
+  assert.equal(await announce(later, second), 'current');
+  assert.deepEqual(await round(later, readings), [0, 1]);
+  assert.equal(await tracking.deliver(device), 'current');
+  assert.deepEqual(
+    packets.map(p => parseJson(p.body)),
+    []
+  );
+});

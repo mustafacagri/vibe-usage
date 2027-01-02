@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { generateKeySync } from 'node:crypto';
+import { createRecovery } from '../src/core/reset-recovery.ts';
 import test, { type TestContext } from 'node:test';
 import path from 'node:path';
 import fs from 'node:fs/promises';
@@ -335,4 +337,33 @@ test('an incomplete response and missing limits cannot retract previous confirma
     unchecked: 0,
     unused: 0
   });
+});
+
+test('a short-only response after restart keeps the missing week unchecked until the same account confirms it', async t => {
+  const recovery = createRecovery({ version: 1, key: generateKeySync('hmac', { length: 256 }) });
+  const initial = await setup(t, 'codex', 3);
+  const keys = ['a', 'b', 'c'];
+  const full = keys.map(k => quota(k, 0, next));
+  await initial.round(
+    start,
+    keys.map(k => quota(k, 90, deadline))
+  );
+  await initial.round(start + 120_000, full);
+  const chains = initial.history.protect('codex', recovery, start + 120_000);
+  initial.service.dispose();
+
+  const { history, round } = await setup(t, 'codex', 3);
+  history.restore('codex', recovery, chains);
+  const short = { ...quota('c', 40, next), windows: [{ id: 'codex:primary', durationMinutes: 300, usedPercent: 40 }] };
+  await round(period.now, [...full.slice(0, 2), short]);
+  const pending = history.summary(codex, period);
+  await round(period.now + 120_000, full);
+  const final = history.summary(codex, { ...period, now: period.now + 120_000 });
+  assert.partialDeepStrictEqual(
+    { pending, final },
+    {
+      pending: { complete: false, observation: { seen: 2, checked: 2, unchecked: 1 } },
+      final: { complete: true, observation: { seen: 3, checked: 3, unchecked: 0, lastSeenAt: start + 120_000 } }
+    }
+  );
 });
