@@ -35,6 +35,7 @@ import { isUnstarted, normalizeEmail, normalizeWindow } from './model.ts';
 import { defaultSettings, loadSettingsWithRecovery, transactSettings, validateSettings, type SettingsTransaction } from './settings.ts';
 import { accountSourceKey, sameAccountSource } from './account-source.ts';
 import { withSmartOrder } from './selection.ts';
+import type { ResetTracking } from './reset-tracking.ts';
 import type { ResetHistory, ResetRead } from './reset-history.ts';
 import { isDue, readEveryMs } from './read-schedule.ts';
 
@@ -132,6 +133,7 @@ export interface ServiceOptions {
   // Where each account's last good reading is kept across restarts; none without it.
   measurementsPath?: string;
   resetHistory?: ResetHistory;
+  resetTracking?: ResetTracking;
   // For each tool that can, gets a fresh sign-in from the tool itself for an account whose saved
   // one expired; true when it did. A tool without one keeps an expired sign-in until it runs there.
   renewSignIn?: Partial<Record<ProviderId, (account: Account) => Promise<boolean>>>;
@@ -197,6 +199,7 @@ export async function createService({
   settingsPath,
   measurementsPath,
   resetHistory,
+  resetTracking,
   renewSignIn,
   startWindow: startWindowFor,
   onChange,
@@ -820,9 +823,15 @@ export async function createService({
       }
     }
     const now = clock();
-    const toRead = due
-      ? provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenLimitGroups))
-      : provider.accounts;
+    let toRead = provider.accounts;
+    if (due) {
+      if (resetTracking && canAddAccount(adapter.id) && resetTracking.watching(adapter.id)) {
+        if ((resetTracking.nextRead(adapter.id) ?? Infinity) > now) toRead = [];
+      } else {
+        toRead = provider.accounts.filter(a => isDue(a, settings.intervalSeconds, now, settings.hiddenLimitGroups));
+      }
+    }
+    if (toRead.length === provider.accounts.length && canAddAccount(adapter.id)) resetTracking?.read(adapter.id, now);
     // Nothing to read: the tool keeps its readings, and the window counts down from them.
     if (!toRead.length && provider.accounts.length) {
       await markActiveSignIns(adapter, provider);
