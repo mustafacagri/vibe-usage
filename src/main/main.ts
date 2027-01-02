@@ -49,6 +49,7 @@ import { IPC_PREFIX, SNAPSHOT_EVENT, type LoginItem } from '../shared/ipc.ts';
 import type { ServiceIssue, Settings, Snapshot, UpdateInfo, WindowBounds } from '../shared/types.ts';
 import { createHandlers, type MainContext } from './handlers.ts';
 import { assertSender, envelope } from './ipc-policy.ts';
+import { createResetMonitor } from './reset-monitor.ts';
 
 const WINDOW = {
   defaultWidth: 430,
@@ -93,6 +94,8 @@ const PRELOAD = path.join(import.meta.dirname, 'preload.cjs');
 const ASSETS = path.join(import.meta.dirname, '../../assets');
 const EXPECTED_URL = pathToFileURL(HTML).href;
 
+const deviceFile = process.env.VIBE_RESETLANDED_DEVICE_FILE;
+delete process.env.VIBE_RESETLANDED_DEVICE_FILE;
 app.setName(APP_NAME);
 // Every renderer is sandboxed, regardless of per-window options.
 app.enableSandbox();
@@ -357,7 +360,9 @@ async function start(): Promise<void> {
   const homeDir = os.homedir();
   // Set once the window can show a change; until then there is nothing to tell.
   let changed = (): void => undefined;
+  const monitor = await createResetMonitor({ dataDir, deviceFile, faults });
   const service = await createService({
+    ...monitor?.options,
     onChange: () => {
       changed();
     },
@@ -525,6 +530,7 @@ async function start(): Promise<void> {
   const schedule = (): void => {
     clearInterval(poll);
     poll = setInterval(refreshDue, service.snapshot().settings.intervalSeconds * 1000);
+    if (monitor) void service.pollStarted();
   };
   const buildTrayMenu = (): void => {
     tray.setContextMenu(trayMenu(t, win, refreshInBackground));
@@ -764,10 +770,15 @@ async function start(): Promise<void> {
     show(win);
   });
   // Timers do not run while the system sleeps: read fresh quota once it is awake again.
+  let monitoring: ReturnType<NonNullable<typeof monitor>['start']> | undefined;
   powerMonitor.on('resume', () => {
+    monitoring?.resume();
     schedule();
     clearTimeout(resumeTimer);
     resumeTimer = setTimeout(refreshDue, RESUME_REFRESH_DELAY_MS);
+  });
+  app.on('before-quit', () => {
+    monitoring?.stop();
   });
   app.on('will-quit', () => {
     service.dispose();
@@ -780,7 +791,11 @@ async function start(): Promise<void> {
   checkUpdates();
   checkStatus();
   schedule();
-  await refresh();
+  // Reserve the full startup read before the first announcement can request
+  // a due-only refresh. Concurrent requests then join the full read.
+  const initial = refresh();
+  if (!quitting) monitoring = monitor?.start(service, platform => refresh(platform, { due: true }));
+  await initial;
 }
 
 if (!app.requestSingleInstanceLock()) {

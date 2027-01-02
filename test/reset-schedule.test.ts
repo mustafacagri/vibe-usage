@@ -188,3 +188,40 @@ test('an anomaly between polls starts a round immediately and keeps its own two-
   await refreshed;
   assert.equal(tracking.nextRead('codex'), at + 138_000);
 });
+
+test('a failed settings synchronization suspends reads and delivery until the next successful poll', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: at - 300_000 });
+  const { tracking } = await setup(t);
+  t.mock.timers.tick(300_000);
+  const results: string[] = [];
+  const interrupted = Promise.withResolvers<undefined>();
+  const recovered = Promise.withResolvers<undefined>();
+  let synced = false;
+  const polling = tracking.start({
+    syncSettings() {
+      return synced ? Promise.resolve() : Promise.reject(new Error('settings unavailable'));
+    },
+    onPending() {
+      results.push('delivery');
+    },
+    refresh(platform) {
+      results.push(platform);
+      return Promise.resolve();
+    },
+    report(status) {
+      results.push(status);
+      if (synced) recovered.resolve(undefined);
+      else interrupted.resolve(undefined);
+    }
+  });
+  t.after(() => {
+    polling.stop();
+  });
+  await interrupted.promise;
+  t.mock.timers.tick(59999);
+  assert.deepEqual(results, ['interrupted']);
+  synced = true;
+  t.mock.timers.tick(1);
+  await recovered.promise;
+  assert.deepEqual(results, ['interrupted', 'delivery', 'codex', 'current']);
+});

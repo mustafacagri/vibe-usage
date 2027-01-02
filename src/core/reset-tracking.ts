@@ -14,6 +14,8 @@ const POLL = { current: 'current', stale: 'stale', interrupted: 'interrupted' } 
 
 interface Polling {
   refresh: (provider: AddableProviderId) => Promise<unknown>;
+  syncSettings?: () => Promise<unknown>;
+  onPending?: (canSend: () => boolean) => void;
   report: (status: (typeof POLL)[keyof typeof POLL]) => void;
 }
 
@@ -216,6 +218,7 @@ export async function createResetTracking(file: string, clock: Clock, request: t
   let state = await load(file);
   const lastRead = new Map<AddableProviderId, { at: number; through: number }>();
   let changed: (() => void) | undefined;
+  let pendingDelivery: (() => void) | undefined;
   let writing: Promise<unknown> = Promise.resolve();
 
   // Compare with the last durable version inside the queue, after the network wait.
@@ -224,8 +227,10 @@ export async function createResetTracking(file: string, clock: Clock, request: t
       const next = change(state);
       if (isDeepStrictEqual(next, state)) return;
       await writeFileAtomic(file, JSON.stringify(next));
+      const queued = next.outbox.length > state.outbox.length;
       state = next;
       changed?.();
+      if (queued) pendingDelivery?.();
     });
     writing = pending.catch(() => undefined);
     return pending;
@@ -347,7 +352,7 @@ export async function createResetTracking(file: string, clock: Clock, request: t
     return rapidPlan(state, platform, clock()).active;
   }
 
-  function start({ refresh, report }: Polling) {
+  function start({ refresh, report, onPending, syncSettings }: Polling) {
     let timer: NodeJS.Timeout | undefined;
     let generation = 0;
     let polling = false;
@@ -393,9 +398,25 @@ export async function createResetTracking(file: string, clock: Clock, request: t
       if (pollAt <= now) {
         polling = true;
         pollAt = now + DURATION_MS.MINUTE;
+        pendingDelivery = undefined;
         status = await poll();
         if (!current(turn)) return;
+        // A different process can hide a tool while the desktop sleeps.
+        // Reading the feed alone never authorizes a queued packet or a refresh.
+        try {
+          if (syncSettings) await syncSettings();
+        } catch {
+          if (!current(turn)) return;
+          polling = false;
+          for (const platform of ADDABLE_ACCOUNT_PROVIDERS) retryAt.set(platform, pollAt);
+          report(POLL.interrupted);
+          schedule();
+          return;
+        }
+        if (!current(turn)) return;
         polling = false;
+        pendingDelivery = () => onPending?.(() => !stopped && !polling && pendingDelivery !== undefined);
+        pendingDelivery();
       }
       const due = ADDABLE_ACCOUNT_PROVIDERS.filter(p => deadline(p) <= clock());
       const reads = due.map(p => dispatch(p));
@@ -417,6 +438,7 @@ export async function createResetTracking(file: string, clock: Clock, request: t
     function stop() {
       stopped = true;
       changed = undefined;
+      pendingDelivery = undefined;
       clearTimeout(timer);
     }
 
@@ -426,13 +448,21 @@ export async function createResetTracking(file: string, clock: Clock, request: t
   }
 
   const deliver = createDelivery(clock, request, {
-    first: () => state.outbox[0],
+    first: visible => {
+      const hidden = new Set<AddableProviderId>();
+      return state.outbox.find(({ platform }) => {
+        if (hidden.has(platform)) return false;
+        if (visible(platform)) return true;
+        hidden.add(platform);
+        return false;
+      });
+    },
     allowed: entry =>
       entry.event !== EVENT.observation ||
       entry.platform !== 'claude' ||
       active().some(e => e.platform === entry.platform && e.key === entry.announcement && e.announcedAt <= entry.firstSeenAt),
-    // A correction can revoke the head while its response is in flight.
-    remove: entry => update(current => (current.outbox[0] === entry ? { ...current, outbox: current.outbox.slice(1) } : current))
+    // Hidden platforms can precede this packet. A correction can remove it in flight.
+    remove: entry => update(current => ({ ...current, outbox: current.outbox.filter(packet => packet !== entry) }))
   });
 
   return { poll, active, deliver, candidate, complete, measure, reschedule, read, nextRead, watching, start };

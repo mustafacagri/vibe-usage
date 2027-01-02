@@ -399,6 +399,26 @@ npm run build:win      # or build:mac
 `VIBE_DATA_DIR` moves the settings folder. `VIBE_CLAUDE_BINARY`, `VIBE_CODEX_BINARY`, `VIBE_CURSOR_AGENT_BINARY` and
 `VIBE_AGY_BINARY` point at specific CLI binaries. Tests never start a real tool or read real accounts.
 
+### ResetLanded measurement device
+
+Desktop measurement is off by default. It is only for the operator of ResetLanded. Ordinary installs and the CLI
+do not create reset archives or contact ResetLanded for measurements. See [Privacy and local data](docs/PRIVACY.md).
+
+On the operator's desktop, `VIBE_RESETLANDED_DEVICE_FILE` holds an absolute path such as
+`/home/operator/.config/resetlanded/device`. Keep this file outside the repository and the app data folder.
+Only the operator should have access. On POSIX, use a regular file owned by the current user with mode `0600`.
+The operator supplies one line containing the positive decimal key version, a colon and a random 32-byte key
+encoded as 64 lowercase hex characters. Never put the key itself in a command, environment variable or settings.
+Start the desktop process with the path set. Missing or invalid configuration leaves measurement off.
+To disable measurement, quit and restart without the variable. For rotation, provision the new version at the
+server, replace the private file, restart the desktop and retire the old version at the server. Revoke a
+compromised version immediately.
+
+In Diagnostics, `resetSetup` indicates invalid credentials, file access or unreadable state. `resetHistory` and
+`resetTracking` indicate a local storage failure. Check permissions and disk space. `resetFeed` indicates that
+the list or a scheduled check could not be updated. `resetInterrupted` retains pending messages for retry.
+For `resetBlocked`, check the server rejection and device authorization before restarting.
+
 ## Limitations
 
 - The macOS build is not notarized (see [macOS](#macos)).

@@ -57,6 +57,24 @@ folder that is removed afterwards:
 The request goes to Anthropic, OpenAI or Google like any request of that tool and uses a very small part of that account's quota.
 Settings → Automation turns this off.
 
+## ResetLanded operator device
+
+Only a desktop started with a valid, separately provisioned [device file](../README.md#resetlanded-measurement-device)
+collects reset measurements. It reads the public announcement list from `https://resetlanded.com/api/v1/announcements`
+at startup, on resume and every minute. An active announcement or unusual refill can trigger two-minute quota checks,
+including spent accounts. Hidden tools are excluded from automatic reset checks and delivery. Their pending
+messages can be delivered when shown again.
+
+The device posts signed messages to `https://resetlanded.com/api/v1/measurements`. Payloads contain the platform,
+event type, event references, timestamps and aggregate counts. Authentication headers carry a key version,
+timestamp, random request nonce and signature. No account identifiers, email addresses, quota percentages or
+device key are sent. The receiving server can see the network address.
+
+Two additional files live in the app data folder. `reset-history.json` keeps up to a week of anonymous timing
+series and available reset credit counts, pruned on measurement. `reset-tracking.json` holds the public feed,
+tracking windows, check schedules, health and a persistent queue of pending messages. Account matching stays
+in memory. These files are separate from the regular app records below and stay on disk after disabling the device.
+
 ## What is written locally
 
 Settings live in `%APPDATA%\Vibe Usage` on Windows and `~/Library/Application Support/Vibe Usage` on macOS.

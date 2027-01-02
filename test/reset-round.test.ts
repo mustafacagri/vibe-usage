@@ -877,3 +877,54 @@ test('unrelated preference changes cannot postpone an overdue check', async t =>
     [initialCheck]
   );
 });
+
+test('restarting the desktop interval after wake moves the next planned poll, without a fresh quota success', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { announce, tracking, service } = await setup(t, 'codex', spent, post);
+  await announce(start + 14_000);
+  await service.pollStarted();
+  await tracking.deliver(device);
+  assert.deepEqual(
+    allPackets.map(packet => parseJson(packet.body)),
+    [initialCheck, { event: 'routine', platform: 'codex', at: start + 14_000, nextCheckAt: start + 134_000 }]
+  );
+});
+
+test('a shutdown cancellation never creates a false outage in the durable queue', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { tracking, service } = await setup(t, 'codex', spent, post);
+  const pending = service.refresh();
+  service.dispose();
+  await pending;
+  await tracking.deliver(device);
+  assert.deepEqual(
+    allPackets.map(packet => parseJson(packet.body)),
+    [initialCheck]
+  );
+});
+
+test('a queued hidden platform does not block another platform or lose its own check', async t => {
+  const { post, allPackets } = await receiver(t);
+  const { service, tracking, file } = await setup(t, 'codex', spent, post);
+  service.dispose();
+  const clock = () => start;
+  const other = await createService({
+    clock,
+    settingsPath: path.join(path.dirname(file), 'settings.json'),
+    resetHistory: await createResetHistory(file, clock),
+    resetTracking: tracking,
+    providers: [{ id: 'claude', discover: () => Promise.resolve([account()]), fetch: () => Promise.resolve(claude(70)) }]
+  });
+  await other.refresh();
+  await tracking.deliver(device, platform => platform !== 'codex');
+  const visible = { ...initialCheck, platform: 'claude', checked: 1 };
+  assert.deepEqual(
+    allPackets.map(packet => parseJson(packet.body)),
+    [visible]
+  );
+  await tracking.deliver(device);
+  assert.deepEqual(
+    allPackets.map(packet => parseJson(packet.body)),
+    [visible, initialCheck]
+  );
+});

@@ -165,6 +165,8 @@ export interface Service {
   syncSettings(): Promise<Snapshot>;
   // Cancels quota transports during application shutdown.
   dispose(): void;
+  // The desktop resets its regular interval at startup, on resume and on interval changes.
+  pollStarted(): Promise<void>;
   // A read already under way is joined; with `fresh`, one begun after the call is waited for
   // (a sign-in just written must not be answered by a read that started before it).
   refresh(providerId?: ProviderId, options?: RefreshOptions): Promise<Snapshot>;
@@ -278,6 +280,13 @@ export async function createService({
     return nextRoutineRead(accounts, pollSeconds, settings.hiddenLimitGroups, cooldownUntil, pollOrigin, at);
   }
 
+  async function pollStarted() {
+    if (!resetTracking || !resetHistory || disposed) return;
+    pollOrigin = clock();
+    pollSeconds = settings.intervalSeconds;
+    await resetTracking.reschedule(routine).catch(() => onResetError?.('tracking'));
+  }
+
   async function rebuild(): Promise<void> {
     for (const [controller, targets] of activeReads) {
       if (
@@ -333,10 +342,7 @@ export async function createService({
       if (provider.status === 'pending' && provider.accounts.some(a => a.status === 'stale')) provider.status = 'stale';
     }
     if (resetTracking && resetHistory) {
-      if (pollSeconds !== settings.intervalSeconds) {
-        pollSeconds = settings.intervalSeconds;
-        pollOrigin = clock();
-      }
+      if (pollSeconds !== settings.intervalSeconds) return pollStarted();
       await resetTracking.reschedule(routine).catch(() => onResetError?.('tracking'));
     }
   }
@@ -1088,6 +1094,7 @@ export async function createService({
 
   return {
     snapshot,
+    pollStarted,
     syncSettings: () => serialized(() => Promise.resolve(snapshot())),
     dispose: () => {
       disposed = true;

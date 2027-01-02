@@ -91,8 +91,9 @@ async function send(entry: Measurement, device: Device, at: number, request: typ
   return DELIVERY.interrupted;
 }
 
+type Visible = (platform: Measurement['platform']) => boolean;
 interface Outbox {
-  first(): Measurement | undefined;
+  first(visible: Visible): Measurement | undefined;
   allowed(entry: Measurement): boolean;
   remove(entry: Measurement): Promise<unknown>;
 }
@@ -109,11 +110,11 @@ export function createDelivery(clock: Clock, request: typeof fetch, outbox: Outb
     return DELIVERY.interrupted;
   }
 
-  async function drain(device: Device): Promise<Status> {
+  async function drain(device: Device, visible: Visible): Promise<Status> {
     if (blocked || !counter(device.version) || device.key.type !== 'secret' || device.key.symmetricKeySize !== 32) return DELIVERY.blocked;
     if (clock() < retryAt) return DELIVERY.interrupted;
     try {
-      let entry = outbox.first();
+      let entry = outbox.first(visible);
       while (entry) {
         if (outbox.allowed(entry)) {
           const status = await send(entry, device, clock(), request);
@@ -125,7 +126,7 @@ export function createDelivery(clock: Clock, request: typeof fetch, outbox: Outb
         }
         await outbox.remove(entry);
         delay = DURATION_MS.MINUTE;
-        entry = outbox.first();
+        entry = outbox.first(visible);
       }
       return DELIVERY.current;
     } catch {
@@ -134,8 +135,8 @@ export function createDelivery(clock: Clock, request: typeof fetch, outbox: Outb
     }
   }
 
-  return function deliver(device: Device) {
-    sending ??= drain(device).finally(() => {
+  return function deliver(device: Device, visible: Visible = () => true) {
+    sending ??= drain(device, visible).finally(() => {
       sending = undefined;
     });
     return sending;
